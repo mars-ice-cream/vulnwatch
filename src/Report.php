@@ -19,7 +19,8 @@ final class Report
         $rows = $DB->request([
             'SELECT' => [
                 'i.*', 'f.status AS fstatus', 'f.confidence', 'f.version_found', 'f.fixed_version', 'f.rule_text', 'f.reasons', 'f.softwares_id', 'f.softwareversions_id',
-                'f.date_eval', 'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.description',
+                'f.date_eval', 'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile', 'c.description', 'f.source',
+                'exc.id AS exc_id', 'exc.reason AS exc_reason', 'exc.date_end AS exc_end', 'exc.users_id AS exc_user', 'exc.users_id_validator AS exc_validator', 'exc.date_creation AS exc_date',
                 's.name AS software', 'm.vendor', 'm.product', 'm.status AS mstatus', 'ctx.criticality', 'ctx.exposure', 'camp.tickets_id',
             ],
             'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
@@ -32,6 +33,7 @@ final class Report
                 'glpi_plugin_vulnwatch_mappings AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']],
                 'glpi_plugin_vulnwatch_assetcontexts AS ctx' => ['ON' => ['ctx' => 'items_id', 'i' => 'items_id', ['AND' => ['ctx.itemtype' => new \Glpi\DBAL\QueryExpression($DB->quoteName('i.itemtype'))]]]],
                 'glpi_plugin_vulnwatch_campaigns AS camp' => ['ON' => ['i' => 'plugin_vulnwatch_campaigns_id', 'camp' => 'id']],
+                'glpi_plugin_vulnwatch_exceptions AS exc' => ['ON' => ['i' => 'plugin_vulnwatch_exceptions_id', 'exc' => 'id']],
             ],
             'WHERE' => $where,
             'LIMIT' => $limit,
@@ -52,16 +54,19 @@ final class Report
         global $DB;
         $out = [];
         $rows = $DB->request([
-            'SELECT' => ['i.entities_id', 'i.state', 'f.status', 'i.is_regression', 'COUNT' => 'i.id AS n'],
+            'SELECT' => ['i.entities_id', 'i.state', 'f.status', 'i.is_regression', new \Glpi\DBAL\QueryExpression('(' . $DB->quoteName('i.plugin_vulnwatch_exceptions_id') . ' > 0) AS ' . $DB->quoteName('accepted')), 'COUNT' => 'i.id AS n'],
             'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
             'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
             'WHERE' => [Ui::entityCriteria('i')],
-            'GROUPBY' => ['i.entities_id', 'i.state', 'f.status', 'i.is_regression'],
+            'GROUPBY' => ['i.entities_id', 'i.state', 'f.status', 'i.is_regression', 'accepted'],
         ]);
         foreach ($rows as $r) {
             $e = (int) $r['entities_id'];
-            $out[$e] ??= ['established' => 0, 'to_check' => 0, 'not_evaluated' => 0, 'fixed' => 0, 'unverified' => 0, 'regressions' => 0, 'closed' => 0];
-            if ($r['state'] === 'active') {
+            $out[$e] ??= ['established' => 0, 'to_check' => 0, 'not_evaluated' => 0, 'fixed' => 0, 'unverified' => 0, 'regressions' => 0, 'closed' => 0, 'accepted' => 0];
+            if ($r['state'] === 'active' && (int) $r['accepted'] === 1) {
+                // Risque accepté : compté à part, plus dans les alertes à traiter
+                $out[$e]['accepted'] += (int) $r['n'];
+            } elseif ($r['state'] === 'active') {
                 if (isset($out[$e][$r['status']])) {
                     $out[$e][$r['status']] += (int) $r['n'];
                 }

@@ -121,13 +121,13 @@ final class AssetTab extends Compat\PluginRightItem
             echo '<td>' . Ui::cveLink($r['cve_id'], (int) $r['plugin_vulnwatch_cves_id']) . ($r['is_kev'] ? ' ' . Ui::badge('KEV', 'bg-dark') : '') . '</td>';
             echo '<td>' . Ui::e($r['software']) . ' <code>' . Ui::e($r['version_found']) . '</code><div class="small text-muted">'
                 . Ui::e(($r['vendor'] ?? '') . ':' . ($r['product'] ?? '')) . ' — association ' . Ui::e($r['mstatus'] ?? '?') . '</div></td>';
-            echo '<td>' . Ui::findingBadge($r['fstatus']) . '</td>';
+            echo '<td>' . Ui::findingBadge($r['fstatus']) . Ui::sourceBadge($r['source'] ?? 'nvd') . '</td>';
             echo '<td>' . Ui::priorityBadge($r['priority']) . Ui::priorityFactors($r['priority']) . '</td>';
             echo '<td>' . Ui::confidence((int) $r['confidence']) . '</td>';
-            echo '<td>' . Ui::e($r['fixed_version'] ?? '—') . ($r['fixed_version'] ? '<div class="small text-muted">source NVD</div>' : '') . '</td>';
+            echo '<td>' . Ui::e($r['fixed_version'] ?? '—') . ($r['fixed_version'] ? '<div class="small text-muted">source ' . Ui::e(['distro' => 'avis de la distribution', 'cve5' => 'CVE.org'][$r['source'] ?? 'nvd'] ?? 'NVD') . '</div>' : '') . '</td>';
             echo '<td><div class="small"><code>' . Ui::e($r['rule_text']) . '</code></div>' . Ui::reasons($r['reasons'])
                 . '<div class="small text-muted">' . Ui::e(sprintf('Inventaire du %s, évalué le %s', $r['inventory_date'] ?? '?', $r['date_eval'] ?? '?')) . '</div></td>';
-            echo '<td>' . Ui::itemStateBadge($r['state'], (bool) $r['is_regression']) . ($r['fix_detail'] ? '<div class="small">' . Ui::e($r['fix_detail']) . '</div>' : '')
+            echo '<td>' . Ui::itemStateBadge($r['state'], (bool) $r['is_regression']) . RiskAcceptance::badge($r) . ($r['fix_detail'] ? '<div class="small">' . Ui::e($r['fix_detail']) . '</div>' : '')
                 . ($r['tickets_id'] ? '<div><a href="' . Ui::e(\Ticket::getFormURLWithID((int) $r['tickets_id'])) . '">Ticket #' . (int) $r['tickets_id'] . '</a></div>' : '') . '</td>';
             echo '</tr>';
         }

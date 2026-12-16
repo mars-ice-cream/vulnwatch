@@ -4,6 +4,9 @@ namespace GlpiPlugin\Vulnwatch;
 
 use CronTask;
 use GlpiPlugin\Vulnwatch\Matching\Analyzer;
+use GlpiPlugin\Vulnwatch\Source\Cve5Connector;
+use GlpiPlugin\Vulnwatch\Source\DistroConnector;
+use GlpiPlugin\Vulnwatch\Source\EpssConnector;
 use GlpiPlugin\Vulnwatch\Source\FeedConnector;
 use GlpiPlugin\Vulnwatch\Source\KevConnector;
 use GlpiPlugin\Vulnwatch\Source\NvdConnector;
@@ -12,7 +15,7 @@ use GlpiPlugin\Vulnwatch\Source\SourceConnectorInterface;
 /**
  * Actions automatiques natives GLPI, séparées par étape :
  *  - vulnwatchCollect : flux, NVD, KEV (chaque connecteur isolé : l'échec de l'un n'arrête pas les autres) ;
- *  - vulnwatchAnalyze : rapprochement local et suivi des corrections.
+ *  - vulnwatchAnalyze : rapprochement local, suivi des corrections, alertes et notifications GLPI.
  * Les tickets ne sont jamais créés automatiquement : uniquement à la demande, depuis une alerte.
  */
 final class Cron extends \CommonGLPI
@@ -20,7 +23,7 @@ final class Cron extends \CommonGLPI
     public static function registerTasks(): void
     {
         CronTask::register(self::class, 'vulnwatchCollect', HOUR_TIMESTAMP, ['param' => 20, 'state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
-            'comment' => 'VulnWatch : collecte des sources (flux, NVD, KEV)']);
+            'comment' => 'VulnWatch : collecte des sources (flux, NVD, CVE.org, distributions, KEV, EPSS)']);
         CronTask::register(self::class, 'vulnwatchAnalyze', HOUR_TIMESTAMP, ['state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
             'comment' => 'VulnWatch : rapprochement inventaire et suivi des corrections']);
     }
@@ -37,7 +40,9 @@ final class Cron extends \CommonGLPI
     /** @return list<SourceConnectorInterface> */
     public static function connectors(): array
     {
-        return [new FeedConnector(), new NvdConnector(), new KevConnector()];
+        // Ordre : les flux révèlent des CVE, la NVD puis CVE.org décrivent les produits touchés,
+        // les distributions affinent les paquets Linux, KEV et EPSS enrichissent la priorité.
+        return [new FeedConnector(), new NvdConnector(), new Cve5Connector(), new DistroConnector(), new KevConnector(), new EpssConnector()];
     }
 
     public static function cronVulnwatchCollect(?CronTask $task = null): int
@@ -62,6 +67,9 @@ final class Cron extends \CommonGLPI
     public static function cronVulnwatchAnalyze(?CronTask $task = null): int
     {
         $stats = (new Analyzer())->run();
+        // Alertes (nouvelle P1, entrée KEV, régression, acceptation échue) : notifications GLPI, jamais de ticket
+        $stats['alerts'] = Alert::detect();
+        $stats['notified'] = Alert::notifyPending();
         $task?->log(json_encode($stats));
         $task?->addVolume($stats['evaluations']);
         return 1;

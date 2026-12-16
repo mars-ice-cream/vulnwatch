@@ -20,6 +20,10 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
     echo '<p>' . Ui::e($cve['description'] ?: '(description non encore récupérée)') . '</p>';
     echo "<table class='table table-sm w-auto'><tr><th>CVSS</th><td>" . Ui::e($cve['cvss_score'] !== null ? $cve['cvss_score'] . ' (v' . $cve['cvss_version'] . ', ' . Cve::severityLabel($cve['severity']) . ') ' . $cve['cvss_vector'] : 'inconnu') . '</td></tr>'
         . '<tr><th>NVD</th><td>' . Ui::e($cve['nvd_status'] . ($cve['nvd_error'] ? ' — ' . $cve['nvd_error'] : '') . ($cve['nvd_fetched_at'] ? ' (récupéré le ' . $cve['nvd_fetched_at'] . ')' : '')) . " — <a target='_blank' rel='noopener noreferrer' href='https://nvd.nist.gov/vuln/detail/" . Ui::e(rawurlencode($cve['cve_id'])) . "'>fiche NVD</a></td></tr>"
+        . '<tr><th>EPSS</th><td>' . ($cve['epss_score'] !== null ? Ui::epssBadge($cve['epss_score'], $cve['epss_percentile']) . ' ' . Ui::e(sprintf('%.2f %% de probabilité d\'exploitation dans les 30 jours%s (FIRST, %s)',
+            (float) $cve['epss_score'] * 100, $cve['epss_percentile'] !== null ? ', centile ' . (int) floor((float) $cve['epss_percentile'] * 100) : '', $cve['epss_date'] ?? '?')) : '<span class="text-muted">non disponible</span>') . '</td></tr>'
+        . '<tr><th>CVE.org</th><td>' . Ui::e($cve['cve5_status'] . ($cve['cve5_error'] ? ' — ' . $cve['cve5_error'] : '') . ($cve['cvss_source'] ? ' · CVSS fourni par ' . $cve['cvss_source'] : ''))
+        . " — <a target='_blank' rel='noopener noreferrer' href='https://www.cve.org/CVERecord?id=" . Ui::e(rawurlencode($cve['cve_id'])) . "'>fiche CVE.org</a></td></tr>"
         . ($cve['is_kev'] ? '<tr><th>KEV</th><td>' . Ui::e('ajoutée le ' . $cve['kev_date_added'] . ', échéance CISA ' . $cve['kev_due_date'] . ', rançongiciel : ' . $cve['kev_ransomware']) . '</td></tr>' : '')
         . '<tr><th>Origine</th><td>' . Ui::e($cve['origin']) . '</td></tr></table>';
 
@@ -39,6 +43,21 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
         echo '<li><code>' . Ui::e(GlpiPlugin\Vulnwatch\Matching\Evaluator::describeRule($c)) . '</code>' . ($c['conditions'] ? '<br>' . Ui::e('Conditions : ' . $c['conditions']) : '') . '</li>';
     }
     echo '</ul>';
+
+    $adv = iterator_to_array($DB->request(['FROM' => 'glpi_plugin_vulnwatch_distroadvisories', 'WHERE' => ['plugin_vulnwatch_cves_id' => $id], 'ORDER' => ['distro', 'release', 'package']]), false);
+    if ($adv !== [] || $cve['distro_status'] !== 'pending') {
+        echo '<h3>' . __('Avis des distributions présentes dans le parc', 'vulnwatch') . "</h3><table class='table table-sm w-auto small'><thead><tr><th>Distribution</th><th>Paquet source</th><th>État</th><th>Corrigé en</th><th>Avis</th></tr></thead><tbody>";
+        $st = ['fixed' => ['corrigé', 'bg-success'], 'affected' => ['vulnérable, pas de correctif', 'bg-danger'], 'not_affected' => ['non concerné', 'bg-secondary'], 'wont_fix' => ['ne sera pas corrigé', 'bg-dark']];
+        foreach ($adv as $a) {
+            echo '<tr><td>' . Ui::e((GlpiPlugin\Vulnwatch\Matching\Distro::LABELS[$a['distro']] ?? $a['distro']) . ' ' . $a['release']) . '</td><td><code>' . Ui::e($a['package']) . '</code></td><td>'
+                . Ui::badge(...($st[$a['status']] ?? [$a['status'], 'bg-light text-dark'])) . '</td><td><code>' . Ui::e($a['fixed_version']) . '</code></td><td>'
+                . ($a['url'] ? "<a target='_blank' rel='noopener noreferrer' href='" . Ui::e($a['url']) . "'>" . Ui::e($a['advisory'] ?: 'avis') . '</a>' : Ui::e($a['advisory'])) . '</td></tr>';
+        }
+        if ($adv === []) {
+            echo "<tr><td colspan='5' class='text-muted'>" . Ui::e($cve['distro_status'] === 'error' ? 'Erreur : ' . $cve['distro_error'] : 'Aucun avis publié pour les distributions de votre parc.') . '</td></tr>';
+        }
+        echo '</tbody></table>';
+    }
 
     $rows = Report::items(['i.plugin_vulnwatch_cves_id' => $id]);
     echo '<h3>' . __('Actifs concernés', 'vulnwatch') . ' (' . count($rows) . ')</h3>';

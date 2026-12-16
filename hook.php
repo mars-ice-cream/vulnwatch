@@ -17,7 +17,15 @@ function plugin_vulnwatch_install(): bool
         }
     }
 
-    // Les futures montées de version ajouteront ici leurs $migration->addField(...)
+    // Montée de version 1.0.0 → 1.1.0 : colonnes ajoutées aux tables existantes
+    foreach (plugin_vulnwatch_added_fields() as [$table, $field, $definition]) {
+        if ($DB->tableExists($table) && !$DB->fieldExists($table, $field)) {
+            $DB->doQuery('ALTER TABLE ' . $DB->quoteName($table) . ' ADD ' . $DB->quoteName($field) . ' ' . $definition);
+            if ($field === 'kev_alerted') {
+                $DB->update($table, ['kev_alerted' => 1], ['is_kev' => 1]);
+            }
+        }
+    }
     $migration->executeMigration();
 
     Config::installDefaults();
@@ -37,9 +45,32 @@ function plugin_vulnwatch_install(): bool
         Config::set(['official_feeds_seeded' => '1']);
     }
     VulnwatchProfile::installRights();
+    \GlpiPlugin\Vulnwatch\Alert::installNotifications();
     Cron::registerTasks();
 
     return true;
+}
+
+/** @return list<array{0:string,1:string,2:string}> colonnes ajoutées depuis la 1.0.0 */
+function plugin_vulnwatch_added_fields(): array
+{
+    $c = 'glpi_plugin_vulnwatch_cves';
+    return [
+        [$c, 'epss_percentile', 'decimal(6,5) DEFAULT NULL'],
+        [$c, 'epss_date', 'date DEFAULT NULL'],
+        [$c, 'epss_fetched_at', 'timestamp NULL DEFAULT NULL'],
+        [$c, 'cvss_source', 'varchar(32) DEFAULT NULL'],
+        [$c, 'cve5_status', "varchar(16) NOT NULL DEFAULT 'pending'"],
+        [$c, 'cve5_error', 'text'],
+        [$c, 'cve5_fetched_at', 'timestamp NULL DEFAULT NULL'],
+        [$c, 'distro_status', "varchar(16) NOT NULL DEFAULT 'pending'"],
+        [$c, 'distro_error', 'text'],
+        [$c, 'distro_fetched_at', 'timestamp NULL DEFAULT NULL'],
+        // Les CVE déjà marquées KEV avant la mise à jour ne déclenchent pas d'alerte rétroactive
+        [$c, 'kev_alerted', "tinyint NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings', 'source', "varchar(32) NOT NULL DEFAULT 'nvd'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'plugin_vulnwatch_exceptions_id', "int unsigned NOT NULL DEFAULT '0'"],
+    ];
 }
 
 function plugin_vulnwatch_uninstall(): bool
@@ -52,6 +83,7 @@ function plugin_vulnwatch_uninstall(): bool
         $DB->doQuery('DROP TABLE IF EXISTS ' . $DB->quoteName($table));
     }
     Config::uninstall();
+    \GlpiPlugin\Vulnwatch\Alert::uninstallNotifications();
     VulnwatchProfile::uninstallRights();
     CronTask::unregister('vulnwatch');
     $DB->delete('glpi_displaypreferences', ['itemtype' => [\GlpiPlugin\Vulnwatch\Feed::class, \GlpiPlugin\Vulnwatch\Target::class]]);

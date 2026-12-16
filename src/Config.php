@@ -26,6 +26,18 @@ final class Config
         'kev_url'              => 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
         'kev_last_sync'        => '',
         'kev_last_error'       => '',
+        // EPSS (FIRST) : probabilité d'exploitation à 30 jours, par lot de 100 CVE (identifiants seulement)
+        'epss_enabled'         => '1',
+        'epss_url'             => 'https://api.first.org/data/v1/epss',
+        'epss_last_error'      => '',
+        // Enregistrements CVE 5 (CVE.org) : données du CNA et de la CISA (Vulnrichment), quand la NVD n'a pas de CPE
+        'cve5_enabled'         => '1',
+        'cve5_url'             => 'https://cveawg.mitre.org/api/cve',
+        // Avis des distributions Linux (identifiant CVE seulement)
+        'distro_enabled'       => '1',
+        'osv_url'              => 'https://api.osv.dev/v1/vulns',
+        'redhat_url'           => 'https://access.redhat.com/hydra/rest/securitydata/cve',
+        'alerts_initialized' => '0',
         // Flux officiels déjà proposés à l'installation
         'official_feeds_seeded' => '0',
         // Analyse

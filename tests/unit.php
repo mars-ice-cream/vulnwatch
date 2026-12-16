@@ -21,6 +21,9 @@ use GlpiPlugin\Vulnwatch\Matching\Normalizer;
 use GlpiPlugin\Vulnwatch\Matching\VersionComparator as V;
 use GlpiPlugin\Vulnwatch\Source\FeedParser;
 use GlpiPlugin\Vulnwatch\Source\NvdConnector;
+use GlpiPlugin\Vulnwatch\Source\Cve5Connector;
+use GlpiPlugin\Vulnwatch\Source\DistroConnector;
+use GlpiPlugin\Vulnwatch\Matching\Distro;
 
 $pass = $fail = 0;
 function check(string $name, bool $ok, string $detail = ''): void
@@ -138,6 +141,58 @@ foreach (['8.8.8.8', '2a00:1450:4007:80e::200e'] as $ip) {
     check("$ip acceptée", SafeHttpClient::isPublicIp($ip));
 }
 check('redirection relative résolue', SafeHttpClient::resolveRelative('https://a.example/x/y.xml', '/z') === 'https://a.example/z');
+
+
+echo "\nDistributions Linux\n";
+$fx = __DIR__ . '/fixtures';
+check('détection Ubuntu 24.04', Distro::detect('Ubuntu', '24.04.1 LTS (Noble Numbat)') === ['distro' => 'ubuntu', 'release' => '24.04', 'derivative' => null]);
+check('détection Debian 12', (Distro::detect('Debian GNU/Linux', '12 (bookworm)')['release'] ?? '') === '12');
+check('détection RHEL 9.4', (Distro::detect('Red Hat Enterprise Linux', '9.4 (Plow)') ?? [])['release'] === '9');
+$rk = Distro::detect('Rocky Linux', '9.4 (Blue Onyx)');
+check('Rocky Linux → avis Red Hat, dérivée signalée', $rk['distro'] === 'redhat' && $rk['release'] === '9' && $rk['derivative'] === 'Rocky Linux');
+check('Windows non concerné', Distro::detect('Windows', '23H2') === null);
+check('paquet binaire → paquets source candidats', Distro::sourceCandidates('openssh-server') === ['openssh-server', 'openssh']);
+check('epoch dpkg pris en compte', Distro::compare('1:9.6p1-3ubuntu13.5', '1:9.6p1-3ubuntu13.3', 'ubuntu') === 1 && Distro::compare('9.9', '1:1.0', 'debian') !== null);
+check('epoch absent côté inventaire rpm : ignoré', Distro::compare('8.7p1-38.el9', '0:8.7p1-38.el9_4.1', 'redhat') === -1);
+
+$u = DistroConnector::parseOsv(json_decode(file_get_contents("$fx/osv/UBUNTU-CVE-2024-6387.json"), true), 'ubuntu');
+$by = array_column($u, null, 'release');
+check('OSV Ubuntu : 24.04 corrigé en 1:9.6p1-3ubuntu13.3', ($by['24.04']['status'] ?? '') === 'fixed' && $by['24.04']['fixed_version'] === '1:9.6p1-3ubuntu13.3' && $by['24.04']['package'] === 'openssh');
+check('OSV Ubuntu : binaires conservés', in_array('openssh-server', json_decode((string) $by['24.04']['binaries'], true), true));
+check('OSV Ubuntu : 22.04 affecté sans correctif', ($by['22.04']['status'] ?? '') === 'affected');
+check('OSV Ubuntu : Pro/FIPS ignoré', count($u) === 2);
+$d = DistroConnector::parseOsv(json_decode(file_get_contents("$fx/osv/DEBIAN-CVE-2024-6387.json"), true), 'debian');
+check('OSV Debian : 12 et 13', array_column($d, 'fixed_version', 'release') === ['12' => '1:9.2p1-2+deb12u3', '13' => '1:9.7p1-7']);
+$rh = DistroConnector::parseRedHat(json_decode(file_get_contents("$fx/redhat/CVE-2024-6387.json"), true));
+$by = array_column($rh, null, 'release');
+check('Red Hat : RHEL 9 corrigé (RHSA-2024:4312), EUS ignoré', ($by['9']['fixed_version'] ?? '') === '8.7p1-38.el9_4.1' && $by['9']['advisory'] === 'RHSA-2024:4312');
+check('Red Hat : RHEL 7 et 8 non affectés, conteneurs ignorés', ($by['7']['status'] ?? '') === 'not_affected' && ($by['8']['status'] ?? '') === 'not_affected' && count($rh) === 3);
+
+$adv = ['distro' => 'ubuntu', 'release' => '24.04', 'package' => 'openssh', 'status' => 'fixed', 'fixed_version' => '1:9.6p1-3ubuntu13.3', 'advisory' => 'UBUNTU-CVE-2024-6387'];
+$v = Distro::verdict($adv, 'openssh-server', '1:9.6p1-3ubuntu13.5', null, 'binary');
+check('rétroportage installé → non affecté', $v['status'] === 'not_affected' && str_contains($v['reasons'][0], 'rétroportage'));
+$v = Distro::verdict($adv, 'openssh-server', '1:9.6p1-3ubuntu13', null, 'binary');
+check('version antérieure au correctif → établi (confiance 95)', $v['status'] === 'established' && $v['confidence'] === 95 && $v['fixed_version'] === '1:9.6p1-3ubuntu13.3');
+$v = Distro::verdict(['distro' => 'redhat', 'release' => '9', 'package' => 'openssh', 'status' => 'fixed', 'fixed_version' => '8.7p1-38.el9_4.1', 'advisory' => 'RHSA-2024:4312'],
+    'openssh-server', '8.7p1-38.el9', 'Rocky Linux', 'prefix');
+check('dérivée + rapprochement par nom → confiance réduite (65), à vérifier', $v['status'] === 'to_check' && $v['confidence'] === 65);
+$v = Distro::verdict(['distro' => 'ubuntu', 'release' => '22.04', 'package' => 'openssh', 'status' => 'affected', 'fixed_version' => null, 'advisory' => 'X'], 'openssh', '1:8.9p1-3', null, 'exact');
+check('affecté sans correctif → établi', $v['status'] === 'established');
+$v = Distro::verdict(['distro' => 'redhat', 'release' => '8', 'package' => 'openssh', 'status' => 'not_affected', 'fixed_version' => null, 'advisory' => ''], 'openssh', '8.0p1-19.el8', null, 'exact');
+check('non affecté selon la distribution', $v['status'] === 'not_affected');
+
+echo "\nCVE.org (CVE 5)\n";
+$r = json_decode(file_get_contents("$fx/cve5/CVE-2025-0101.json"), true);
+$c = Cve5Connector::extractCriteria($r['containers']);
+check('CISA-ADP prioritaire, CPE repris', count($c) === 1 && $c[0]['source'] === 'cve5-adp' && $c[0]['vendor'] === 'mozilla' && $c[0]['product'] === 'firefox');
+check('plage lessThan → borne exclue', ($c[0]['version_end_excluding'] ?? '') === '131.0.2' && ($c[0]['version_start_including'] ?? '') === '', json_encode($c[0]));
+$cv = Cve5Connector::pickCvss($r['containers']);
+check('CVSS repris de l\'ADP CISA', $cv[0] === 8.8 && $cv[4] === 'CISA-ADP', json_encode($cv));
+$r = json_decode(file_get_contents("$fx/cve5/CVE-2025-0102.json"), true);
+$c = Cve5Connector::extractCriteria($r['containers']);
+check('CNA sans CPE : produit déduit, condition forçant « à vérifier »', count($c) === 1 && $c[0]['source'] === 'cve5-cna' && $c[0]['product'] === '7-zip' && str_contains((string) $c[0]['conditions'], 'CNA'), json_encode($c));
+check('versions git ignorées', ($c[0]['version_end_excluding'] ?? '') === '24.07');
+check('CVSS v4 du CNA', Cve5Connector::pickCvss($r['containers'])[1] === '4.0');
 
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);

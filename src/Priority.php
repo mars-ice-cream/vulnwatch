@@ -24,8 +24,12 @@ final class Priority
         if (!empty($cve['is_kev'])) {
             $f[] = ['Exploitation connue (CISA KEV' . (!empty($cve['kev_due_date']) ? ', échéance ' . $cve['kev_due_date'] : '') . ')', 25, 'KEV'];
         }
-        if ($cve['epss_score'] !== null && $cve['epss_score'] !== '' && (float) $cve['epss_score'] >= 0.1) {
-            $f[] = [sprintf('EPSS %.0f %%', (float) $cve['epss_score'] * 100), 10, 'EPSS'];
+        if (isset($cve['epss_score']) && $cve['epss_score'] !== null && $cve['epss_score'] !== '') {
+            $e = (float) $cve['epss_score'];
+            $pct = isset($cve['epss_percentile']) && $cve['epss_percentile'] !== null ? sprintf(', centile %d', (int) floor((float) $cve['epss_percentile'] * 100)) : '';
+            $label = sprintf('EPSS %s %% de probabilité d\'exploitation à 30 jours%s', rtrim(rtrim(number_format($e * 100, 2, ',', ''), '0'), ','), $pct);
+            $points = $e >= 0.5 ? 20 : ($e >= 0.1 ? 10 : ($e >= 0.01 ? 3 : 0));
+            $f[] = [$label, $points, sprintf('EPSS %s %%', rtrim(rtrim(number_format($e * 100, 1, ',', ''), '0'), ','))];
         }
         $crit = (int) ($asset['criticality'] ?? 0);
         if ($crit > 0) {

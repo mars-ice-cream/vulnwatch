@@ -200,11 +200,6 @@ final class NvdConnector implements SourceConnectorInterface
         }
         [$score, $version, $vector, $severity] = self::pickCvss($cve['metrics'] ?? []);
         $fields = [
-            'description'     => mb_substr($desc, 0, 8000),
-            'cvss_score'      => $score,
-            'cvss_version'    => $version,
-            'cvss_vector'     => $vector,
-            'severity'        => $severity,
             'vuln_status'     => $cve['vulnStatus'] ?? null,
             'date_published'  => isset($cve['published']) ? date('Y-m-d H:i:s', strtotime($cve['published'])) : null,
             'date_source_mod' => isset($cve['lastModified']) ? date('Y-m-d H:i:s', strtotime($cve['lastModified'])) : null,
@@ -213,11 +208,23 @@ final class NvdConnector implements SourceConnectorInterface
             'nvd_fetched_at'  => date('Y-m-d H:i:s'),
             'date_mod'        => date('Y-m-d H:i:s'),
         ];
+        // Une description ou un CVSS absents de la NVD n'effacent pas ceux venus de CVE.org
+        if ($desc !== '') {
+            $fields['description'] = mb_substr($desc, 0, 8000);
+        }
+        if ($score !== null) {
+            $fields += ['cvss_score' => $score, 'cvss_version' => $version, 'cvss_vector' => $vector, 'severity' => $severity, 'cvss_source' => 'NVD'];
+        }
         $current = Cve::getById($pk);
         if (($current['data_hash'] ?? '') !== $hash) {
             $DB->delete('glpi_plugin_vulnwatch_criteria', ['plugin_vulnwatch_cves_id' => $pk, 'source' => 'nvd']);
-            foreach (self::extractCriteria($cve['configurations'] ?? []) as $c) {
+            $criteria = self::extractCriteria($cve['configurations'] ?? []);
+            foreach ($criteria as $c) {
                 $DB->insert('glpi_plugin_vulnwatch_criteria', ['plugin_vulnwatch_cves_id' => $pk, 'source' => 'nvd'] + $c);
+            }
+            if ($criteria !== []) {
+                // La NVD a publié ses critères : ceux de CVE.org (CNA / CISA) ne servent plus
+                $DB->delete('glpi_plugin_vulnwatch_criteria', ['plugin_vulnwatch_cves_id' => $pk, 'source' => ['cve5-adp', 'cve5-cna']]);
             }
             $fields['data_hash'] = $hash;
         }

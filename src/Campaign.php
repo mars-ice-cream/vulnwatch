@@ -38,19 +38,25 @@ final class Campaign
             'INNER JOIN' => [
                 'glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
                 'glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['i' => 'plugin_vulnwatch_cves_id', 'c' => 'id']],
-                'glpi_plugin_vulnwatch_mappings AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']],
                 'glpi_softwares AS s' => ['ON' => ['f' => 'softwares_id', 's' => 'id']],
             ],
-            'WHERE' => ['i.id' => array_map('intval', $findingItemIds), 'i.state' => 'active', 'f.status' => ['established', 'to_check']],
+            // Un résultat issu d'un avis de distribution n'a pas d'association CPE
+            'LEFT JOIN' => [
+                'glpi_plugin_vulnwatch_mappings AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']],
+            ],
+            'WHERE' => ['i.id' => array_map('intval', $findingItemIds), 'i.state' => 'active', 'f.status' => ['established', 'to_check'],
+                'i.plugin_vulnwatch_exceptions_id' => 0],
         ]);
 
         $groups = [];
+        // Identifiants non retenus (déjà corrigés, non évalués, risque accepté, inexistants) : comptés comme ignorés
+        $report['skipped'] = count(array_unique(array_map('intval', $findingItemIds))) - count($rows);
         foreach ($rows as $r) {
             if (!Session::haveAccessToEntity((int) $r['entities_id'])) {
                 $report['skipped']++;
                 continue; // isolation des entités, même si l'identifiant est forgé
             }
-            $productKey = $r['vendor'] . ':' . $r['product'];
+            $productKey = $r['vendor'] !== null ? $r['vendor'] . ':' . $r['product'] : 'paquet:' . Normalizer::softwareName((string) $r['software']);
             $groups[(int) $r['entities_id'] . '|' . $productKey][] = $r;
         }
 

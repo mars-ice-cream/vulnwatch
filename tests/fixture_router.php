@@ -19,6 +19,32 @@ switch (true) {
         $f = "$base/nvd/$id.json";
         echo is_file($f) ? file_get_contents($f) : json_encode(['resultsPerPage' => 0, 'startIndex' => 0, 'totalResults' => 0, 'vulnerabilities' => []]);
         break;
+    case $path === '/epss':
+        // Scores EPSS fixes pour quelques CVE ; les autres sont absentes de la réponse, comme chez FIRST
+        $scores = ['CVE-2024-9680' => ['0.62', '0.98'], 'CVE-2024-4577' => ['0.94', '0.99'], 'CVE-2024-6387' => ['0.35', '0.97'], 'CVE-2025-0101' => ['0.0042', '0.61']];
+        $data = [];
+        foreach (explode(',', (string) ($_GET['cve'] ?? '')) as $id) {
+            if (isset($scores[$id])) {
+                $data[] = ['cve' => $id, 'epss' => $scores[$id][0], 'percentile' => $scores[$id][1], 'date' => '2026-12-15'];
+            }
+        }
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'OK', 'status-code' => 200, 'total' => count($data), 'data' => $data]);
+        break;
+    case str_starts_with($path, '/cve5/'):
+    case str_starts_with($path, '/osv/'):
+    case str_starts_with($path, '/redhat/'):
+        $dir = explode('/', $path)[1];
+        $file = basename($path);
+        $f = "$base/$dir/" . ($dir === 'redhat' ? $file : $file . '.json');
+        if (!preg_match('/^[A-Za-z0-9.-]+$/', $file) || !is_file($f)) {
+            http_response_code(404);
+            echo '{"error":"not found"}';
+            break;
+        }
+        header('Content-Type: application/json');
+        readfile($f);
+        break;
     case $path === '/kev.json':
         header('Content-Type: application/json');
         readfile("$base/kev.json");

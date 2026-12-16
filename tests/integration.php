@@ -12,13 +12,17 @@
 
 require __DIR__ . '/bootstrap_glpi.php';
 
+use GlpiPlugin\Vulnwatch\Alert;
 use GlpiPlugin\Vulnwatch\Campaign;
 use GlpiPlugin\Vulnwatch\Config;
 use GlpiPlugin\Vulnwatch\Cron;
 use GlpiPlugin\Vulnwatch\Feed;
 use GlpiPlugin\Vulnwatch\Inventory;
 use GlpiPlugin\Vulnwatch\Matching\Analyzer;
+use GlpiPlugin\Vulnwatch\Priority;
 use GlpiPlugin\Vulnwatch\Report;
+use GlpiPlugin\Vulnwatch\RiskAcceptance;
+use GlpiPlugin\Vulnwatch\Stats;
 use GlpiPlugin\Vulnwatch\Target;
 
 /** @var DBmysql $DB */
@@ -71,14 +75,18 @@ function inventory(string $glpiUrl, array $payload): string
 function pc(string $name, string $os, array $softwares, string $osVersion = '23H2', string $kernel = '10.0.22631'): array
 {
     $isLinux = $os !== 'windows';
+    $linux = match ($os) {
+        'rocky'  => ['name' => 'Rocky Linux', 'full_name' => 'Rocky Linux 9.4 (Blue Onyx)', 'version' => '9.4 (Blue Onyx)', 'kernel_name' => 'linux', 'kernel_version' => '5.14.0-427.el9.x86_64', 'arch' => 'x86_64'],
+        default  => ['name' => 'Ubuntu', 'full_name' => 'Ubuntu 24.04.1 LTS', 'version' => '24.04.1 LTS (Noble Numbat)', 'kernel_name' => 'linux', 'kernel_version' => '6.8.0-45-generic', 'arch' => 'x86_64'],
+    };
     return [
         'action' => 'inventory', 'deviceid' => 'vw-' . strtolower($name) . '-2026-01-01-00-00-00', 'itemtype' => 'Computer',
         'content' => [
             'versionclient' => 'GLPI-Agent_v1.11',
             'hardware' => ['name' => $name, 'uuid' => md5($name)],
             'bios' => ['ssn' => 'SN-' . $name, 'smanufacturer' => 'Dell Inc.', 'smodel' => 'Latitude 5440', 'bversion' => '1.18.0', 'bmanufacturer' => 'Dell Inc.'],
-            'operatingsystem' => $isLinux
-                ? ['name' => 'Ubuntu', 'full_name' => 'Ubuntu 24.04.1 LTS', 'version' => '24.04.1 LTS (Noble Numbat)', 'kernel_name' => 'linux', 'kernel_version' => '6.8.0-45-generic', 'arch' => 'x86_64']
+ 'operatingsystem' => $isLinux
+                ? $linux
                 : ['name' => 'Windows', 'full_name' => 'Microsoft Windows 11 Professionnel', 'version' => $osVersion, 'kernel_name' => 'MSWin32', 'kernel_version' => $kernel, 'arch' => '64-bit'],
             'softwares' => array_map(static fn($s) => array_filter(['name' => $s[0], 'version' => $s[1], 'publisher' => $s[2], 'arch' => $s[3] ?? 'x86_64'], static fn($v) => $v !== null), $softwares),
         ],
@@ -145,7 +153,10 @@ foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_tickets', 'WHERE' => ['
     (new Ticket())->delete(['id' => $t['id']], true);
 }
 Config::installDefaults();
-Config::set(['nvd_url' => FIX . '/nvd', 'kev_url' => FIX . '/kev.json', 'http_internal_allowlist' => '127.0.0.2', 'http_allowed_ports' => '80,443,8099', 'stale_days' => '30', 'kev_last_sync' => '']);
+Config::set(['nvd_url' => FIX . '/nvd', 'kev_url' => FIX . '/kev.json', 'http_internal_allowlist' => '127.0.0.2', 'http_allowed_ports' => '80,443,8099', 'stale_days' => '30', 'kev_last_sync' => '',
+    'epss_url' => FIX . '/epss', 'cve5_url' => FIX . '/cve5', 'osv_url' => FIX . '/osv', 'redhat_url' => FIX . '/redhat', 'alerts_initialized' => '0', 'epss_last_error' => '',
+    'epss_enabled' => '1', 'cve5_enabled' => '1', 'distro_enabled' => '1']);
+$DB->delete('glpi_queuednotifications', ['itemtype' => Alert::class]);
 $ent = new Entity();
 $entA = $ent->getFromDBByCrit(['name' => 'VW Client A']) ? $ent->getID() : $ent->add(['name' => 'VW Client A', 'entities_id' => 0]);
 $entB = $ent->getFromDBByCrit(['name' => 'VW Client B']) ? $ent->getID() : $ent->add(['name' => 'VW Client B', 'entities_id' => 0]);
@@ -172,6 +183,8 @@ $inv = [
     ['VW-PC-A3', $entA, pc('VW-PC-A3', 'windows', [['Mozilla Firefox (x64 fr)', '128.0', 'Mozilla']])],
     ['VW-PC-B1', $entB, pc('VW-PC-B1', 'windows', [['Mozilla Firefox (x64 fr)', '130.0', 'Mozilla']])],
     ['VW-SRV-B1', $entB, pc('VW-SRV-B1', 'linux', [['openssh-server', '1:9.6p1-3ubuntu13.5', 'Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>']])],
+    ['VW-SRV-B2', $entB, pc('VW-SRV-B2', 'linux', [['openssh-server', '1:9.6p1-3ubuntu13', 'Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>']])],
+    ['VW-SRV-B3', $entB, pc('VW-SRV-B3', 'rocky', [['openssh-server', '8.7p1-38.el9', 'Rocky Enterprise Software Foundation']])],
 ];
 foreach ($inv as [$name, $eid, $payload]) {
     $r = inventory($glpiUrl, $payload);
@@ -236,6 +249,21 @@ foreach ($DB->request(['SELECT' => ['cve_id', 'nvd_status', 'cvss_score', 'is_ke
 check('sources', 'NVD : 6 CVE enrichies', count(array_filter($nvd, static fn($r) => $r['nvd_status'] === 'ok')) === 6, $nvd);
 check('sources', 'KEV : CVE-2024-9680 et CVE-2024-4577 marquées', $nvd['CVE-2024-9680']['is_kev'] == 1 && $nvd['CVE-2024-4577']['is_kev'] == 1);
 check('sources', 'KEV : CVE non suivie non importée (mode par défaut)', !isset($nvd['CVE-2021-44228']));
+$ep = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2024-9680']])->current();
+check('epss', 'EPSS importé (score, centile, date)', (float) $ep['epss_score'] === 0.62 && (float) $ep['epss_percentile'] === 0.98 && $ep['epss_date'] === '2026-12-15', $ep);
+$noEpss = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2023-40031']])->current();
+check('epss', 'CVE absente de la réponse EPSS : pas de score inventé, pas redemandée tout de suite', $noEpss['epss_score'] === null && $noEpss['epss_fetched_at'] !== null, $noEpss);
+check('epss', 'aucun identifiant autre que les CVE transmis (URL = liste de CVE)', str_contains((new \GlpiPlugin\Vulnwatch\Source\EpssConnector())->describeOutboundData(), 'identifiants CVE uniquement'));
+$p = Priority::compute($ep);
+check('epss', 'priorité : EPSS ≥ 50 % ajoute 20 points, centile affiché', in_array(20, array_column($p['factors'], 1), true) && str_contains(implode(' ', array_column($p['factors'], 0)), 'centile 98'), $p);
+check('epss', 'Firefox (CVSS 9.8 + KEV + EPSS 62 %) → P1', $p['level'] === 'P1', $p);
+$adv = [];
+foreach ($DB->request(['SELECT' => ['a.*', 'c.cve_id'], 'FROM' => 'glpi_plugin_vulnwatch_distroadvisories AS a', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['a' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]]]) as $a) {
+    $adv[$a['distro'] . ' ' . $a['release'] . ' ' . $a['package']] = $a;
+}
+check('distro', 'avis Ubuntu 24.04 et RHEL 9 récupérés (distributions présentes seulement, pas Debian)', isset($adv['ubuntu 24.04 openssh'], $adv['redhat 9 openssh']) && !isset($adv['debian 12 openssh']), array_keys($adv));
+$ds = $DB->request(['SELECT' => ['distro_status'], 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2024-9680']])->current()['distro_status'];
+check('distro', 'CVE sans avis de distribution (404) : vérifiée, sans erreur', $ds === 'ok', $ds);
 
 // ---------------------------------------------------------------------------
 section('Analyse');
@@ -261,8 +289,14 @@ $i = activeItem('VW-PC-A1', 'CVE-2023-4863');
 check('nom_ambigu', '« Chrome » d\'Acme Labs → à vérifier, confiance ≤ 50', ($i['fstatus'] ?? '') === 'to_check' && $i['confidence'] <= 50, $i);
 $i = activeItem('VW-PC-A1', 'CVE-2024-4577');
 check('conditions', 'PHP 8.3.7 avec condition Windows (AND) → à vérifier', ($i['fstatus'] ?? '') === 'to_check' && str_contains((string) $i['reasons'], 'microsoft:windows'), $i);
-$i = activeItem('VW-SRV-B1', 'CVE-2024-6387');
-check('backport', 'OpenSSH Ubuntu 1:9.6p1-3ubuntu13.5 → à vérifier (rétroportage possible)', ($i['fstatus'] ?? '') === 'to_check' && str_contains((string) $i['reasons'], 'rétroporté'), $i);
+check('backport', 'OpenSSH Ubuntu 1:9.6p1-3ubuntu13.5 ≥ correctif Ubuntu 13.3 → aucune alerte (rétroportage reconnu)', activeItem('VW-SRV-B1', 'CVE-2024-6387') === null, itemsFor('VW-SRV-B1', 'CVE-2024-6387'));
+$f = $DB->request(['SELECT' => ['f.status', 'f.source', 'f.rule_text'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_softwareversions AS v' => ['ON' => ['f' => 'softwareversions_id', 'v' => 'id']]],
+    'WHERE' => ['v.name' => '1:9.6p1-3ubuntu13.5']])->current();
+check('backport', 'résultat « non affecté » tracé, source avis de distribution', ($f['status'] ?? '') === 'not_affected' && $f['source'] === 'distro' && str_contains($f['rule_text'], 'UBUNTU-CVE-2024-6387'), $f);
+$i = activeItem('VW-SRV-B2', 'CVE-2024-6387');
+check('backport', 'OpenSSH Ubuntu 1:9.6p1-3ubuntu13 < 13.3 → établi d\'après l\'avis Ubuntu (plus « à vérifier »)', ($i['fstatus'] ?? '') === 'established' && $i['confidence'] >= 90 && str_contains($i['rule_text'], 'corrigé en 1:9.6p1-3ubuntu13.3'), $i);
+$i = activeItem('VW-SRV-B3', 'CVE-2024-6387');
+check('backport', 'Rocky Linux 9 : avis Red Hat appliqué à une dérivée → à vérifier, explication donnée', ($i['fstatus'] ?? '') === 'to_check' && str_contains((string) $i['reasons'], 'Rocky Linux') && str_contains($i['rule_text'], 'RHSA-2024:4312'), $i);
 $mInterne = $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['name_norm' => ['LIKE', 'outil%']]])->current()['c'];
 check('nom_ambigu', 'logiciel inconnu : aucune association inventée', (int) $mInterne === 0);
 $s2 = analyze();
@@ -280,7 +314,7 @@ $ents = array_unique(array_map(static fn($r) => (int) $r['entities_id'], $rows))
 check('isolation', 'technicien B : uniquement des résultats de l\'entité B', $rows !== [] && $ents === [$entB], $ents);
 check('isolation', 'compteurs restreints à B', array_keys(Report::countsByEntity()) === [$entB], array_keys(Report::countsByEntity()));
 $cov = Report::coverage();
-check('isolation', 'couverture restreinte à B (2 actifs)', $cov['assets'] === 2, $cov);
+check('isolation', 'couverture restreinte à B (4 actifs)', $cov['assets'] === 4, $cov);
 $aItem = activeItem('VW-PC-A1', 'CVE-2024-9680');
 $rep = Campaign::addFindingItems([(int) $aItem['id']]);
 check('isolation', 'ticket sur une alerte de A refusé pour B (identifiant forgé)', $rep['tickets_created'] === 0 && $rep['skipped'] === 1, $rep);
@@ -414,6 +448,121 @@ $r3 = $nvd->run(5);
 Config::reset();
 check('nvd_reprise', 'fin de fenêtre : date avancée, curseur effacé', $r3['done'] === 1 && Config::get('nvd_incr_window_end') === '' && Config::get('nvd_last_sync') !== $since, [$r3, Config::get('nvd_last_sync')]);
 Config::set(['nvd_mode' => 'referenced', 'nvd_incr_window_end' => '', 'nvd_incr_index' => '0']);
+
+
+// ---------------------------------------------------------------------------
+section('CVE.org (CVE 5) en attendant la NVD');
+foreach (['CVE-2025-0101', 'CVE-2025-0102', 'CVE-2025-0103', 'CVE-2025-0104'] as $id) {
+    $pk = \GlpiPlugin\Vulnwatch\Cve::ensure($id, 'test');
+    $DB->update('glpi_plugin_vulnwatch_cves', ['nvd_status' => 'not_found', 'nvd_fetched_at' => date('Y-m-d H:i:s')], ['id' => $pk]);
+}
+$r = (new \GlpiPlugin\Vulnwatch\Source\Cve5Connector())->run(20);
+$st = [];
+foreach ($DB->request(['SELECT' => ['cve_id', 'cve5_status', 'cvss_score', 'cvss_source', 'description'], 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => ['LIKE', 'CVE-2025-01%']]]) as $x) {
+    $st[$x['cve_id']] = $x;
+}
+check('cve5', 'seules les CVE sans critères NVD sont interrogées (4)', $r['done'] === 4, $r);
+check('cve5', 'CVE inconnue de CVE.org : not_found', $st['CVE-2025-0104']['cve5_status'] === 'not_found', $st['CVE-2025-0104']);
+check('cve5', 'description et CVSS repris (CISA-ADP)', (float) $st['CVE-2025-0101']['cvss_score'] === 8.8 && $st['CVE-2025-0101']['cvss_source'] === 'CISA-ADP' && $st['CVE-2025-0101']['description'] !== '', $st['CVE-2025-0101']);
+$crit = iterator_to_array($DB->request(['SELECT' => ['c.cve_id', 'cr.source'], 'FROM' => 'glpi_plugin_vulnwatch_criteria AS cr', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['cr' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
+    'WHERE' => ['c.cve_id' => ['LIKE', 'CVE-2025-01%']]]), false);
+check('cve5', 'critères : ADP pour 0101, CNA pour 0102, aucun pour la CVE rejetée', array_column($crit, 'source', 'cve_id') === ['CVE-2025-0101' => 'cve5-adp', 'CVE-2025-0102' => 'cve5-cna'], $crit);
+analyze();
+$i = activeItem('VW-PC-A1', 'CVE-2025-0101');
+check('cve5', 'Firefox 130.0 rapproché via CVE.org : établi, origine affichée', ($i['fstatus'] ?? '') === 'established' && str_contains($i['rule_text'], 'CISA Vulnrichment') && str_contains((string) $i['reasons'], 'NVD n\'a pas encore'), $i);
+$src = $DB->request(['SELECT' => 'source', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $i['plugin_vulnwatch_findings_id'] ?? 0]])->current()['source'] ?? '';
+check('cve5', 'résultat marqué source cve5', $src === 'cve5', $src);
+check('cve5', 'Firefox 131.0.3 non concerné', itemsFor('VW-PC-A2', 'CVE-2025-0101') === []);
+
+// ---------------------------------------------------------------------------
+section('Alertes et notifications GLPI');
+global $CFG_GLPI;
+$n0 = Alert::detect();
+$pending = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_alerts', 'WHERE' => ['date_notified' => null]])->current()['c'];
+$known = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_alerts'])->current()['c'];
+check('alertes', 'première détection (installation / mise à jour) : existant enregistré sans notification', $known > 0 && $pending === 0 && Config::get('alerts_initialized') === '1', [$n0, $known, $pending]);
+foreach (['VW-PC-A4', 'VW-PC-A5'] as $name) {
+    inventory($glpiUrl, pc($name, 'windows', [['Mozilla Firefox (x64 fr)', '128.0', 'Mozilla']]));
+    moveToEntity($name, $entA);
+}
+analyze();
+$a4 = activeItem('VW-PC-A4', 'CVE-2024-9680');
+$a5 = activeItem('VW-PC-A5', 'CVE-2024-9680');
+$acc = RiskAcceptance::accept([(int) $a5['id']], 'Poste isolé du réseau, remplacement prévu en janvier', date('Y-m-d', strtotime('+30 days')), 2);
+check('risque', 'acceptation enregistrée (motif, échéance, validateur)', $acc['accepted'] === 1 && $acc['error'] === null, $acc);
+$DB->update('glpi_plugin_vulnwatch_cves', ['is_kev' => 1, 'kev_alerted' => 0], ['cve_id' => 'CVE-2024-6387']);
+$n1 = Alert::detect();
+$types = [];
+foreach ($DB->request(['FROM' => 'glpi_plugin_vulnwatch_alerts', 'WHERE' => ['date_notified' => null]]) as $a) {
+    $types[] = $a['type'] . ':' . $a['items_id'];
+}
+check('alertes', 'nouvelle P1 sur le poste A4', in_array('new_p1:' . computerId('VW-PC-A4'), $types, true), $types);
+check('alertes', 'aucune alerte pour le poste en risque accepté (A5)', !in_array('new_p1:' . computerId('VW-PC-A5'), $types, true), $types);
+check('alertes', 'CVE du parc entrée au KEV → alerte sur le serveur concerné', in_array('kev_added:' . computerId('VW-SRV-B2'), $types, true), $types);
+check('alertes', 'détection rejouée : aucun doublon', array_sum(Alert::detect()) === 0);
+$CFG_GLPI['use_notifications'] = 1;
+$CFG_GLPI['notifications_mailing'] = 1;
+$CFG_GLPI['admin_email'] = 'admin@vw.example';
+$CFG_GLPI['from_email'] = 'glpi@vw.example';
+$sent = Alert::notifyPending();
+$q = iterator_to_array($DB->request(['FROM' => 'glpi_queuednotifications', 'WHERE' => ['itemtype' => Alert::class]]), false);
+check('alertes', 'notifications GLPI mises en file (une par client et par type)', $sent['events'] >= 2 && count($q) >= 2, [$sent, count($q)]);
+$p1mail = array_values(array_filter($q, static fn($m) => str_contains($m['name'], 'P1')));
+check('alertes', 'courriel P1 : objet [VulnWatch], actif et CVE dans le corps', $p1mail !== [] && str_contains($p1mail[0]['name'], '[VulnWatch]') && str_contains($p1mail[0]['body_text'], 'VW-PC-A4') && str_contains($p1mail[0]['body_text'], 'CVE-2024-9680'), $p1mail[0] ?? $q);
+check('alertes', 'destinataire : administrateur GLPI', $p1mail !== [] && $p1mail[0]['recipient'] === 'admin@vw.example', $p1mail[0]['recipient'] ?? null);
+check('alertes', 'plus rien en attente après envoi', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_alerts', 'WHERE' => ['date_notified' => null]])->current()['c'] === 0);
+check('alertes', 'aucun ticket créé par les alertes', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_tickets', 'WHERE' => ['content' => ['LIKE', '%VW-PC-A4%']]])->current()['c'] === 0);
+
+// ---------------------------------------------------------------------------
+section('Acceptation de risque');
+$row = array_values(array_filter(Report::items(['i.id' => (int) $a5['id']]), static fn($r) => true))[0] ?? null;
+check('risque', 'visible sur l\'alerte : échéance, motif, validateur', $row !== null && $row['exc_id'] > 0 && str_contains($row['exc_reason'], 'isolé') && (int) $row['exc_validator'] === 2, $row);
+check('risque', 'compté à part, hors « établies »', (Report::countsByEntity()[$entA]['accepted'] ?? 0) === 1, Report::countsByEntity()[$entA] ?? null);
+$camp = Campaign::addFindingItems([(int) $a5['id']]);
+check('risque', 'pas de ticket de campagne sur un risque accepté', $camp['tickets_created'] === 0 && $camp['skipped'] === 1, $camp);
+foreach ([
+    ['trop court', 'court', '+10 days', 2],
+    ['date passée', 'Motif suffisamment long', '-1 day', 2],
+    ['plus d\'un an', 'Motif suffisamment long', '+400 days', 2],
+    ['sans validateur', 'Motif suffisamment long', '+10 days', 0],
+] as [$label, $reason, $when, $validator]) {
+    $e = RiskAcceptance::accept([(int) $a4['id']], $reason, date('Y-m-d', strtotime($when)), $validator);
+    check('risque', "refusée : $label", $e['accepted'] === 0 && $e['error'] !== null, $e);
+}
+$e = RiskAcceptance::accept([(int) $a4['id']], 'Test de révocation du risque', date('Y-m-d', strtotime('+5 days')), 2);
+$eid = (int) $DB->request(['SELECT' => 'plugin_vulnwatch_exceptions_id', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['id' => $a4['id']]])->current()['plugin_vulnwatch_exceptions_id'];
+$rv = RiskAcceptance::revoke($eid, 'Compensation retirée');
+$after = (int) $DB->request(['SELECT' => 'plugin_vulnwatch_exceptions_id', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['id' => $a4['id']]])->current()['plugin_vulnwatch_exceptions_id'];
+$logs = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_decisionlogs', 'WHERE' => ['action' => ['risk_accept', 'risk_revoke']]])->current()['c'];
+check('risque', 'révocation : l\'alerte redevient à traiter, décisions journalisées', $e['accepted'] === 1 && $rv && $after === 0 && $logs >= 3, [$e, $rv, $after, $logs]);
+login('tech', 6, $entB, false);
+$x = RiskAcceptance::accept([(int) $a4['id']], 'Tentative hors périmètre', date('Y-m-d', strtotime('+5 days')), 2);
+check('isolation', 'technicien B : acceptation sur un actif de A ignorée', $x['accepted'] === 0 && $x['skipped'] === 1, $x);
+$excA = (int) $DB->request(['SELECT' => 'plugin_vulnwatch_exceptions_id', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['id' => $a5['id']]])->current()['plugin_vulnwatch_exceptions_id'];
+check('isolation', 'technicien B : révocation d\'une acceptation de A refusée', RiskAcceptance::revoke($excA, 'x') === false && RiskAcceptance::listVisible('all') === []);
+login('glpi', 4, 0, true);
+// Échéance dépassée
+$DB->update('glpi_plugin_vulnwatch_exceptions', ['date_end' => date('Y-m-d', strtotime('-1 day'))], ['id' => $excA]);
+$n2 = Alert::detect();
+$back = (int) $DB->request(['SELECT' => 'plugin_vulnwatch_exceptions_id', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['id' => $a5['id']]])->current()['plugin_vulnwatch_exceptions_id'];
+check('risque', 'échéance dépassée : alerte de retour + l\'actif redevient à traiter', $n2['exception_expired'] === 1 && $back === 0 && $n2['new_p1'] === 1, $n2);
+check('risque', 'échéance traitée une seule fois', Alert::detect()['exception_expired'] === 0);
+
+// ---------------------------------------------------------------------------
+section('Indicateurs et export');
+$rows = Stats::rows();
+$delays = Stats::fixDelays($rows);
+check('indicateurs', 'délais de correction calculés à partir des corrections observées', array_sum(array_column($delays, 'count')) >= 1, $delays);
+$be = Stats::byEntity($rows, 0);
+check('indicateurs', 'P1 ouvertes par client (A : postes A1, A4, A5)', ($be[$entA]['p1'] ?? 0) >= 3 && $be[$entA]['p1_old'] === $be[$entA]['p1'], $be[$entA] ?? null);
+$be15 = Stats::byEntity($rows, 15);
+check('indicateurs', 'seuil de 15 jours : P1 récentes non comptées comme anciennes', ($be15[$entA]['p1_old'] ?? -1) === 0, $be15[$entA] ?? null);
+$mo = Stats::monthly($rows);
+$last = end($mo);
+check('indicateurs', 'évolution mensuelle : mois courant renseigné', count($mo) === 12 && $last['new'] > 0 && $last['open'] > 0 && $last['month'] === date('Y-m'), $last);
+login('tech', 6, $entB, false);
+check('isolation', 'indicateurs du technicien B limités à B', array_keys(Stats::byEntity(Stats::rows(), 15)) === [$entB], array_keys(Stats::byEntity(Stats::rows(), 15)));
+login('glpi', 4, 0, true);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";

@@ -74,7 +74,7 @@ final class Inventory
     /**
      * Liens actifs actif ↔ version pour un ensemble de versions, avec date d'inventaire et OS.
      * @param list<int> $versionIds
-     * @return list<array{softwareversions_id:int,itemtype:string,items_id:int,entities_id:int,last_inventory_update:?string,os:string}>
+     * @return list<array{softwareversions_id:int,itemtype:string,items_id:int,entities_id:int,last_inventory_update:?string,os:string,osversion:string}>
      */
     public static function linksForVersions(array $versionIds): array
     {
@@ -91,6 +91,7 @@ final class Inventory
                     'SELECT' => [
                         'glpi_items_softwareversions.softwareversions_id', 'glpi_items_softwareversions.items_id',
                         'glpi_items_softwareversions.entities_id', "$table.last_inventory_update", 'glpi_operatingsystems.name AS os',
+                        'glpi_operatingsystemversions.name AS osversion',
                     ],
                     'FROM' => 'glpi_items_softwareversions',
                     'INNER JOIN' => [$table => ['ON' => ['glpi_items_softwareversions' => 'items_id', $table => 'id']]],
@@ -98,6 +99,7 @@ final class Inventory
                         'glpi_items_operatingsystems' => ['ON' => ['glpi_items_operatingsystems' => 'items_id', $table => 'id',
                             ['AND' => ['glpi_items_operatingsystems.itemtype' => $itemtype, 'glpi_items_operatingsystems.is_deleted' => 0]]]],
                         'glpi_operatingsystems' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystems_id', 'glpi_operatingsystems' => 'id']],
+                        'glpi_operatingsystemversions' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystemversions_id', 'glpi_operatingsystemversions' => 'id']],
                     ],
                     'WHERE' => [
                         'glpi_items_softwareversions.itemtype' => $itemtype,
@@ -113,11 +115,37 @@ final class Inventory
                     $out[] = [
                         'softwareversions_id' => (int) $r['softwareversions_id'], 'itemtype' => $itemtype, 'items_id' => (int) $r['items_id'],
                         'entities_id' => (int) $r['entities_id'], 'last_inventory_update' => $r['last_inventory_update'], 'os' => (string) ($r['os'] ?? ''),
+                        'osversion' => (string) ($r['osversion'] ?? ''),
                     ];
                 }
             }
         }
         return $out;
+    }
+
+    /**
+     * Distributions Linux présentes dans l'inventaire (actifs pris en charge, non supprimés).
+     * @return array<string, list<string>> distro → versions (« ubuntu » → ["22.04", "24.04"])
+     */
+    public static function linuxDistros(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $out = [];
+        foreach ($DB->request([
+            'SELECT' => ['glpi_operatingsystems.name AS os', 'glpi_operatingsystemversions.name AS osversion'],
+            'DISTINCT' => true,
+            'FROM' => 'glpi_items_operatingsystems',
+            'INNER JOIN' => ['glpi_operatingsystems' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystems_id', 'glpi_operatingsystems' => 'id']]],
+            'LEFT JOIN' => ['glpi_operatingsystemversions' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystemversions_id', 'glpi_operatingsystemversions' => 'id']]],
+            'WHERE' => ['glpi_items_operatingsystems.itemtype' => self::SOFTWARE_ITEMTYPES, 'glpi_items_operatingsystems.is_deleted' => 0],
+        ]) as $r) {
+            $d = Matching\Distro::detect((string) $r['os'], (string) ($r['osversion'] ?? ''));
+            if ($d !== null) {
+                $out[$d['distro']][$d['release']] = true;
+            }
+        }
+        return array_map(static fn($rel) => array_keys($rel), $out);
     }
 
     /** @return array{exists:bool, deleted:bool, last_inventory_update:?string, entities_id:int, name:string} */
