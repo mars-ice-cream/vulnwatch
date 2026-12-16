@@ -1,6 +1,8 @@
 <?php
 
 use GlpiPlugin\Vulnwatch\Logger;
+use GlpiPlugin\Vulnwatch\MappingExchange;
+use GlpiPlugin\Vulnwatch\Matching\Dictionary;
 use GlpiPlugin\Vulnwatch\Matching\Normalizer;
 use GlpiPlugin\Vulnwatch\Menu;
 use GlpiPlugin\Vulnwatch\Ui;
@@ -9,6 +11,43 @@ use GlpiPlugin\Vulnwatch\Ui;
 global $DB;
 Session::checkRight(Menu::$rightname, READ);
 $T = 'glpi_plugin_vulnwatch_mappings';
+
+// Export des décisions (validées, rejetées, saisies) pour une autre instance GLPI
+if (isset($_GET['export'])) {
+    $statuses = !empty($_GET['with_auto']) ? ['validated', 'rejected', 'auto'] : ['validated', 'rejected'];
+    $data = MappingExchange::export($statuses);
+    if (in_array('auto', $statuses, true)) {
+        // Les associations automatiques sont exportées comme validées : c'est leur usage sur l'autre instance
+        foreach ($data['mappings'] as &$m) {
+            $m['status'] = $m['status'] === 'auto' ? 'validated' : $m['status'];
+        }
+        unset($m);
+    }
+    header('Content-Type: application/json; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="vulnwatch-associations-' . date('Y-m-d') . '.json"');
+    header('Cache-Control: no-store');
+    echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    return;
+}
+
+if (isset($_POST['import_mappings'])) {
+    Session::checkRight(Menu::$rightname, UPDATE);
+    $f = $_FILES['mappings_file'] ?? null;
+    if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $f['tmp_name'])) {
+        Session::addMessageAfterRedirect(__('Choisissez un fichier d\'export VulnWatch (.json).', 'vulnwatch'), false, ERROR);
+    } elseif ((int) $f['size'] > MappingExchange::MAX_BYTES) {
+        Session::addMessageAfterRedirect(__('Fichier trop volumineux (2 Mo au plus).', 'vulnwatch'), false, ERROR);
+    } else {
+        $r = MappingExchange::import((string) file_get_contents((string) $f['tmp_name']), !empty($_POST['overwrite']), mb_substr(basename((string) $f['name']), 0, 100));
+        if ($r['error'] !== null) {
+            Session::addMessageAfterRedirect(htmlescape($r['error']), false, ERROR);
+        } else {
+            Session::addMessageAfterRedirect(htmlescape(sprintf(__('Import : %1$d ajoutée(s), %2$d mise(s) à jour, %3$d décision(s) locale(s) conservée(s), %4$d identique(s), %5$d ligne(s) invalide(s). Appliqué à la prochaine analyse.', 'vulnwatch'),
+                $r['added'], $r['updated'], $r['kept_local'], $r['unchanged'], $r['invalid'])));
+        }
+    }
+    Html::back();
+}
 
 if (isset($_POST['mapping_action'])) {
     Session::checkRight(Menu::$rightname, UPDATE);
@@ -45,14 +84,59 @@ if (isset($_POST['mapping_action'])) {
 }
 
 Ui::header(__('Associations logiciel → produit', 'vulnwatch'), 'mapping');
-$status = in_array($_GET['status'] ?? '', ['proposed', 'auto', 'validated', 'rejected'], true) ? $_GET['status'] : 'proposed';
+$status = in_array($_GET['status'] ?? '', ['proposed', 'auto', 'validated', 'rejected', 'unmapped', 'exchange'], true) ? $_GET['status'] : 'proposed';
 $canUpdate = Session::haveRight(Menu::$rightname, UPDATE);
 echo "<div class='container-fluid'><p class='small text-muted'>" . __('Les associations « proposées » produisent uniquement des résultats « À vérifier ». Une décision (valider/rejeter) est conservée et réutilisée par toutes les analyses suivantes.', 'vulnwatch') . '</p>';
 echo "<div class='btn-group mb-2'>";
-foreach (['proposed' => 'Proposées (ambiguës)', 'auto' => 'Automatiques', 'validated' => 'Validées', 'rejected' => 'Rejetées'] as $k => $l) {
+foreach (['proposed' => 'Proposées (ambiguës)', 'auto' => 'Automatiques', 'validated' => 'Validées', 'rejected' => 'Rejetées', 'unmapped' => 'Non reconnus', 'exchange' => 'Import / export'] as $k => $l) {
     echo "<a class='btn btn-sm " . ($k === $status ? 'btn-primary' : 'btn-outline-primary') . "' href='" . Ui::e(Menu::url('mapping.php', ['status' => $k])) . "'>" . Ui::e($l) . '</a>';
 }
 echo '</div>';
+echo "<p class='small text-muted'>" . Ui::e(sprintf(__('Dictionnaire du plugin : %1$d produits vérifiés dans la NVD (version %2$s).', 'vulnwatch'), Dictionary::count(), Dictionary::version())) . '</p>';
+
+if ($status === 'unmapped') {
+    $rows = MappingExchange::unmapped();
+    echo "<p>" . __('Logiciels installés sans produit reconnu, du plus répandu au moins répandu. Ils ne sont pas analysés. Les pilotes, runtimes, correctifs KB et logiciels sans données publiques sont exclus de cette liste.', 'vulnwatch') . '</p>';
+    echo "<table class='table table-sm align-middle'><thead><tr><th>Logiciel</th><th>Éditeur</th><th>Actifs</th>" . ($canUpdate ? '<th>Associer à un produit CPE (vendor / product)</th>' : '') . '</tr></thead><tbody>';
+    foreach ($rows as $u) {
+        echo '<tr><td>' . Ui::e($u['name']) . " <span class='small text-muted'>(" . Ui::e($u['name_norm']) . ')</span></td><td>' . Ui::e($u['manufacturer']) . '</td><td>' . (int) $u['assets'] . '</td>';
+        if ($canUpdate) {
+            echo "<td><form method='post' action='" . Ui::e(Menu::url('mapping.php')) . "' class='d-flex gap-1'>"
+                . Html::hidden('software_name', ['value' => $u['name']]) . Html::hidden('manufacturer', ['value' => $u['manufacturer']])
+                . "<input class='form-control form-control-sm' name='vendor' placeholder='vendor' required><input class='form-control form-control-sm' name='product' placeholder='product' required>"
+                . "<button class='btn btn-sm btn-outline-primary' name='mapping_action' value='add'>Associer</button>";
+            Html::closeForm();
+            echo '</td>';
+        }
+        echo '</tr>';
+    }
+    if ($rows === []) {
+        echo "<tr><td colspan='4' class='text-muted'>" . __('Tous les logiciels installés sont reconnus ou classés.', 'vulnwatch') . '</td></tr>';
+    }
+    echo "</tbody></table><p class='small text-muted'>" . __('Le nom du produit CPE se trouve sur nvd.nist.gov (recherche « CPE ») : par exemple videolan / vlc_media_player.', 'vulnwatch') . '</p></div>';
+    Html::footer();
+    return;
+}
+
+if ($status === 'exchange') {
+    $nDec = (int) $DB->request(['COUNT' => 'c', 'FROM' => $T, 'WHERE' => ['status' => ['validated', 'rejected']]])->current()['c'];
+    echo '<h3>' . __('Exporter', 'vulnwatch') . "</h3><p>" . Ui::e(sprintf(__('%d décision(s) (validées et rejetées) dans un fichier JSON, à importer sur une autre instance GLPI. Le fichier ne contient que des noms de logiciels et des produits CPE : aucune machine, entité ou personne.', 'vulnwatch'), $nDec)) . '</p>';
+    echo "<a class='btn btn-outline-primary me-2' href='" . Ui::e(Menu::url('mapping.php', ['export' => 1])) . "'><i class='ti ti-download me-1'></i>" . __('Décisions validées et rejetées', 'vulnwatch') . '</a>';
+    echo "<a class='btn btn-outline-secondary' href='" . Ui::e(Menu::url('mapping.php', ['export' => 1, 'with_auto' => 1])) . "'>" . __('Avec les associations automatiques', 'vulnwatch') . '</a>';
+    if ($canUpdate) {
+        echo '<h3 class=\'mt-4\'>' . __('Importer', 'vulnwatch') . '</h3>';
+        echo "<form method='post' enctype='multipart/form-data' action='" . Ui::e(Menu::url('mapping.php')) . "' class='d-flex flex-wrap gap-2 align-items-center'>"
+            . "<input type='file' name='mappings_file' accept='.json,application/json' class='form-control w-auto' required>"
+            . "<label class='form-check'><input class='form-check-input' type='checkbox' name='overwrite' value='1'> " . __('Remplacer aussi les décisions locales contraires', 'vulnwatch') . '</label>'
+            . "<button class='btn btn-primary' name='import_mappings' value='1'><i class='ti ti-upload me-1'></i>" . __('Importer', 'vulnwatch') . '</button>';
+        Html::closeForm();
+        echo "<p class='small text-muted mt-1'>" . __('Par défaut, une décision prise sur cette instance (validée ou rejetée) n\'est jamais remplacée. Chaque import est inscrit au journal des décisions.', 'vulnwatch') . '</p>';
+    }
+    echo '</div>';
+    Html::footer();
+    return;
+}
+
 echo "<table class='table table-sm'><thead><tr><th>Logiciel (exemple)</th><th>Éditeur</th><th>Produit CPE</th><th>Confiance</th><th>Raison</th><th>Décision</th>" . ($canUpdate ? '<th></th>' : '') . '</tr></thead><tbody>';
 foreach ($DB->request(['FROM' => $T, 'WHERE' => ['status' => $status], 'ORDER' => 'sample_name', 'LIMIT' => 1000]) as $m) {
     echo '<tr><td>' . Ui::e($m['sample_name']) . ' <span class="small text-muted">(' . Ui::e($m['name_norm']) . ')</span></td><td>' . Ui::e($m['sample_manufacturer']) . '</td><td><code>'

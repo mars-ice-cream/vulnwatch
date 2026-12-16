@@ -21,7 +21,7 @@ final class Report
                 'i.*', 'f.status AS fstatus', 'f.confidence', 'f.version_found', 'f.fixed_version', 'f.rule_text', 'f.reasons', 'f.softwares_id', 'f.softwareversions_id',
                 'f.date_eval', 'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile', 'c.description', 'f.source',
                 'exc.id AS exc_id', 'exc.reason AS exc_reason', 'exc.date_end AS exc_end', 'exc.users_id AS exc_user', 'exc.users_id_validator AS exc_validator', 'exc.date_creation AS exc_date',
-                's.name AS software', 'm.vendor', 'm.product', 'm.status AS mstatus', 'ctx.criticality', 'ctx.exposure', 'camp.tickets_id',
+                's.name AS software', 'f.product_label', 'm.vendor', 'm.product', 'm.status AS mstatus', 'ctx.criticality', 'ctx.exposure', 'camp.tickets_id',
             ],
             'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
             'INNER JOIN' => [
@@ -40,6 +40,9 @@ final class Report
         ]);
         $out = [];
         foreach ($rows as $r) {
+            if (($r['software'] ?? null) === null && ($r['product_label'] ?? '') !== '') {
+                $r['software'] = $r['product_label']; // résultat Windows (bulletin Microsoft) : pas de logiciel GLPI
+            }
             $r['priority'] = Priority::compute($r, ['criticality' => (int) ($r['criticality'] ?? 0), 'exposure' => (int) ($r['exposure'] ?? 0)]);
             $out[] = $r;
         }
@@ -84,7 +87,7 @@ final class Report
 
     /**
      * Couverture réelle de l'analyse, restreinte aux entités visibles.
-     * @return array{installed:int, mapped:int, unmapped:int, no_version:int, assets:int, stale_assets:int, never_inventoried:int}
+     * @return array{installed:int, mapped:int, unmapped:int, without_data:int, no_version:int, assets:int, stale_assets:int, never_inventoried:int}
      */
     public static function coverage(): array
     {
@@ -94,7 +97,7 @@ final class Report
         foreach ($DB->request(['SELECT' => ['name_norm', 'manufacturer_norm'], 'FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['NOT' => ['status' => 'rejected']]]) as $m) {
             $mapped[$m['name_norm'] . '|' . $m['manufacturer_norm']] = true;
         }
-        $res = ['installed' => 0, 'mapped' => 0, 'unmapped' => 0, 'no_version' => 0, 'assets' => 0, 'stale_assets' => 0, 'never_inventoried' => 0];
+        $res = ['installed' => 0, 'mapped' => 0, 'unmapped' => 0, 'without_data' => 0, 'no_version' => 0, 'assets' => 0, 'stale_assets' => 0, 'never_inventoried' => 0];
         $rows = $DB->request([
             'SELECT' => ['glpi_softwares.name', 'glpi_manufacturers.name AS manufacturer', 'glpi_softwareversions.name AS version'],
             'DISTINCT' => true,
@@ -108,8 +111,15 @@ final class Report
         ]);
         foreach ($rows as $r) {
             $res['installed']++;
-            $k = Matching\Normalizer::softwareName((string) $r['name']) . '|' . Matching\Normalizer::manufacturer((string) $r['manufacturer']);
-            isset($mapped[$k]) ? $res['mapped']++ : $res['unmapped']++;
+            $nameNorm = Matching\Normalizer::softwareName((string) $r['name']);
+            $k = $nameNorm . '|' . Matching\Normalizer::manufacturer((string) $r['manufacturer']);
+            if (isset($mapped[$k])) {
+                $res['mapped']++;
+            } elseif (Matching\Dictionary::knownWithoutData($nameNorm) !== null) {
+                $res['without_data']++; // pilotes, runtimes, correctifs KB, logiciels de gestion sans données publiques
+            } else {
+                $res['unmapped']++;
+            }
             if (!Matching\VersionComparator::isComparable((string) $r['version'])) {
                 $res['no_version']++;
             }

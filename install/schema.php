@@ -86,6 +86,9 @@ return [
         `distro_status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'pending|ok|error',
         `distro_error` text,
         `distro_fetched_at` timestamp NULL DEFAULT NULL,
+        `msrc_status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'bulletins Microsoft : pending|ok|not_found|error',
+        `msrc_error` text,
+        `msrc_fetched_at` timestamp NULL DEFAULT NULL,
         `kev_alerted` tinyint NOT NULL DEFAULT '0',
         `nvd_status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'pending|ok|not_found|error',
         `nvd_error` text,
@@ -165,7 +168,7 @@ return [
         `softwares_id` int unsigned NOT NULL DEFAULT '0',
         `plugin_vulnwatch_mappings_id` int unsigned NOT NULL DEFAULT '0',
         `plugin_vulnwatch_criteria_id` int unsigned NOT NULL DEFAULT '0',
-        `source` varchar(32) NOT NULL DEFAULT 'nvd' COMMENT 'nvd|cve5|distro',
+        `source` varchar(32) NOT NULL DEFAULT 'nvd' COMMENT 'nvd|cve5|distro|msrc',
         `status` varchar(16) NOT NULL COMMENT 'established|to_check|not_evaluated|not_affected|rejected',
         `confidence` tinyint unsigned NOT NULL DEFAULT '0',
         `version_found` varchar(255) NOT NULL DEFAULT '',
@@ -173,10 +176,12 @@ return [
         `rule_text` text,
         `reasons` text,
         `eval_hash` char(64) NOT NULL DEFAULT '',
+        `os_key` varchar(128) NOT NULL DEFAULT '' COMMENT 'analyse Windows : famille|build|arch|build complet ou actif',
+        `product_label` varchar(255) NOT NULL DEFAULT '' COMMENT 'libellé affiché quand le résultat ne porte pas sur un logiciel',
         `date_first_seen` timestamp NULL DEFAULT NULL,
         `date_eval` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`),
-        UNIQUE KEY `unicity` (`plugin_vulnwatch_cves_id`, `softwareversions_id`),
+        UNIQUE KEY `unicity` (`plugin_vulnwatch_cves_id`, `softwareversions_id`, `os_key`),
         KEY `softwareversions_id` (`softwareversions_id`),
         KEY `softwares_id` (`softwares_id`),
         KEY `status` (`status`)
@@ -317,6 +322,23 @@ return [
         KEY `finding_item` (`plugin_vulnwatch_findings_items_id`),
         KEY `entities_id` (`entities_id`),
         KEY `date_end` (`date_end`)
+    ) $opts",
+
+    // Bulletins Microsoft : build corrigé et KB par version de Windows
+    'glpi_plugin_vulnwatch_msrcfixes' => "CREATE TABLE IF NOT EXISTS `glpi_plugin_vulnwatch_msrcfixes` (
+        `id` int unsigned NOT NULL AUTO_INCREMENT,
+        `plugin_vulnwatch_cves_id` int unsigned NOT NULL,
+        `product` varchar(255) NOT NULL DEFAULT '',
+        `family` varchar(16) NOT NULL COMMENT 'client|server',
+        `arch` varchar(8) NOT NULL DEFAULT 'x64',
+        `base_build` varchar(8) NOT NULL,
+        `fixed_build` varchar(32) NOT NULL,
+        `kb` varchar(16) DEFAULT NULL,
+        `url` varchar(512) DEFAULT NULL,
+        `date_mod` timestamp NULL DEFAULT NULL,
+        PRIMARY KEY (`id`),
+        KEY `cve` (`plugin_vulnwatch_cves_id`),
+        KEY `lookup` (`family`, `base_build`, `arch`)
     ) $opts",
 
     // Alertes à notifier (nouvelle P1, entrée KEV, régression, risque accepté expiré)

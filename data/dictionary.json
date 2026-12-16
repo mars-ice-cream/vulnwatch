@@ -1,0 +1,1160 @@
+{
+  "format": "vulnwatch-dictionary",
+  "version": "2026.12.1",
+  "description": "Correspondances vérifiées entre les noms remontés par GLPI Agent et les produits CPE de la NVD. Chaque produit CPE a été contrôlé dans les données NVD (décembre 2026). Noms comparés après normalisation (minuscules, sans version, architecture ni langue).",
+  "products": [
+    {
+      "cpe": "mozilla:firefox",
+      "names": [
+        "mozilla firefox",
+        "firefox"
+      ],
+      "publishers": [
+        "mozilla"
+      ],
+      "examples": [
+        "Mozilla Firefox (x64 fr)",
+        "Mozilla Firefox 133.0 (x64 fr)"
+      ]
+    },
+    {
+      "cpe": "mozilla:firefox_esr",
+      "names": [
+        "mozilla firefox esr",
+        "firefox esr"
+      ],
+      "publishers": [
+        "mozilla"
+      ],
+      "examples": [
+        "Mozilla Firefox ESR (x64 fr)"
+      ]
+    },
+    {
+      "cpe": "mozilla:thunderbird",
+      "names": [
+        "mozilla thunderbird",
+        "thunderbird"
+      ],
+      "publishers": [
+        "mozilla"
+      ],
+      "examples": [
+        "Mozilla Thunderbird (x64 fr)"
+      ]
+    },
+    {
+      "cpe": "google:chrome",
+      "names": [
+        "google chrome",
+        "chrome"
+      ],
+      "publishers": [
+        "google"
+      ],
+      "examples": [
+        "Google Chrome"
+      ]
+    },
+    {
+      "cpe": "microsoft:edge_chromium",
+      "names": [
+        "microsoft edge"
+      ],
+      "publishers": [
+        "microsoft"
+      ],
+      "examples": [
+        "Microsoft Edge"
+      ]
+    },
+    {
+      "cpe": "opera:opera_browser",
+      "patterns": [
+        "^opera stable$",
+        "^opera$"
+      ],
+      "publishers": [
+        "opera"
+      ],
+      "examples": [
+        "Opera Stable 115.0.5322.68"
+      ]
+    },
+    {
+      "cpe": "brave:brave",
+      "names": [
+        "brave"
+      ],
+      "publishers": [
+        "brave"
+      ],
+      "examples": [
+        "Brave"
+      ]
+    },
+    {
+      "cpe": "libreoffice:libreoffice",
+      "names": [
+        "libreoffice"
+      ],
+      "publishers": [
+        "document foundation",
+        "libreoffice"
+      ],
+      "examples": [
+        "LibreOffice 24.8.3.2"
+      ]
+    },
+    {
+      "cpe": "apache:openoffice",
+      "names": [
+        "apache openoffice",
+        "openoffice"
+      ],
+      "publishers": [
+        "apache"
+      ],
+      "examples": [
+        "Apache OpenOffice 4.1.15"
+      ]
+    },
+    {
+      "cpe": "adobe:acrobat_reader_dc",
+      "patterns": [
+        "^adobe acrobat reader dc( |$)",
+        "^adobe acrobat reader( |$)(?!xi|2017|2020)"
+      ],
+      "publishers": [
+        "adobe"
+      ],
+      "examples": [
+        "Adobe Acrobat Reader DC - Français",
+        "Adobe Acrobat Reader - Français"
+      ]
+    },
+    {
+      "cpe": "adobe:acrobat_dc",
+      "patterns": [
+        "^adobe acrobat( dc)?$",
+        "^adobe acrobat dc( |$)"
+      ],
+      "publishers": [
+        "adobe"
+      ],
+      "examples": [
+        "Adobe Acrobat (64-bit)",
+        "Adobe Acrobat DC (64-bit)"
+      ]
+    },
+    {
+      "cpe": "foxit:pdf_reader",
+      "names": [
+        "foxit pdf reader",
+        "foxit reader"
+      ],
+      "publishers": [
+        "foxit"
+      ],
+      "examples": [
+        "Foxit PDF Reader"
+      ]
+    },
+    {
+      "cpe": "foxit:pdf_editor",
+      "patterns": [
+        "^foxit pdf editor( |$)"
+      ],
+      "publishers": [
+        "foxit"
+      ],
+      "examples": [
+        "Foxit PDF Editor"
+      ]
+    },
+    {
+      "cpe": "sumatrapdfreader:sumatrapdf",
+      "names": [
+        "sumatrapdf",
+        "sumatra pdf"
+      ],
+      "examples": [
+        "SumatraPDF"
+      ]
+    },
+    {
+      "cpe": "pdf24:pdf24_creator",
+      "names": [
+        "pdf24 creator"
+      ],
+      "publishers": [
+        "geek software",
+        "pdf24"
+      ],
+      "examples": [
+        "PDF24 Creator"
+      ]
+    },
+    {
+      "cpe": "7-zip:7-zip",
+      "names": [
+        "7-zip",
+        "7 zip"
+      ],
+      "publishers": [
+        "igor pavlov",
+        "7-zip"
+      ],
+      "examples": [
+        "7-Zip 24.08 (x64)",
+        "7-Zip 23.01 (x64 edition)"
+      ]
+    },
+    {
+      "cpe": "rarlab:winrar",
+      "names": [
+        "winrar"
+      ],
+      "publishers": [
+        "win.rar",
+        "rarlab",
+        "alexander roshal"
+      ],
+      "examples": [
+        "WinRAR 7.01 (64-bit)"
+      ]
+    },
+    {
+      "cpe": "peazip:peazip",
+      "names": [
+        "peazip"
+      ],
+      "examples": [
+        "PeaZip 9.9.1 (WIN64)"
+      ]
+    },
+    {
+      "cpe": "videolan:vlc_media_player",
+      "names": [
+        "vlc media player",
+        "vlc"
+      ],
+      "publishers": [
+        "videolan"
+      ],
+      "examples": [
+        "VLC media player"
+      ]
+    },
+    {
+      "cpe": "irfanview:irfanview",
+      "names": [
+        "irfanview"
+      ],
+      "examples": [
+        "IrfanView 4.67 (64-bit)"
+      ]
+    },
+    {
+      "cpe": "gimp:gimp",
+      "names": [
+        "gimp"
+      ],
+      "examples": [
+        "GIMP 2.10.38"
+      ]
+    },
+    {
+      "cpe": "inkscape:inkscape",
+      "names": [
+        "inkscape"
+      ],
+      "examples": [
+        "Inkscape"
+      ]
+    },
+    {
+      "cpe": "audacityteam:audacity",
+      "names": [
+        "audacity"
+      ],
+      "examples": [
+        "Audacity 3.6.4"
+      ]
+    },
+    {
+      "cpe": "blender:blender",
+      "names": [
+        "blender"
+      ],
+      "publishers": [
+        "blender"
+      ],
+      "examples": [
+        "Blender"
+      ]
+    },
+    {
+      "cpe": "getgreenshot:greenshot",
+      "names": [
+        "greenshot"
+      ],
+      "examples": [
+        "Greenshot 1.2.10.6"
+      ]
+    },
+    {
+      "cpe": "nvidia:gpu_display_driver",
+      "patterns": [
+        "^nvidia graphics driver( |$)"
+      ],
+      "publishers": [
+        "nvidia"
+      ],
+      "examples": [
+        "NVIDIA Graphics Driver 560.94"
+      ]
+    },
+    {
+      "cpe": "teamviewer:teamviewer",
+      "patterns": [
+        "^teamviewer( host| \\d+)?$"
+      ],
+      "publishers": [
+        "teamviewer"
+      ],
+      "examples": [
+        "TeamViewer",
+        "TeamViewer Host"
+      ]
+    },
+    {
+      "cpe": "anydesk:anydesk",
+      "names": [
+        "anydesk"
+      ],
+      "publishers": [
+        "anydesk",
+        "philandro"
+      ],
+      "examples": [
+        "AnyDesk"
+      ]
+    },
+    {
+      "cpe": "realvnc:vnc_server",
+      "names": [
+        "realvnc server",
+        "vnc server"
+      ],
+      "publishers": [
+        "realvnc"
+      ],
+      "examples": [
+        "RealVNC Server"
+      ]
+    },
+    {
+      "cpe": "realvnc:vnc_viewer",
+      "names": [
+        "realvnc viewer",
+        "vnc viewer"
+      ],
+      "publishers": [
+        "realvnc"
+      ],
+      "examples": [
+        "RealVNC Viewer"
+      ]
+    },
+    {
+      "cpe": "tightvnc:tightvnc",
+      "names": [
+        "tightvnc"
+      ],
+      "examples": [
+        "TightVNC"
+      ]
+    },
+    {
+      "cpe": "uvnc:ultravnc",
+      "names": [
+        "ultravnc"
+      ],
+      "examples": [
+        "UltraVNC"
+      ]
+    },
+    {
+      "cpe": "mremoteng:mremoteng",
+      "names": [
+        "mremoteng"
+      ],
+      "examples": [
+        "mRemoteNG"
+      ]
+    },
+    {
+      "cpe": "rustdesk:rustdesk",
+      "names": [
+        "rustdesk"
+      ],
+      "examples": [
+        "RustDesk"
+      ]
+    },
+    {
+      "cpe": "devolutions:remote_desktop_manager",
+      "names": [
+        "remote desktop manager"
+      ],
+      "publishers": [
+        "devolutions"
+      ],
+      "examples": [
+        "Remote Desktop Manager"
+      ]
+    },
+    {
+      "cpe": "mobatek:mobaxterm",
+      "patterns": [
+        "^mobaxterm( |$)"
+      ],
+      "examples": [
+        "MobaXterm"
+      ]
+    },
+    {
+      "cpe": "putty:putty",
+      "patterns": [
+        "^putty( release)?$"
+      ],
+      "examples": [
+        "PuTTY release 0.81 (64-bit)"
+      ]
+    },
+    {
+      "cpe": "winscp:winscp",
+      "names": [
+        "winscp"
+      ],
+      "examples": [
+        "WinSCP 6.3.5"
+      ]
+    },
+    {
+      "cpe": "filezilla-project:filezilla_client",
+      "names": [
+        "filezilla",
+        "filezilla client"
+      ],
+      "examples": [
+        "FileZilla 3.67.1"
+      ]
+    },
+    {
+      "cpe": "filezilla-project:filezilla_server",
+      "names": [
+        "filezilla server"
+      ],
+      "examples": [
+        "FileZilla Server"
+      ]
+    },
+    {
+      "cpe": "openbsd:openssh",
+      "names": [
+        "openssh",
+        "openssh server",
+        "openssh client"
+      ],
+      "examples": [
+        "OpenSSH"
+      ]
+    },
+    {
+      "cpe": "openssl:openssl",
+      "names": [
+        "openssl"
+      ],
+      "examples": [
+        "OpenSSL"
+      ]
+    },
+    {
+      "cpe": "openvpn:openvpn",
+      "patterns": [
+        "^openvpn( [0-9][^ ]*)?$"
+      ],
+      "publishers": [
+        "openvpn"
+      ],
+      "examples": [
+        "OpenVPN 2.6.12-I001 amd64"
+      ]
+    },
+    {
+      "cpe": "openvpn:connect",
+      "names": [
+        "openvpn connect"
+      ],
+      "publishers": [
+        "openvpn"
+      ],
+      "examples": [
+        "OpenVPN Connect"
+      ]
+    },
+    {
+      "cpe": "fortinet:forticlient",
+      "patterns": [
+        "^(fortinet )?forticlient( vpn)?$"
+      ],
+      "publishers": [
+        "fortinet"
+      ],
+      "examples": [
+        "FortiClient VPN",
+        "FortiClient"
+      ]
+    },
+    {
+      "cpe": "paloaltonetworks:globalprotect",
+      "names": [
+        "globalprotect"
+      ],
+      "publishers": [
+        "palo alto"
+      ],
+      "examples": [
+        "GlobalProtect"
+      ]
+    },
+    {
+      "cpe": "cisco:secure_client",
+      "patterns": [
+        "^cisco secure client( |$)"
+      ],
+      "publishers": [
+        "cisco"
+      ],
+      "examples": [
+        "Cisco Secure Client - AnyConnect VPN"
+      ]
+    },
+    {
+      "cpe": "cisco:anyconnect_secure_mobility_client",
+      "names": [
+        "cisco anyconnect secure mobility client"
+      ],
+      "publishers": [
+        "cisco"
+      ],
+      "examples": [
+        "Cisco AnyConnect Secure Mobility Client"
+      ]
+    },
+    {
+      "cpe": "wireguard:wireguard",
+      "names": [
+        "wireguard"
+      ],
+      "examples": [
+        "WireGuard"
+      ]
+    },
+    {
+      "cpe": "keepass:keepass",
+      "names": [
+        "keepass",
+        "keepass password safe"
+      ],
+      "examples": [
+        "KeePass Password Safe 2.57"
+      ]
+    },
+    {
+      "cpe": "keepassxc:keepassxc",
+      "names": [
+        "keepassxc"
+      ],
+      "examples": [
+        "KeePassXC"
+      ]
+    },
+    {
+      "cpe": "bitwarden:bitwarden",
+      "names": [
+        "bitwarden"
+      ],
+      "publishers": [
+        "bitwarden"
+      ],
+      "examples": [
+        "Bitwarden"
+      ]
+    },
+    {
+      "cpe": "git-scm:git",
+      "names": [
+        "git"
+      ],
+      "publishers": [
+        "git"
+      ],
+      "examples": [
+        "Git"
+      ]
+    },
+    {
+      "cpe": "nodejs:node.js",
+      "names": [
+        "node.js",
+        "nodejs"
+      ],
+      "examples": [
+        "Node.js"
+      ]
+    },
+    {
+      "cpe": "python:python",
+      "names": [
+        "python"
+      ],
+      "publishers": [
+        "python"
+      ],
+      "examples": [
+        "Python 3.12.4 (64-bit)"
+      ]
+    },
+    {
+      "cpe": "microsoft:visual_studio_code",
+      "names": [
+        "microsoft visual studio code"
+      ],
+      "publishers": [
+        "microsoft"
+      ],
+      "examples": [
+        "Microsoft Visual Studio Code"
+      ]
+    },
+    {
+      "cpe": "microsoft:.net",
+      "patterns": [
+        "^microsoft (net (desktop )?runtime|desktop runtime)( |$)"
+      ],
+      "publishers": [
+        "microsoft"
+      ],
+      "examples": [
+        "Microsoft .NET Runtime - 8.0.11 (x64)",
+        "Microsoft Windows Desktop Runtime - 8.0.11 (x64)"
+      ]
+    },
+    {
+      "cpe": "microsoft:asp.net_core",
+      "patterns": [
+        "^microsoft asp[ .]net core( |$)"
+      ],
+      "publishers": [
+        "microsoft"
+      ],
+      "examples": [
+        "Microsoft ASP.NET Core 8.0.11 Shared Framework (x64)"
+      ]
+    },
+    {
+      "cpe": "microsoft:powershell",
+      "patterns": [
+        "^powershell( |$)"
+      ],
+      "publishers": [
+        "microsoft"
+      ],
+      "examples": [
+        "PowerShell 7-x64"
+      ]
+    },
+    {
+      "cpe": "wireshark:wireshark",
+      "names": [
+        "wireshark"
+      ],
+      "examples": [
+        "Wireshark 4.4.2 x64"
+      ]
+    },
+    {
+      "cpe": "oracle:vm_virtualbox",
+      "patterns": [
+        "^oracle (vm )?virtualbox( |$)"
+      ],
+      "publishers": [
+        "oracle"
+      ],
+      "examples": [
+        "Oracle VirtualBox 7.1.4",
+        "Oracle VM VirtualBox 7.0.22"
+      ]
+    },
+    {
+      "cpe": "vmware:tools",
+      "names": [
+        "vmware tools"
+      ],
+      "publishers": [
+        "vmware",
+        "broadcom"
+      ],
+      "examples": [
+        "VMware Tools"
+      ]
+    },
+    {
+      "cpe": "vmware:workstation",
+      "patterns": [
+        "^vmware workstation( |$)"
+      ],
+      "publishers": [
+        "vmware",
+        "broadcom"
+      ],
+      "examples": [
+        "VMware Workstation"
+      ]
+    },
+    {
+      "cpe": "vmware:horizon_client",
+      "patterns": [
+        "^vmware horizon client( |$)"
+      ],
+      "publishers": [
+        "vmware",
+        "omnissa"
+      ],
+      "examples": [
+        "VMware Horizon Client"
+      ]
+    },
+    {
+      "cpe": "docker:desktop",
+      "names": [
+        "docker desktop"
+      ],
+      "publishers": [
+        "docker"
+      ],
+      "examples": [
+        "Docker Desktop"
+      ]
+    },
+    {
+      "cpe": "oracle:jre",
+      "patterns": [
+        "^java( \\d+)*$",
+        "^java runtime environment"
+      ],
+      "publishers": [
+        "oracle"
+      ],
+      "examples": [
+        "Java 8 Update 431 (64-bit)"
+      ]
+    },
+    {
+      "cpe": "microsoft:teams",
+      "patterns": [
+        "^microsoft teams( classic)?$",
+        "^teams machine-wide$"
+      ],
+      "publishers": [
+        "microsoft"
+      ],
+      "examples": [
+        "Microsoft Teams",
+        "Teams Machine-Wide Installer"
+      ]
+    },
+    {
+      "cpe": "microsoft:onedrive",
+      "names": [
+        "microsoft onedrive"
+      ],
+      "publishers": [
+        "microsoft"
+      ],
+      "examples": [
+        "Microsoft OneDrive"
+      ]
+    },
+    {
+      "cpe": "zoom:workplace_desktop",
+      "patterns": [
+        "^zoom( workplace)?$"
+      ],
+      "publishers": [
+        "zoom"
+      ],
+      "examples": [
+        "Zoom Workplace (64-bit)",
+        "Zoom"
+      ]
+    },
+    {
+      "cpe": "cisco:webex_meetings",
+      "patterns": [
+        "^(cisco )?webex meetings( |$)"
+      ],
+      "publishers": [
+        "cisco"
+      ],
+      "examples": [
+        "Cisco Webex Meetings"
+      ]
+    },
+    {
+      "cpe": "whatsapp:whatsapp_desktop",
+      "names": [
+        "whatsapp"
+      ],
+      "publishers": [
+        "whatsapp",
+        "meta"
+      ],
+      "examples": [
+        "WhatsApp"
+      ]
+    },
+    {
+      "cpe": "nextcloud:desktop",
+      "names": [
+        "nextcloud"
+      ],
+      "publishers": [
+        "nextcloud"
+      ],
+      "examples": [
+        "Nextcloud"
+      ]
+    },
+    {
+      "cpe": "synology:drive_client",
+      "names": [
+        "synology drive client"
+      ],
+      "publishers": [
+        "synology"
+      ],
+      "examples": [
+        "Synology Drive Client"
+      ]
+    },
+    {
+      "cpe": "synology:active_backup_for_business_agent",
+      "names": [
+        "active backup business agent"
+      ],
+      "publishers": [
+        "synology"
+      ],
+      "examples": [
+        "Active Backup for Business Agent"
+      ]
+    },
+    {
+      "cpe": "eset:endpoint_antivirus",
+      "names": [
+        "eset endpoint antivirus"
+      ],
+      "publishers": [
+        "eset"
+      ],
+      "examples": [
+        "ESET Endpoint Antivirus"
+      ]
+    },
+    {
+      "cpe": "eset:endpoint_security",
+      "names": [
+        "eset endpoint security"
+      ],
+      "publishers": [
+        "eset"
+      ],
+      "examples": [
+        "ESET Endpoint Security"
+      ]
+    },
+    {
+      "cpe": "bitdefender:endpoint_security_tools",
+      "names": [
+        "bitdefender endpoint security tools"
+      ],
+      "publishers": [
+        "bitdefender"
+      ],
+      "examples": [
+        "Bitdefender Endpoint Security Tools"
+      ]
+    },
+    {
+      "cpe": "malwarebytes:malwarebytes",
+      "patterns": [
+        "^malwarebytes( version [^ ]+)?$"
+      ],
+      "publishers": [
+        "malwarebytes"
+      ],
+      "examples": [
+        "Malwarebytes version 5.2.4.152"
+      ]
+    },
+    {
+      "cpe": "veeam:veeam_agent_for_windows",
+      "names": [
+        "veeam agent microsoft"
+      ],
+      "publishers": [
+        "veeam"
+      ],
+      "examples": [
+        "Veeam Agent for Microsoft Windows"
+      ]
+    },
+    {
+      "cpe": "veeam:veeam_backup_&_replication",
+      "names": [
+        "veeam backup replication"
+      ],
+      "publishers": [
+        "veeam"
+      ],
+      "examples": [
+        "Veeam Backup & Replication"
+      ]
+    },
+    {
+      "cpe": "acronis:cyber_protect",
+      "patterns": [
+        "^acronis cyber protect( agent)?$"
+      ],
+      "publishers": [
+        "acronis"
+      ],
+      "examples": [
+        "Acronis Cyber Protect"
+      ]
+    },
+    {
+      "cpe": "dell:command_update",
+      "patterns": [
+        "^dell command( universal)?$"
+      ],
+      "publishers": [
+        "dell"
+      ],
+      "examples": [
+        "Dell Command | Update",
+        "Dell Command | Update for Windows Universal"
+      ]
+    },
+    {
+      "cpe": "hp:support_assistant",
+      "names": [
+        "hp support assistant"
+      ],
+      "publishers": [
+        "hp"
+      ],
+      "examples": [
+        "HP Support Assistant"
+      ]
+    },
+    {
+      "cpe": "intel:driver_&_support_assistant",
+      "names": [
+        "intel driver support assistant"
+      ],
+      "publishers": [
+        "intel"
+      ],
+      "examples": [
+        "Intel® Driver & Support Assistant"
+      ]
+    },
+    {
+      "cpe": "glpi-project:glpi_agent",
+      "names": [
+        "glpi agent"
+      ],
+      "publishers": [
+        "teclib",
+        "glpi"
+      ],
+      "examples": [
+        "GLPI Agent 1.11"
+      ]
+    },
+    {
+      "cpe": "apache:http_server",
+      "patterns": [
+        "^apache http server( |$)"
+      ],
+      "publishers": [
+        "apache"
+      ],
+      "examples": [
+        "Apache HTTP Server 2.4.62"
+      ]
+    },
+    {
+      "cpe": "apache:tomcat",
+      "patterns": [
+        "^apache tomcat( |$)"
+      ],
+      "publishers": [
+        "apache"
+      ],
+      "examples": [
+        "Apache Tomcat 9.0 Tomcat9 (remove only)"
+      ]
+    },
+    {
+      "cpe": "f5:nginx",
+      "names": [
+        "nginx"
+      ],
+      "examples": [
+        "nginx"
+      ]
+    },
+    {
+      "cpe": "php:php",
+      "names": [
+        "php"
+      ],
+      "examples": [
+        "PHP"
+      ]
+    },
+    {
+      "cpe": "oracle:mysql",
+      "patterns": [
+        "^mysql server( |$)"
+      ],
+      "publishers": [
+        "oracle",
+        "mysql"
+      ],
+      "examples": [
+        "MySQL Server 8.0"
+      ]
+    },
+    {
+      "cpe": "mariadb:mariadb",
+      "names": [
+        "mariadb"
+      ],
+      "publishers": [
+        "mariadb"
+      ],
+      "examples": [
+        "MariaDB 11.4 (x64)"
+      ]
+    },
+    {
+      "cpe": "postgresql:postgresql",
+      "patterns": [
+        "^postgresql( \\d+)?$"
+      ],
+      "examples": [
+        "PostgreSQL 16 "
+      ]
+    },
+    {
+      "cpe": "apachefriends:xampp",
+      "names": [
+        "xampp"
+      ],
+      "examples": [
+        "XAMPP"
+      ]
+    },
+    {
+      "cpe": "autodesk:autocad",
+      "patterns": [
+        "^autocad( \\d{4})?( (francais|english|deutsch|italiano|espanol))?$"
+      ],
+      "publishers": [
+        "autodesk"
+      ],
+      "examples": [
+        "AutoCAD 2025 - Français"
+      ]
+    },
+    {
+      "cpe": "trimble:sketchup",
+      "patterns": [
+        "^sketchup( \\d{4})?$"
+      ],
+      "publishers": [
+        "trimble"
+      ],
+      "examples": [
+        "SketchUp 2024"
+      ]
+    }
+  ],
+  "known_without_data": [
+    {
+      "pattern": "^kb\\d{4,10}$",
+      "reason": "Correctif Windows : pris en compte par l'analyse des correctifs Windows"
+    },
+    {
+      "pattern": "^microsoft (\\d+|server|xp|vista|embedded)( |$)",
+      "reason": "Système d'exploitation Windows : évalué par l'analyse des correctifs Windows (bulletins Microsoft)"
+    },
+    {
+      "pattern": "^(ubuntu|debian|debian gnu linux|red hat enterprise linux|rocky linux|almalinux|centos|centos stream|oracle linux|fedora|opensuse|suse linux)( |$)",
+      "reason": "Système d'exploitation Linux : ses paquets sont évalués un par un (avis de la distribution)"
+    },
+    {
+      "pattern": "^microsoft visual c\\+\\+ .*redistributable",
+      "reason": "Bibliothèque d'exécution Microsoft : vulnérabilités publiées sur les produits qui l'embarquent"
+    },
+    {
+      "pattern": "^microsoft visual c\\+\\+ \\d{4} .*runtime",
+      "reason": "Bibliothèque d'exécution Microsoft"
+    },
+    {
+      "pattern": "^microsoft update health tools$",
+      "reason": "Composant de Windows Update"
+    },
+    {
+      "pattern": "^(windows pc health check|microsoft gameinput|microsoft edge webview2 runtime)$",
+      "reason": "Composant Windows sans référentiel distinct (WebView2 suit les correctifs d'Edge)"
+    },
+    {
+      "pattern": "(^| )(driver|pilote|drivers)( |$)",
+      "reason": "Pilote matériel : la plupart des constructeurs ne publient pas de CPE pour leurs pilotes"
+    },
+    {
+      "pattern": "^(sage|ebp|ciel|cegid|quadra|isagri|acd|inqom|cegedim)( |$)",
+      "reason": "Logiciel de gestion français : l'éditeur ne publie pas ses vulnérabilités dans la NVD"
+    },
+    {
+      "pattern": "^microsoft office ",
+      "reason": "Versions Office (16.0.x) non comparables aux produits CPE de la NVD (office_2019, 365_apps…) : non évalué"
+    },
+    {
+      "pattern": "^microsoft 365 ",
+      "reason": "Versions Office (16.0.x) non comparables aux produits CPE de la NVD : non évalué"
+    },
+    {
+      "pattern": "^(language pack|module linguistique|pack de langue)|^microsoft .* (mui|language pack)",
+      "reason": "Pack de langue"
+    }
+  ]
+}

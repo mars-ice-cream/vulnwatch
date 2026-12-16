@@ -33,15 +33,15 @@ final class Campaign
         $rows = $DB->request([
             'SELECT' => ['i.id', 'i.itemtype', 'i.items_id', 'i.entities_id', 'i.state', 'i.plugin_vulnwatch_campaigns_id',
                 'f.status', 'f.confidence', 'f.version_found', 'f.fixed_version', 'f.rule_text', 'f.reasons', 'f.softwares_id',
-                'c.cve_id', 'c.cvss_score', 'c.severity', 'c.is_kev', 'm.vendor', 'm.product', 's.name AS software'],
+                'c.cve_id', 'c.cvss_score', 'c.severity', 'c.is_kev', 'm.vendor', 'm.product', 's.name AS sname', 'f.product_label', 'f.source', 'f.os_key'],
             'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
             'INNER JOIN' => [
                 'glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
                 'glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['i' => 'plugin_vulnwatch_cves_id', 'c' => 'id']],
-                'glpi_softwares AS s' => ['ON' => ['f' => 'softwares_id', 's' => 'id']],
             ],
-            // Un résultat issu d'un avis de distribution n'a pas d'association CPE
+            // Un résultat issu d'un avis de distribution ou d'un bulletin Microsoft n'a pas d'association CPE
             'LEFT JOIN' => [
+                'glpi_softwares AS s' => ['ON' => ['f' => 'softwares_id', 's' => 'id']],
                 'glpi_plugin_vulnwatch_mappings AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']],
             ],
             'WHERE' => ['i.id' => array_map('intval', $findingItemIds), 'i.state' => 'active', 'f.status' => ['established', 'to_check'],
@@ -56,7 +56,12 @@ final class Campaign
                 $report['skipped']++;
                 continue; // isolation des entités, même si l'identifiant est forgé
             }
-            $productKey = $r['vendor'] !== null ? $r['vendor'] . ':' . $r['product'] : 'paquet:' . Normalizer::softwareName((string) $r['software']);
+            $r['software'] = (string) ($r['sname'] ?? '') !== '' ? $r['sname'] : $r['product_label'];
+            $productKey = match (true) {
+                $r['source'] === 'msrc' => 'windows:' . implode('-', array_slice(explode('|', (string) $r['os_key']), 1, 2)), // un ticket par version de Windows
+                $r['vendor'] !== null   => $r['vendor'] . ':' . $r['product'],
+                default                 => 'paquet:' . Normalizer::softwareName((string) $r['software']),
+            };
             $groups[(int) $r['entities_id'] . '|' . $productKey][] = $r;
         }
 

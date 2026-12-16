@@ -59,6 +59,19 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
         echo '</tbody></table>';
     }
 
+    $ms = iterator_to_array($DB->request(['FROM' => 'glpi_plugin_vulnwatch_msrcfixes', 'WHERE' => ['plugin_vulnwatch_cves_id' => $id], 'ORDER' => ['family', 'base_build', 'arch']]), false);
+    if ($ms !== [] || ($cve['msrc_status'] ?? 'pending') !== 'pending') {
+        echo '<h3>' . __('Correctifs Windows (bulletin Microsoft)', 'vulnwatch') . "</h3><table class='table table-sm w-auto small'><thead><tr><th>Version de Windows</th><th>Corrigé dans le build</th><th>Correctif</th></tr></thead><tbody>";
+        foreach ($ms as $m) {
+            echo '<tr><td>' . Ui::e($m['product']) . '</td><td><code>' . Ui::e($m['fixed_build']) . '</code></td><td>'
+                . ($m['url'] ? "<a target='_blank' rel='noopener noreferrer' href='" . Ui::e($m['url']) . "'>" . Ui::e($m['kb'] ? 'KB' . $m['kb'] : 'mise à jour') . '</a>' : Ui::e($m['kb'] ? 'KB' . $m['kb'] : '')) . '</td></tr>';
+        }
+        if ($ms === []) {
+            echo "<tr><td colspan='3' class='text-muted'>" . Ui::e(($cve['msrc_status'] ?? '') === 'error' ? 'Erreur : ' . $cve['msrc_error'] : 'Aucun correctif Windows publié par Microsoft pour cette CVE.') . '</td></tr>';
+        }
+        echo '</tbody></table>';
+    }
+
     $rows = Report::items(['i.plugin_vulnwatch_cves_id' => $id]);
     echo '<h3>' . __('Actifs concernés', 'vulnwatch') . ' (' . count($rows) . ')</h3>';
     AssetTab::findingsTable($rows, $canTicket, false, true);

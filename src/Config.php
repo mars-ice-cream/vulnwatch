@@ -38,6 +38,8 @@ final class Config
         'osv_url'              => 'https://api.osv.dev/v1/vulns',
         'redhat_url'           => 'https://access.redhat.com/hydra/rest/securitydata/cve',
         'alerts_initialized' => '0',
+        'msrc_enabled'         => '1',
+        'msrc_url'             => 'https://msrc.microsoft.com/csaf/advisories',
         // Flux officiels déjà proposés à l'installation
         'official_feeds_seeded' => '0',
         // Analyse

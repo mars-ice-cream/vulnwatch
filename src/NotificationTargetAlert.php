@@ -49,11 +49,11 @@ class NotificationTargetAlert extends NotificationTarget
             }
             $software = '';
             if ((int) $a['plugin_vulnwatch_findings_items_id'] > 0) {
-                $f = $DB->request(['SELECT' => ['s.name', 'f.version_found'], 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
+                $f = $DB->request(['SELECT' => ['s.name', 'f.version_found', 'f.product_label'], 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
                     'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
                     'LEFT JOIN' => ['glpi_softwares AS s' => ['ON' => ['f' => 'softwares_id', 's' => 'id']]],
                     'WHERE' => ['i.id' => $a['plugin_vulnwatch_findings_items_id']]])->current();
-                $software = $f ? trim($f['name'] . ' ' . $f['version_found']) : '';
+                $software = $f ? trim(($f['name'] ?? $f['product_label']) . ' ' . $f['version_found']) : '';
             }
             $this->data['alerts'][] = [
                 '##alert.cve##'      => (string) ($a['cve_id'] ?? ''),

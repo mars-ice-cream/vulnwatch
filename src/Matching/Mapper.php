@@ -7,58 +7,12 @@ namespace GlpiPlugin\Vulnwatch\Matching;
  * effectivement cités par les CVE de la base locale.
  *
  * Statuts :
- *  - auto      : dictionnaire vérifié, ou nom ET éditeur concordants, sans autre candidat ;
+ *  - auto      : dictionnaire vérifié (data/dictionary.json), ou nom ET éditeur concordants, sans autre candidat ;
  *  - proposed  : ressemblance (nom seul, inclusion, plusieurs candidats) → résultats « À vérifier » ;
  *  - validated / rejected : décision de l'administrateur, jamais écrasée par une analyse.
  */
 final class Mapper
 {
-    /**
-     * Correspondances vérifiées (nom normalisé GLPI → vendor:product NVD).
-     * Les clés sont le résultat de Normalizer::softwareName().
-     */
-    public const DICTIONARY = [
-        'mozilla firefox'              => ['mozilla', 'firefox'],
-        'mozilla firefox esr'          => ['mozilla', 'firefox_esr'],
-        'mozilla thunderbird'          => ['mozilla', 'thunderbird'],
-        'google chrome'                => ['google', 'chrome'],
-        'microsoft edge'               => ['microsoft', 'edge_chromium'],
-        '7-zip'                        => ['7-zip', '7-zip'],
-        'notepad++'                    => ['notepad-plus-plus', 'notepad++'],
-        'vlc media player'             => ['videolan', 'vlc_media_player'],
-        'putty release'                => ['putty', 'putty'],
-        'putty'                        => ['putty', 'putty'],
-        'winrar'                       => ['rarlab', 'winrar'],
-        'winscp'                       => ['winscp', 'winscp'],
-        'filezilla client'             => ['filezilla-project', 'filezilla_client'],
-        'filezilla'                    => ['filezilla-project', 'filezilla_client'],
-        'adobe acrobat reader dc'      => ['adobe', 'acrobat_reader_dc'],
-        'adobe acrobat reader'         => ['adobe', 'acrobat_reader'],
-        'keepass password safe'        => ['keepass', 'keepass'],
-        'keepass'                      => ['keepass', 'keepass'],
-        'libreoffice'                  => ['libreoffice', 'libreoffice'],
-        'git'                          => ['git-scm', 'git'],
-        'openssl'                      => ['openssl', 'openssl'],
-        'openssh'                      => ['openbsd', 'openssh'],
-        'openssh server'               => ['openbsd', 'openssh'],
-        'openssh client'               => ['openbsd', 'openssh'],
-        'zoom'                         => ['zoom', 'meeting_software'],
-        'teamviewer'                   => ['teamviewer', 'teamviewer'],
-        'anydesk'                      => ['anydesk', 'anydesk'],
-        'wireshark'                    => ['wireshark', 'wireshark'],
-        'python'                       => ['python', 'python'],
-        'java runtime environment'     => ['oracle', 'jre'],
-        'veeam backup replication'     => ['veeam', 'veeam_backup_&_replication'],
-        'fortinet forticlient'         => ['fortinet', 'forticlient'],
-        'forticlient'                  => ['fortinet', 'forticlient'],
-        'apache http server'           => ['apache', 'http_server'],
-        'nginx'                        => ['f5', 'nginx'],
-        'php'                          => ['php', 'php'],
-        'mysql server'                 => ['oracle', 'mysql'],
-        'mariadb'                      => ['mariadb', 'mariadb'],
-        'postgresql'                   => ['postgresql', 'postgresql'],
-    ];
-
     /**
      * @param array<string, list<string>> $productsByToken  « firefox » → ["mozilla:firefox", …]
      * @return list<array{vendor:string,product:string,status:string,confidence:int,reason:string}>
@@ -78,12 +32,9 @@ final class Mapper
 
         // Paquets Linux : « openssh-server » ⇔ « openssh server » (le tiret est conservé pour « 7-zip »)
         $dashless = str_replace('-', ' ', $nameNorm);
-        foreach (array_unique([$nameNorm, $dashless]) as $n) {
-            if (isset(self::DICTIONARY[$n])) {
-                [$v, $p] = self::DICTIONARY[$n];
-                $add($v, $p, 'auto', 95, 'Dictionnaire vérifié du plugin');
-                break;
-            }
+        // Dictionnaire livré avec le plugin (data/dictionary.json), produits CPE vérifiés dans la NVD
+        if (($d = Dictionary::match($nameNorm, $manufNorm)) !== null) {
+            $add($d['vendor'], $d['product'], $d['status'], $d['confidence'], $d['reason']);
         }
 
         $nameTokens = Normalizer::tokens($nameNorm);

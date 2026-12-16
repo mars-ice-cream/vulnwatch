@@ -18,6 +18,7 @@ use GlpiPlugin\Vulnwatch\Config;
 use GlpiPlugin\Vulnwatch\Cron;
 use GlpiPlugin\Vulnwatch\Feed;
 use GlpiPlugin\Vulnwatch\Inventory;
+use GlpiPlugin\Vulnwatch\MappingExchange;
 use GlpiPlugin\Vulnwatch\Matching\Analyzer;
 use GlpiPlugin\Vulnwatch\Priority;
 use GlpiPlugin\Vulnwatch\Report;
@@ -72,7 +73,7 @@ function inventory(string $glpiUrl, array $payload): string
 }
 
 /** Inventaire au format GLPI Agent. */
-function pc(string $name, string $os, array $softwares, string $osVersion = '23H2', string $kernel = '10.0.22631'): array
+function pc(string $name, string $os, array $softwares, string $osVersion = '23H2', string $kernel = '10.0.22631', ?string $servicePack = null, string $fullName = 'Microsoft Windows 11 Professionnel'): array
 {
     $isLinux = $os !== 'windows';
     $linux = match ($os) {
@@ -87,7 +88,7 @@ function pc(string $name, string $os, array $softwares, string $osVersion = '23H
             'bios' => ['ssn' => 'SN-' . $name, 'smanufacturer' => 'Dell Inc.', 'smodel' => 'Latitude 5440', 'bversion' => '1.18.0', 'bmanufacturer' => 'Dell Inc.'],
  'operatingsystem' => $isLinux
                 ? $linux
-                : ['name' => 'Windows', 'full_name' => 'Microsoft Windows 11 Professionnel', 'version' => $osVersion, 'kernel_name' => 'MSWin32', 'kernel_version' => $kernel, 'arch' => '64-bit'],
+                : array_filter(['name' => 'Windows', 'full_name' => $fullName, 'version' => $osVersion, 'kernel_name' => 'MSWin32', 'kernel_version' => $kernel, 'arch' => '64-bit', 'service_pack' => $servicePack]),
             'softwares' => array_map(static fn($s) => array_filter(['name' => $s[0], 'version' => $s[1], 'publisher' => $s[2], 'arch' => $s[3] ?? 'x86_64'], static fn($v) => $v !== null), $softwares),
         ],
     ];
@@ -155,7 +156,7 @@ foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_tickets', 'WHERE' => ['
 Config::installDefaults();
 Config::set(['nvd_url' => FIX . '/nvd', 'kev_url' => FIX . '/kev.json', 'http_internal_allowlist' => '127.0.0.2', 'http_allowed_ports' => '80,443,8099', 'stale_days' => '30', 'kev_last_sync' => '',
     'epss_url' => FIX . '/epss', 'cve5_url' => FIX . '/cve5', 'osv_url' => FIX . '/osv', 'redhat_url' => FIX . '/redhat', 'alerts_initialized' => '0', 'epss_last_error' => '',
-    'epss_enabled' => '1', 'cve5_enabled' => '1', 'distro_enabled' => '1']);
+    'epss_enabled' => '1', 'cve5_enabled' => '1', 'distro_enabled' => '1', 'msrc_url' => FIX . '/msrc', 'msrc_enabled' => '1']);
 $DB->delete('glpi_queuednotifications', ['itemtype' => Alert::class]);
 $ent = new Entity();
 $entA = $ent->getFromDBByCrit(['name' => 'VW Client A']) ? $ent->getID() : $ent->add(['name' => 'VW Client A', 'entities_id' => 0]);
@@ -571,6 +572,85 @@ check('indicateurs', 'évolution mensuelle : mois courant renseigné', count($mo
 login('tech', 6, $entB, false);
 check('isolation', 'indicateurs du technicien B limités à B', array_keys(Stats::byEntity(Stats::rows(), 15)) === [$entB], array_keys(Stats::byEntity(Stats::rows(), 15)));
 login('glpi', 4, 0, true);
+
+
+// ---------------------------------------------------------------------------
+section('Windows : bulletins Microsoft');
+$wpk = \GlpiPlugin\Vulnwatch\Cve::ensure('CVE-2024-38063', 'test');
+$DB->update('glpi_plugin_vulnwatch_cves', ['nvd_status' => 'not_found', 'nvd_fetched_at' => date('Y-m-d H:i:s'), 'cve5_status' => 'not_found', 'cve5_fetched_at' => date('Y-m-d H:i:s'),
+    'description' => 'Windows TCP/IP Remote Code Execution Vulnerability (jeu de test)', 'cvss_score' => 9.8, 'cvss_version' => '3.1', 'severity' => 'CRITICAL'], ['id' => $wpk]);
+$winInv = [
+    ['VW-WIN-1', $entA, pc('VW-WIN-1', 'windows', [['Logiciel Inconnu XYZ', '1.0', 'Éditeur XYZ'], ['Realtek Audio Driver', '6.0.9', 'Realtek'], ['KB5040442', null, null]], '23H2', '10.0.22631', '22631.3880')],
+    ['VW-WIN-2', $entA, pc('VW-WIN-2', 'windows', [['KB5041585', null, null]], '23H2', '10.0.22631', '22631.4037')],
+    ['VW-WIN-3', $entA, pc('VW-WIN-3', 'windows', [['KB5041585', null, null]], '23H2', '10.0.22631')],
+    ['VW-SRV-W1', $entB, pc('VW-SRV-W1', 'windows', [['KB5040437', null, null]], '21H2', '10.0.20348', '20348.2582', 'Microsoft Windows Server 2022 Standard')],
+];
+foreach ($winInv as [$name, $eid, $payload]) {
+    $r = inventory($glpiUrl, $payload);
+    moveToEntity($name, $eid);
+    check('windows', "inventaire $name", computerId($name) > 0, $r);
+}
+$sp = $DB->request(['SELECT' => ['sp.name'], 'FROM' => 'glpi_items_operatingsystems AS io',
+    'INNER JOIN' => ['glpi_operatingsystemservicepacks AS sp' => ['ON' => ['io' => 'operatingsystemservicepacks_id', 'sp' => 'id']]],
+    'WHERE' => ['io.itemtype' => 'Computer', 'io.items_id' => computerId('VW-WIN-1')]])->current();
+check('windows', 'GLPI conserve la révision du build (champ service pack)', ($sp['name'] ?? '') === '22631.3880', $sp);
+$r = (new \GlpiPlugin\Vulnwatch\Source\MsrcConnector())->run(50);
+$ms = iterator_to_array($DB->request(['FROM' => 'glpi_plugin_vulnwatch_msrcfixes', 'WHERE' => ['plugin_vulnwatch_cves_id' => $wpk]]), false);
+check('windows', 'bulletin Microsoft lu (CVE Windows sans critère NVD, repérée par sa description)', count($ms) === 4, [$r, count($ms)]);
+$st = $DB->request(['SELECT' => ['cve_id', 'msrc_status'], 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['msrc_status' => ['ok', 'not_found']]]);
+check('windows', 'CVE non Windows jamais envoyées au MSRC', !in_array('CVE-2024-9680', array_column(iterator_to_array($st, false), 'cve_id'), true));
+$s = analyze();
+check('windows', 'analyse Windows exécutée', ($s['windows']['assets'] ?? 0) >= 4, $s['windows'] ?? null);
+$i = activeItem('VW-WIN-1', 'CVE-2024-38063');
+check('windows', 'build 10.0.22631.3880 < 4037 → établi, KB5041585 indiquée', ($i['fstatus'] ?? '') === 'established' && str_contains($i['rule_text'], 'KB5041585') && $i['version_found'] === '10.0.22631.3880', $i);
+check('windows', 'build 10.0.22631.4037 → aucune alerte', itemsFor('VW-WIN-2', 'CVE-2024-38063') === []);
+check('windows', 'build incomplet mais KB du correctif inventoriée → aucune alerte', itemsFor('VW-WIN-3', 'CVE-2024-38063') === []);
+$i = activeItem('VW-PC-A2', 'CVE-2024-38063');
+check('windows', 'build incomplet sans la KB → à vérifier, jamais établi', ($i['fstatus'] ?? '') === 'to_check' && str_contains((string) $i['reasons'], 'GLPI Agent 1.5'), $i);
+$i = activeItem('VW-SRV-W1', 'CVE-2024-38063');
+check('windows', 'Windows Server 2022 : établi, KB5041160', ($i['fstatus'] ?? '') === 'established' && str_contains($i['rule_text'], 'KB5041160'), $i);
+$row = Report::items(['i.id' => (int) ($i['id'] ?? 0)])[0] ?? null;
+check('windows', 'affiché comme « Windows Server 2022 Standard », source bulletin Microsoft', $row !== null && str_contains((string) $row['software'], 'Windows Server 2022') && $row['source'] === 'msrc', $row);
+$w1 = activeItem('VW-WIN-1', 'CVE-2024-38063');
+$camp = Campaign::addFindingItems([(int) $w1['id']]);
+$ck = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_campaigns', 'WHERE' => ['product_key' => 'windows:client-22631', 'entities_id' => $entA]])->current();
+check('windows', 'ticket de campagne par version de Windows (sur demande)', $camp['tickets_created'] === 1 && $ck !== null, $camp);
+sleep(1);
+inventory($glpiUrl, pc('VW-WIN-1', 'windows', [['Logiciel Inconnu XYZ', '1.0', 'Éditeur XYZ'], ['KB5048685', null, null]], '23H2', '10.0.22631', '22631.4602'));
+$s = analyze();
+$fx = itemsFor('VW-WIN-1', 'CVE-2024-38063')[0] ?? [];
+check('windows', 'Windows mis à jour (build 4602) : Corrigé, détail du build', ($fx['state'] ?? '') === 'fixed' && str_contains((string) $fx['fix_detail'], '10.0.22631.3880 → 10.0.22631.4602'), $fx);
+$DB->update('glpi_computers', ['last_inventory_update' => date('Y-m-d H:i:s', time() - 90 * 86400)], ['id' => computerId('VW-SRV-W1')]);
+$DB->update('glpi_plugin_vulnwatch_msrcfixes', ['fixed_build' => '10.0.20348.2000'], ['plugin_vulnwatch_cves_id' => $wpk, 'base_build' => '20348']);
+analyze();
+$x = itemsFor('VW-SRV-W1', 'CVE-2024-38063')[0] ?? [];
+check('windows', 'disparition sans inventaire récent : jamais « Corrigé »', ($x['state'] ?? '') === 'unverified', $x);
+
+// ---------------------------------------------------------------------------
+section('Dictionnaire et partage des associations');
+$cov = Report::coverage();
+check('dictionnaire', 'couverture : pilotes et correctifs KB comptés « sans données publiques », pas « non reconnus »', $cov['without_data'] >= 3, $cov);
+$names = array_column(MappingExchange::unmapped(), 'name');
+check('dictionnaire', 'liste des non reconnus : logiciel inconnu présent, pilote et KB absents', in_array('Logiciel Inconnu XYZ', $names, true) && !in_array('Realtek Audio Driver', $names, true) && !preg_grep('/^KB/', $names), $names);
+$m = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['name_norm' => 'mozilla firefox']])->current();
+check('dictionnaire', 'Firefox associé par le dictionnaire livré (fichier JSON)', ($m['vendor'] ?? '') === 'mozilla' && str_contains((string) $m['reason'], 'Dictionnaire'), $m);
+$exp = MappingExchange::export();
+$decisions = array_map(static fn($x) => $x['vendor'] . ':' . $x['product'] . '=' . $x['status'], $exp['mappings']);
+check('partage', 'export : décisions validées et rejetées, sans machine ni entité', in_array('google:chrome=rejected', $decisions, true) && !str_contains(json_encode($exp), 'VW-PC') && !str_contains(json_encode($exp), 'entities'), $decisions);
+$import = json_encode(['format' => 'vulnwatch-mappings', 'version' => 1, 'mappings' => [
+    ['sample_name' => 'Logiciel Inconnu XYZ', 'sample_manufacturer' => 'Éditeur XYZ', 'vendor' => 'xyz', 'product' => 'logiciel_inconnu', 'status' => 'validated', 'comment' => 'validé chez un autre client'],
+    ['sample_name' => 'Chrome', 'sample_manufacturer' => 'Acme Labs', 'vendor' => 'google', 'product' => 'chrome', 'status' => 'validated'],
+    ['sample_name' => 'X', 'vendor' => 'bad vendor!', 'product' => 'p', 'status' => 'validated'],
+    ['sample_name' => 'Y', 'vendor' => 'v', 'product' => 'p', 'status' => 'auto'],
+]]);
+$r = MappingExchange::import($import, false, 'test.json');
+check('partage', 'import : 1 ajoutée, décision locale contraire conservée, 2 lignes invalides refusées', $r['added'] === 1 && $r['kept_local'] === 1 && $r['invalid'] === 2 && $r['error'] === null, $r);
+$r2 = MappingExchange::import($import, true, 'test.json');
+$chrome = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['vendor' => 'google', 'product' => 'chrome', 'manufacturer_norm' => 'acme labs']])->current();
+check('partage', 'import avec remplacement : décision locale remplacée, tracée', $r2['updated'] === 1 && $r2['unchanged'] === 1 && $chrome['status'] === 'validated' && str_contains((string) $chrome['comment'], 'test.json'), [$r2, $chrome['status'] ?? null]);
+$DB->update('glpi_plugin_vulnwatch_mappings', ['status' => 'rejected'], ['id' => $chrome['id']]);
+check('partage', 'nouvelle association importée : logiciel retiré des non reconnus', !in_array('Logiciel Inconnu XYZ', array_column(MappingExchange::unmapped(), 'name'), true));
+check('partage', 'fichier étranger refusé', MappingExchange::import('{"format":"autre","mappings":[]}')['error'] !== null && MappingExchange::import('pas du json')['error'] !== null);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";

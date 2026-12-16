@@ -135,6 +135,7 @@ final class Ui
         [$label, $title] = match ($source) {
             'distro' => ['avis distrib.', 'Décidé à partir de l\'avis de sécurité de la distribution (version du paquet, rétroportages pris en compte)'],
             'cve5'   => ['CVE.org', 'Critères publiés sur CVE.org par l\'éditeur (CNA) ou la CISA, en attendant la NVD'],
+            'msrc'   => ['bulletin Microsoft', 'Décidé à partir du bulletin de sécurité Microsoft : build Windows corrigé et KB'],
             default  => ['', ''],
         };
         return $label === '' ? '' : " <span class='badge bg-light text-dark border' title='" . self::e($title) . "'>" . self::e($label) . '</span>';

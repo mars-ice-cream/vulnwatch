@@ -26,6 +26,12 @@ function plugin_vulnwatch_install(): bool
             }
         }
     }
+    // 1.1.0 : l'analyse Windows ajoute os_key à la clé d'unicité des résultats
+    $f = 'glpi_plugin_vulnwatch_findings';
+    $idx = $DB->doQuery("SHOW INDEX FROM `$f` WHERE Key_name = 'unicity' AND Column_name = 'os_key'");
+    if ($DB->fieldExists($f, 'os_key') && $idx instanceof \mysqli_result && $idx->num_rows === 0) {
+        $DB->doQuery("ALTER TABLE `$f` DROP INDEX `unicity`, ADD UNIQUE KEY `unicity` (`plugin_vulnwatch_cves_id`, `softwareversions_id`, `os_key`)");
+    }
     $migration->executeMigration();
 
     Config::installDefaults();
@@ -71,6 +77,11 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_findings', 'source', "varchar(32) NOT NULL DEFAULT 'nvd'"],
         ['glpi_plugin_vulnwatch_findings_items', 'plugin_vulnwatch_exceptions_id', "int unsigned NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_findings_items', 'date_regression', 'timestamp NULL DEFAULT NULL'],
+        [$c, 'msrc_status', "varchar(16) NOT NULL DEFAULT 'pending'"],
+        [$c, 'msrc_error', 'text'],
+        [$c, 'msrc_fetched_at', 'timestamp NULL DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_findings', 'os_key', "varchar(128) NOT NULL DEFAULT ''"],
+        ['glpi_plugin_vulnwatch_findings', 'product_label', "varchar(255) NOT NULL DEFAULT ''"],
     ];
 }
 

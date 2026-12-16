@@ -141,6 +141,9 @@ final class Analyzer
         // 2. rattachement aux actifs et suivi des corrections
         $this->attachAndTrack($linksByVersion);
 
+        // 3. Windows lui-même, d'après les bulletins Microsoft (build corrigé / KB)
+        $this->stats['windows'] = (new WindowsAnalyzer($this->now))->run();
+
         Logger::log('Analyse : ' . json_encode($this->stats));
         return $this->stats;
     }
@@ -263,7 +266,7 @@ final class Analyzer
         $installed = array_flip($installedVersionIds);
         foreach ($DB->request(['SELECT' => ['f.id', 'f.softwareversions_id', 'f.status', 'f.plugin_vulnwatch_mappings_id', 'm.status AS mstatus'], 'FROM' => self::T_FINDINGS . ' AS f',
             'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
-            'WHERE' => ['NOT' => ['f.status' => ['not_affected', 'rejected']]]]) as $f) {
+            'WHERE' => [['NOT' => ['f.status' => ['not_affected', 'rejected']]], ['NOT' => ['f.source' => 'msrc']]]]) as $f) {
             if (isset($touched[$f['id']])) {
                 continue;
             }
@@ -287,7 +290,7 @@ final class Analyzer
         global $DB;
         $seen = [];
         $findings = $DB->request(['SELECT' => ['id', 'plugin_vulnwatch_cves_id', 'softwareversions_id', 'softwares_id', 'status'], 'FROM' => self::T_FINDINGS,
-            'WHERE' => ['status' => ['established', 'to_check', 'not_evaluated']]]);
+            'WHERE' => ['status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['source' => 'msrc']]]);
         foreach ($findings as $f) {
             foreach ($linksByVersion[$f['softwareversions_id']] ?? [] as $l) {
                 $key = ['plugin_vulnwatch_findings_id' => $f['id'], 'itemtype' => $l['itemtype'], 'items_id' => $l['items_id']];
@@ -330,7 +333,7 @@ final class Analyzer
         foreach ($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.softwares_id', 'f.softwareversions_id', 'f.version_found', 'm.name_norm', 'm.manufacturer_norm'],
             'FROM' => self::T_ITEMS . ' AS i', 'INNER JOIN' => [self::T_FINDINGS . ' AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
             'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
-            'WHERE' => ['i.state' => ['active', 'unverified']]]) as $i) {
+            'WHERE' => ['i.state' => ['active', 'unverified'], 'NOT' => ['f.source' => 'msrc']]]) as $i) {
             if (isset($seen[$i['id']])) {
                 continue;
             }

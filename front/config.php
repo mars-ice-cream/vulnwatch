@@ -17,7 +17,7 @@ if (!empty($_POST)) {
         $in = array_intersect_key($_POST, Config::DEFAULTS);
         unset($in['official_feeds_seeded'], $in['nvd_last_sync'], $in['nvd_incr_window_end'], $in['nvd_incr_index'], $in['kev_last_sync'], $in['kev_last_error'],
             $in['epss_last_error'], $in['alerts_initialized']);
-        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'epss_enabled', 'cve5_enabled', 'distro_enabled'] as $b) {
+        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled'] as $b) {
             $in[$b] = !empty($_POST[$b]) ? '1' : '0';
         }
         if (($in['nvd_api_key'] ?? '') === '********') {
@@ -64,6 +64,8 @@ echo "<tr><td>URL de l'API CVE Services</td><td><input class='form-control' name
 echo "<tr><td>Avis des distributions Linux (Debian, Ubuntu, Red Hat et dérivées)<br><span class='small text-muted'>interrogés seulement pour les distributions présentes dans l'inventaire</span></td><td><input type='checkbox' class='form-check-input' name='distro_enabled' value='1'{$chk('distro_enabled')}></td></tr>";
 echo "<tr><td>URL de l'API OSV (Debian, Ubuntu)</td><td><input class='form-control' name='osv_url' value='{$v('osv_url')}'></td></tr>";
 echo "<tr><td>URL de l'API Red Hat Security Data</td><td><input class='form-control' name='redhat_url' value='{$v('redhat_url')}'></td></tr>";
+echo "<tr><td>Bulletins Microsoft : correctifs de Windows (build corrigé, KB)<br><span class='small text-muted'>interrogés seulement pour les CVE Windows et si des postes Windows sont inventoriés</span></td><td><input type='checkbox' class='form-check-input' name='msrc_enabled' value='1'{$chk('msrc_enabled')}></td></tr>";
+echo "<tr><td>URL des avis CSAF Microsoft</td><td><input class='form-control' name='msrc_url' value='{$v('msrc_url')}'></td></tr>";
 echo "</table><h3>Analyse</h3><table class='table table-sm w-auto'>";
 echo "<tr><td>Inventaire considéré comme ancien après (jours)</td><td><input class='form-control' type='number' name='stale_days' value='{$v('stale_days')}'></td></tr>";
 echo "</table><h3>Sécurité des récupérations</h3><table class='table table-sm w-auto'>";

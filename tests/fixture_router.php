@@ -45,6 +45,16 @@ switch (true) {
         header('Content-Type: application/json');
         readfile($f);
         break;
+    case str_starts_with($path, '/msrc/'):
+        // Avis CSAF du MSRC : /msrc/AAAA/msrc_cve-aaaa-nnnn.json
+        if (!preg_match('~^/msrc/(\d{4})/(msrc_cve-\d{4}-\d{4,7}\.json)$~', $path, $m) || !is_file("$base/msrc/{$m[1]}/{$m[2]}")) {
+            http_response_code(404);
+            echo '{"error":"not found"}';
+            break;
+        }
+        header('Content-Type: application/json');
+        readfile("$base/msrc/{$m[1]}/{$m[2]}");
+        break;
     case $path === '/kev.json':
         header('Content-Type: application/json');
         readfile("$base/kev.json");

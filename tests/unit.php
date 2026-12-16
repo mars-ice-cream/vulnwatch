@@ -24,6 +24,10 @@ use GlpiPlugin\Vulnwatch\Source\NvdConnector;
 use GlpiPlugin\Vulnwatch\Source\Cve5Connector;
 use GlpiPlugin\Vulnwatch\Source\DistroConnector;
 use GlpiPlugin\Vulnwatch\Matching\Distro;
+use GlpiPlugin\Vulnwatch\Matching\Dictionary;
+use GlpiPlugin\Vulnwatch\Matching\WindowsBuild;
+use GlpiPlugin\Vulnwatch\Matching\WindowsAnalyzer;
+use GlpiPlugin\Vulnwatch\Source\MsrcConnector;
 
 $pass = $fail = 0;
 function check(string $name, bool $ok, string $detail = ''): void
@@ -194,6 +198,71 @@ $c = Cve5Connector::extractCriteria($r['containers']);
 check('CNA sans CPE : produit déduit, condition forçant « à vérifier »', count($c) === 1 && $c[0]['source'] === 'cve5-cna' && $c[0]['product'] === '7-zip' && str_contains((string) $c[0]['conditions'], 'CNA'), json_encode($c));
 check('versions git ignorées', ($c[0]['version_end_excluding'] ?? '') === '24.07');
 check('CVSS v4 du CNA', Cve5Connector::pickCvss($r['containers'])[1] === '4.0');
+
+
+echo "\nDictionnaire d'associations\n";
+$dict = json_decode(file_get_contents(__DIR__ . '/../data/dictionary.json'), true);
+$bad = [];
+$n = 0;
+foreach ($dict['products'] as $p) {
+    foreach ($p['examples'] ?? [] as $ex) {
+        $n++;
+        $m = Dictionary::match(Normalizer::softwareName($ex), '');
+        if (($m['vendor'] ?? '') . ':' . ($m['product'] ?? '') !== $p['cpe'] || $m['status'] !== 'auto') {
+            $bad[] = $ex . ' → ' . Normalizer::softwareName($ex) . ' → ' . json_encode($m);
+        }
+    }
+}
+check("dictionnaire : $n exemples réels reconnus avec le bon produit", $bad === [], implode(' | ', $bad));
+check('chaque produit du dictionnaire a au moins un exemple', count(array_filter($dict['products'], static fn($p) => empty($p['examples']))) === 0);
+$m = Dictionary::match(Normalizer::softwareName('Chrome'), Normalizer::manufacturer('Acme Labs'));
+check('éditeur inattendu → seulement proposé', ($m['status'] ?? '') === 'proposed' && $m['confidence'] < 60, json_encode($m));
+$m = Dictionary::match(Normalizer::softwareName('Google Chrome'), Normalizer::manufacturer('Google LLC'));
+check('éditeur concordant → automatique', ($m['status'] ?? '') === 'auto');
+check('Firefox ESR non confondu avec Firefox', Dictionary::match(Normalizer::softwareName('Mozilla Firefox ESR (x64 fr)'), 'mozilla')['product'] === 'firefox_esr');
+check('OpenVPN Connect non confondu avec OpenVPN', Dictionary::match(Normalizer::softwareName('OpenVPN Connect'), 'openvpn')['product'] === 'connect');
+check('logiciel inconnu : rien inventé', Dictionary::match(Normalizer::softwareName('Outil métier interne'), 'ma societe') === null);
+foreach (['KB5048685' => 'Correctif', 'Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.40.33810' => 'exécution', 'Sage 100cloud Comptabilité' => 'gestion',
+    'Realtek Audio Driver' => 'Pilote', 'Microsoft Office Professionnel Plus 2016' => 'Office'] as $name => $word) {
+    $r = Dictionary::knownWithoutData(Normalizer::softwareName($name));
+    check("connu sans données : $name", $r !== null && str_contains($r, $word), (string) $r . ' / ' . Normalizer::softwareName($name));
+}
+check('Firefox n\'est pas « sans données »', Dictionary::knownWithoutData('mozilla firefox') === null);
+
+
+echo "\nWindows (bulletins Microsoft)\n";
+$w = WindowsBuild::fromInventory('Microsoft Windows 11 Professionnel', '10.0.22631', '22631.4602', '64-bit', '23H2');
+check('inventaire GLPI Agent ≥ 1.5 : build complet reconstitué', $w['build'] === '10.0.22631.4602' && $w['family'] === 'client' && $w['base'] === '22631' && $w['arch'] === 'x64', json_encode($w));
+$w = WindowsBuild::fromInventory('Microsoft Windows 11 Professionnel', '10.0.22631', null, '64-bit', '23H2');
+check('agent ancien : build de base seul', $w['build'] === null && $w['base'] === '22631');
+$w = WindowsBuild::fromInventory('Microsoft Windows Server 2022 Standard', '10.0.20348', '20348.2582', '64-bit');
+check('serveur détecté', $w['family'] === 'server' && $w['build'] === '10.0.20348.2582');
+check('ARM64', WindowsBuild::fromInventory('Microsoft Windows 11 Famille', '10.0.26100', '26100.2605', 'Arm64')['arch'] === 'arm64');
+check('service pack d\'un autre build ignoré', WindowsBuild::fromInventory('Microsoft Windows 10 Pro', '10.0.19045', '22631.1', '64-bit')['build'] === null);
+check('pas Windows → null', WindowsBuild::fromInventory('Ubuntu', '6.8.0', null, 'x86_64') === null);
+check('produit MSRC client x64', WindowsBuild::fromMsrcProduct('Windows 11 Version 23H2 for x64-based Systems') === ['family' => 'client', 'arch' => 'x64']);
+check('produit MSRC serveur', WindowsBuild::fromMsrcProduct('Windows Server 2022 (Server Core installation)')['family'] === 'server');
+check('produit Office ignoré', WindowsBuild::fromMsrcProduct('Microsoft Office LTSC 2021 for 64-bit editions') === null);
+check('comparaison de builds', WindowsBuild::compare('10.0.22631.4037', '10.0.22631.3880') === 1 && WindowsBuild::compare('10.0.22631.999', '10.0.22631.4037') === -1);
+
+$fx = MsrcConnector::parseCsaf(json_decode(file_get_contents(__DIR__ . '/fixtures/msrc/2024/msrc_cve-2024-38063.json'), true));
+$byKey = [];
+foreach ($fx as $f) {
+    $byKey[WindowsBuild::key($f['family'], $f['base_build'], $f['arch'])] = $f;
+}
+check('avis CSAF : 4 versions de Windows (Server Core fusionné, Office ignoré)', count($fx) === 4, json_encode(array_keys($byKey)));
+check('Windows 11 23H2 x64 : build 10.0.22631.4037, KB5041585', ($byKey['client|22631|x64']['fixed_build'] ?? '') === '10.0.22631.4037' && $byKey['client|22631|x64']['kb'] === '5041585');
+check('Server 2022 : KB5041160', ($byKey['server|20348|x64']['kb'] ?? '') === '5041160');
+
+$f = $byKey['client|22631|x64'] + ['cve_id' => 'CVE-2024-38063'];
+$r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' => 'x64', 'build' => '10.0.22631.3880', 'label' => ''], $f, []);
+check('build antérieur → établi', $r['status'] === 'established' && $r['confidence'] === 95 && str_contains($r['rule_text'], 'KB5041585'));
+$r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' => 'x64', 'build' => '10.0.22631.4602', 'label' => ''], $f, []);
+check('build plus récent (mise à jour cumulative) → non affecté', $r['status'] === 'not_affected');
+$r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' => 'x64', 'build' => null, 'label' => ''], $f, ['5041585' => true]);
+check('build inconnu, KB présente → non affecté', $r['status'] === 'not_affected' && $r['confidence'] === 80);
+$r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' => 'x64', 'build' => null, 'label' => ''], $f, []);
+check('build inconnu, KB absente → à vérifier (jamais établi)', $r['status'] === 'to_check' && $r['confidence'] <= 40);
 
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);

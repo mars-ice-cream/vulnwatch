@@ -54,15 +54,18 @@ foreach ($recent as $a) {
 echo '</div></div></div></div>';
 
 echo "<div class='row'>";
-$covPct = $cov['installed'] > 0 ? round(100 * $cov['mapped'] / $cov['installed']) : 0;
-echo Ui::card('Couverture logicielle', $covPct . ' %', Ui::e(sprintf('%d version(s) installée(s), %d rapprochée(s), %d sans produit reconnu, %d sans version exploitable', $cov['installed'], $cov['mapped'], $cov['unmapped'], $cov['no_version'])));
+$evaluable = $cov['installed'] - $cov['without_data'];
+$covPct = $evaluable > 0 ? round(100 * $cov['mapped'] / $evaluable) : 0;
+echo Ui::card('Couverture logicielle', $covPct . ' %', Ui::e(sprintf('%d version(s) installée(s) : %d rapprochée(s), %d sans produit reconnu, %d sans données publiques (pilotes, KB, runtimes…), %d sans version exploitable',
+    $cov['installed'], $cov['mapped'], $cov['unmapped'], $cov['without_data'], $cov['no_version'])) . " — <a href='" . Ui::e(Menu::url('mapping.php', ['status' => 'unmapped'])) . "'>non reconnus</a>");
 echo Ui::card('Inventaires anciens', (string) $cov['stale_assets'], Ui::e(sprintf('sur %d actif(s) ; %d jamais inventorié(s) par agent ; seuil %d j', $cov['assets'], $cov['never_inventoried'], Config::getInt('stale_days'))));
 echo Ui::card('Veille à vérifier', (string) $toReview, "<a href='" . Ui::e(Menu::url('review.php')) . "'>bulletins sans CVE ou incomplets</a>");
 $srcSub = sprintf('%d flux, %d en erreur · NVD : %d enrichie(s), %d en attente, %d erreur(s)', count($feeds), count($feedErrors), $nvd['ok'] ?? 0, $nvd['pending'] ?? 0, $nvd['error'] ?? 0);
 $cve5 = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_criteria', 'WHERE' => ['source' => ['cve5-adp', 'cve5-cna']]])->current()['c'];
 $distroAdv = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_distroadvisories'])->current()['c'];
+$msrc = count(iterator_to_array($DB->request(['SELECT' => 'plugin_vulnwatch_cves_id', 'DISTINCT' => true, 'FROM' => 'glpi_plugin_vulnwatch_msrcfixes']), false));
 $epss = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['NOT' => ['epss_score' => null]]])->current()['c'];
-$srcSub .= sprintf(' · CVE.org : %d critère(s) en attendant la NVD · %d avis de distribution · EPSS : %d CVE', $cve5, $distroAdv, $epss);
+$srcSub .= sprintf(' · CVE.org : %d critère(s) en attendant la NVD · %d avis de distribution · Microsoft : %d CVE Windows · EPSS : %d CVE', $cve5, $distroAdv, $msrc, $epss);
 foreach (['kev_last_error' => 'KEV', 'epss_last_error' => 'EPSS'] as $k => $l) {
     if (Config::get($k) !== '') {
         $srcSub .= ' · ' . $l . ' en erreur';
