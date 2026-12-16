@@ -156,7 +156,8 @@ final class Ui
     /** Barre de navigation entre les pages du plugin (le menu GLPI n'affiche que l'entrée principale). */
     public static function nav(string $active): void
     {
-        echo "<ul class='nav nav-pills mb-3 flex-wrap gap-1'>";
+        // Défilement horizontal sur téléphone, retour à la ligne sur grand écran
+        echo "<ul class='nav nav-pills mb-3 flex-nowrap flex-md-wrap overflow-auto gap-1 pb-1' style='white-space:nowrap'>";
         foreach (Menu::pages() as $key => [$title, $page, $icon]) {
             $cls = $key === $active ? 'nav-link active' : 'nav-link';
             echo "<li class='nav-item'><a class='" . $cls . "' href='" . self::e(Menu::url($page)) . "'><i class='" . self::e($icon) . " me-1'></i>" . self::e($title) . '</a></li>';

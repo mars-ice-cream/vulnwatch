@@ -97,7 +97,29 @@ if ($kevOnly) {
 if ($q !== '') {
     $where['c.cve_id'] = ['LIKE', '%' . $q . '%'];
 }
-CveView::render(Report::items($where, 20000), $canTicket, 1);
+// Filtres posés par les tuiles du tableau de bord
+$level = in_array($_GET['level'] ?? '', ['P1', 'P2', 'P3', 'P4'], true) ? $_GET['level'] : '';
+if (in_array($_GET['st'] ?? '', ['established', 'to_check'], true)) {
+    $where['f.status'] = $_GET['st'];
+}
+if (!empty($_GET['reg'])) {
+    $where['i.is_regression'] = 1;
+    $where['i.state'] = 'active';
+}
+if ((int) ($_GET['ent'] ?? -1) >= 0 && isset($_GET['ent'])) {
+    $where['i.entities_id'] = (int) $_GET['ent'];
+}
+$rows = Report::items($where, 20000);
+if ($level !== '') {
+    $rows = array_values(array_filter($rows, static fn($r) => $r['priority']['level'] === $level && $r['fstatus'] === 'established'));
+}
+$active = array_filter(['Priorité ' . $level => $level !== '', 'Établies' => ($_GET['st'] ?? '') === 'established', 'À vérifier' => ($_GET['st'] ?? '') === 'to_check',
+    'Régressions' => !empty($_GET['reg']), 'Client : ' . (isset($_GET['ent']) ? Dropdown::getDropdownName('glpi_entities', (int) $_GET['ent']) : '') => isset($_GET['ent'])]);
+if ($active !== []) {
+    echo "<div class='mb-2'>" . implode(' ', array_map(static fn($l) => Ui::badge($l, 'bg-blue-lt text-dark'), array_keys($active)))
+        . " <a class='small ms-2' href='" . Ui::e(Menu::url('cve.php')) . "'>" . __('Retirer les filtres', 'vulnwatch') . '</a></div>';
+}
+CveView::render($rows, $canTicket, 1);
 
 // CVE suivies (citées par vos flux) sans actif concerné : utile pour la veille
 $affected = [];
