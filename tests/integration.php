@@ -512,6 +512,14 @@ check('alertes', 'courriel P1 : objet [VulnWatch], actif et CVE dans le corps', 
 check('alertes', 'destinataire : administrateur GLPI', $p1mail !== [] && $p1mail[0]['recipient'] === 'admin@vw.example', $p1mail[0]['recipient'] ?? null);
 check('alertes', 'plus rien en attente après envoi', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_alerts', 'WHERE' => ['date_notified' => null]])->current()['c'] === 0);
 check('alertes', 'aucun ticket créé par les alertes', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_tickets', 'WHERE' => ['content' => ['LIKE', '%VW-PC-A4%']]])->current()['c'] === 0);
+// Deuxième régression sur le même actif : nouvelle occurrence, nouvelle alerte
+$rgItem = activeItem('VW-PC-A1', 'CVE-2024-9680');
+$DB->update('glpi_plugin_vulnwatch_findings_items', ['state' => 'fixed', 'fix_kind' => 'updated', 'date_fixed' => date('Y-m-d H:i:s')], ['id' => $rgItem['id']]);
+sleep(1);
+analyze();
+$nr = Alert::detect();
+check('alertes', 'nouvelle réapparition après correction : nouvelle alerte de régression', $nr['regression'] === 1, $nr);
+Alert::notifyPending();
 
 // ---------------------------------------------------------------------------
 section('Acceptation de risque');

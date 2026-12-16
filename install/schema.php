@@ -194,6 +194,7 @@ return [
         `fix_kind` varchar(16) DEFAULT NULL COMMENT 'updated|removed|source_update|mapping_rejected',
         `fix_detail` varchar(255) DEFAULT NULL,
         `is_regression` tinyint NOT NULL DEFAULT '0',
+        `date_regression` timestamp NULL DEFAULT NULL COMMENT 'dernière réapparition après correction',
         `inventory_date` timestamp NULL DEFAULT NULL COMMENT 'date du dernier inventaire au moment du constat',
         `date_first_seen` timestamp NULL DEFAULT NULL,
         `date_last_seen` timestamp NULL DEFAULT NULL,

@@ -63,9 +63,13 @@ final class Distro
      */
     public static function compare(string $installed, string $fixed, string $distro): ?int
     {
+        if ($distro !== 'redhat') {
+            // dpkg : un epoch absent vaut 0, le comparateur dpkg le gère sur la version complète
+            return VersionComparator::compare(trim($installed), trim($fixed), 'dpkg');
+        }
         [$ie, $iv] = self::splitEpoch($installed);
         [$fe, $fv] = self::splitEpoch($fixed);
-        // GLPI Agent ne remonte pas toujours l'epoch des RPM : on ne compare l'epoch que s'il est connu des deux côtés
+        // RPM : GLPI Agent ne remonte pas toujours l'epoch : on ne compare l'epoch que s'il est connu des deux côtés
         if ($ie !== null && $fe !== null && $ie !== $fe) {
             return $ie <=> $fe;
         }

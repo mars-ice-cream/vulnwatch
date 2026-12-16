@@ -214,7 +214,7 @@ php -S 127.0.0.2:8099 tests/fixture_router.php &         # serveur de jeux de te
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.1.0) : 103 tests unitaires et 119 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.0.0 → 1.1.0 vérifiée sur les deux, pages contrôlées en navigateur sans erreur PHP.
+Résultats actuels (1.1.0) : 104 tests unitaires et 120 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.0.0 → 1.1.0 vérifiée sur les deux, pages contrôlées en navigateur sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

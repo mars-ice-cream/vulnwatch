@@ -93,7 +93,7 @@ final class Alert extends Compat\PluginRightDbtm
         $n = ['new_p1' => 0, 'kev_added' => 0, 'regression' => 0, 'exception_expired' => RiskAcceptance::expire($silent)];
 
         $base = [
-            'SELECT' => ['i.id', 'i.entities_id', 'i.itemtype', 'i.items_id', 'i.is_regression', 'i.inventory_date', 'i.date_first_seen', 'i.plugin_vulnwatch_cves_id',
+            'SELECT' => ['i.id', 'i.entities_id', 'i.itemtype', 'i.items_id', 'i.is_regression', 'i.date_regression', 'i.inventory_date', 'i.date_first_seen', 'i.plugin_vulnwatch_cves_id',
                 'f.status AS fstatus', 'f.version_found', 's.name AS software',
                 'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.kev_alerted', 'c.epss_score', 'c.epss_percentile',
                 'ctx.criticality', 'ctx.exposure'],
@@ -118,7 +118,7 @@ final class Alert extends Compat\PluginRightDbtm
                 $n['new_p1']++;
             }
             if ($r['is_regression']
-                && self::record('regression', (int) $r['entities_id'], 'reg|' . $r['id'] . '|' . ($r['date_first_seen'] ?? ''), $data + ['summary' => 'version vulnérable réapparue après correction'], $silent)) {
+                && self::record('regression', (int) $r['entities_id'], 'reg|' . $r['id'] . '|' . ($r['date_regression'] ?? $r['date_first_seen'] ?? ''), $data + ['summary' => 'version vulnérable réapparue après correction'], $silent)) {
                 $n['regression']++;
             }
             if ($r['is_kev'] && !$r['kev_alerted']) {

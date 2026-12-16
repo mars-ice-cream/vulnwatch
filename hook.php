@@ -70,6 +70,7 @@ function plugin_vulnwatch_added_fields(): array
         [$c, 'kev_alerted', "tinyint NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_findings', 'source', "varchar(32) NOT NULL DEFAULT 'nvd'"],
         ['glpi_plugin_vulnwatch_findings_items', 'plugin_vulnwatch_exceptions_id', "int unsigned NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'date_regression', 'timestamp NULL DEFAULT NULL'],
     ];
 }
 

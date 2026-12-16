@@ -153,6 +153,7 @@ check('Rocky Linux → avis Red Hat, dérivée signalée', $rk['distro'] === 're
 check('Windows non concerné', Distro::detect('Windows', '23H2') === null);
 check('paquet binaire → paquets source candidats', Distro::sourceCandidates('openssh-server') === ['openssh-server', 'openssh']);
 check('epoch dpkg pris en compte', Distro::compare('1:9.6p1-3ubuntu13.5', '1:9.6p1-3ubuntu13.3', 'ubuntu') === 1 && Distro::compare('9.9', '1:1.0', 'debian') !== null);
+check('dpkg : epoch absent = 0 (2.0-1 < 1:1.0-1)', Distro::compare('2.0-1', '1:1.0-1', 'debian') === -1 && Distro::compare('2.0-1', '1:1.0-1', 'ubuntu') === -1);
 check('epoch absent côté inventaire rpm : ignoré', Distro::compare('8.7p1-38.el9', '0:8.7p1-38.el9_4.1', 'redhat') === -1);
 
 $u = DistroConnector::parseOsv(json_decode(file_get_contents("$fx/osv/UBUNTU-CVE-2024-6387.json"), true), 'ubuntu');

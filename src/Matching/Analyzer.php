@@ -300,6 +300,7 @@ final class Analyzer
                         'plugin_vulnwatch_cves_id' => $f['plugin_vulnwatch_cves_id'], 'itemtype' => $l['itemtype'], 'items_id' => $l['items_id'], 'state' => 'fixed']])->current()['c'] > 0;
                     if ($wasFixed) {
                         $data['is_regression'] = 1;
+                        $data['date_regression'] = $this->now;
                         $this->stats['regressions']++;
                         Logger::log(sprintf('Régression : %s #%d, CVE #%d', $l['itemtype'], $l['items_id'], $f['plugin_vulnwatch_cves_id']));
                     }
@@ -315,6 +316,7 @@ final class Analyzer
                     $data['date_fixed'] = null;
                     if ($row['state'] === 'fixed' && $f['status'] !== 'not_evaluated') {
                         $data['is_regression'] = 1;
+                        $data['date_regression'] = $this->now; // chaque réapparition est une nouvelle occurrence
                         $this->stats['regressions']++;
                         Logger::log(sprintf('Régression : %s #%d, résultat #%d', $l['itemtype'], $l['items_id'], $f['id']));
                     }
