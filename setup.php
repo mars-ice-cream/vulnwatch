@@ -10,12 +10,13 @@
  */
 
 use Glpi\Plugin\Hooks;
+use GlpiPlugin\Vulnwatch\Alert;
 use GlpiPlugin\Vulnwatch\AssetTab;
 use GlpiPlugin\Vulnwatch\Menu;
 use GlpiPlugin\Vulnwatch\Profile as VulnwatchProfile;
 
-define('PLUGIN_VULNWATCH_VERSION', '1.0.0');
-// Testé sur GLPI 11.0.9 et 12.0.1 (classes de base par version dans compat/).
+define('PLUGIN_VULNWATCH_VERSION', '1.1.0');
+// Testé sur GLPI 11.0.14 et 12.0.3 (classes de base par version dans compat/).
 define('PLUGIN_VULNWATCH_MIN_GLPI', '11.0.0');
 define('PLUGIN_VULNWATCH_MAX_GLPI', '12.99.99');
 
@@ -97,6 +98,8 @@ function plugin_init_vulnwatch(): void
 
     Plugin::registerClass(VulnwatchProfile::class, ['addtabon' => ['Profile']]);
     Plugin::registerClass(AssetTab::class, ['addtabon' => AssetTab::SUPPORTED_ITEMTYPES]);
+    // Alertes envoyées par les notifications natives (Configuration > Notifications)
+    Plugin::registerClass(Alert::class, ['notificationtemplates_types' => true]);
 
     if (Session::haveRight(Menu::$rightname, READ)) {
         $PLUGIN_HOOKS[Hooks::MENU_TOADD]['vulnwatch'] = ['tools' => Menu::class];

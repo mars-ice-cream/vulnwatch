@@ -28,7 +28,10 @@ final class RunCommand extends AbstractCommand
         }
         if (in_array($step, ['analyze', 'all'], true)) {
             $output->writeln('Analyse…');
-            $output->writeln(json_encode((new \GlpiPlugin\Vulnwatch\Matching\Analyzer())->run()));
+            $stats = (new \GlpiPlugin\Vulnwatch\Matching\Analyzer())->run();
+            $stats['alerts'] = \GlpiPlugin\Vulnwatch\Alert::detect();
+            $stats['notified'] = \GlpiPlugin\Vulnwatch\Alert::notifyPending();
+            $output->writeln(json_encode($stats));
         }
         return 0;
     }

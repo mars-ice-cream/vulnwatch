@@ -25,7 +25,7 @@ final class Analyzer
 
     /** @var array<string,int> */
     private array $stats = ['versions' => 0, 'mappings' => 0, 'evaluations' => 0, 'cache_hits' => 0, 'findings' => 0,
-        'attached' => 0, 'fixed' => 0, 'unverified' => 0, 'regressions' => 0, 'closed' => 0];
+        'attached' => 0, 'fixed' => 0, 'unverified' => 0, 'regressions' => 0, 'closed' => 0, 'distro' => 0];
 
     private string $now;
 
@@ -66,10 +66,14 @@ final class Analyzer
         $links = Inventory::linksForVersions($allVersionIds);
         $osByVersion = [];
         $linksByVersion = [];
+        $distroByVersion = [];
         foreach ($links as $l) {
             $osByVersion[$l['softwareversions_id']][Evaluator::osFamily($l['os'])] = true;
             $linksByVersion[$l['softwareversions_id']][] = $l;
+            $d = Distro::detect($l['os'], $l['osversion'] ?? '');
+            $distroByVersion[$l['softwareversions_id']][$d === null ? 'none' : $d['distro'] . '|' . $d['release'] . '|' . ($d['derivative'] ?? '')] = $d;
         }
+        $advisories = $this->loadDistroAdvisories();
 
         $touchedFindings = [];
         $evalCache = [];
@@ -94,16 +98,37 @@ final class Analyzer
                         if (isset($evalCache[$ck])) {
                             $this->stats['cache_hits']++;
                         } else {
-                            $evalCache[$ck] = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch']]) + ['criteria_id' => (int) $c['id']];
+                            $evalCache[$ck] = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch']])
+                                + ['criteria_id' => (int) $c['id'], 'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd'];
                             $this->stats['evaluations']++;
                         }
                         $pending[$svid][(int) $c['plugin_vulnwatch_cves_id']][] = $evalCache[$ck] + ['mapping_id' => (int) $m['id']];
                     }
                 }
             }
+            $decided = [];
             foreach ($pending as $svid => $byCve) {
                 foreach ($byCve as $cvePk => $results) {
-                    $best = Evaluator::combine($results);
+                    $decided[$svid][$cvePk] = Evaluator::combine($results);
+                }
+            }
+            // Avis de distribution : pour un paquet d'une Debian, Ubuntu ou RHEL identifiée, ils remplacent
+            // les plages amont de la NVD (ils tiennent compte des rétroportages) et couvrent aussi les
+            // paquets que la NVD ne sait pas rattacher.
+            foreach ($group['versions'] as $svid => $sv) {
+                $ctx = $distroByVersion[$svid] ?? [];
+                if (count($ctx) !== 1 || reset($ctx) === null) {
+                    continue; // OS inconnu, non Linux, ou plusieurs distributions pour cette version
+                }
+                $d = reset($ctx);
+                foreach ($this->distroResults($advisories, $d, $sv) as $cvePk => $r) {
+                    $mappingId = (int) ($decided[$svid][$cvePk]['mapping_id'] ?? 0);
+                    $decided[$svid][$cvePk] = $r + ['mapping_id' => $mappingId, 'criteria_id' => 0, 'source' => 'distro'];
+                    $this->stats['distro']++;
+                }
+            }
+            foreach ($decided as $svid => $byCve) {
+                foreach ($byCve as $cvePk => $best) {
                     $fid = $this->upsertFinding($cvePk, $group['versions'][$svid], $best['mapping_id'], $best);
                     $touchedFindings[$fid] = true;
                 }
@@ -116,8 +141,54 @@ final class Analyzer
         // 2. rattachement aux actifs et suivi des corrections
         $this->attachAndTrack($linksByVersion);
 
+        // 3. Windows lui-même, d'après les bulletins Microsoft (build corrigé / KB)
+        $this->stats['windows'] = (new WindowsAnalyzer($this->now))->run();
+
         Logger::log('Analyse : ' . json_encode($this->stats));
         return $this->stats;
+    }
+
+    /** @return array{byPackage: array<string, list<array<string,mixed>>>, byBinary: array<string, list<array<string,mixed>>>} */
+    private function loadDistroAdvisories(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $idx = ['byPackage' => [], 'byBinary' => []];
+        if (!$DB->tableExists('glpi_plugin_vulnwatch_distroadvisories')) {
+            return $idx;
+        }
+        foreach ($DB->request(['FROM' => 'glpi_plugin_vulnwatch_distroadvisories']) as $a) {
+            $base = $a['distro'] . '|' . $a['release'] . '|';
+            $idx['byPackage'][$base . $a['package']][] = $a;
+            foreach (json_decode((string) $a['binaries'], true) ?: [] as $b) {
+                $idx['byBinary'][$base . $b][] = $a;
+            }
+        }
+        return $idx;
+    }
+
+    /**
+     * Verdicts des avis de distribution pour une version installée, par CVE.
+     * @return array<int, array<string,mixed>>
+     */
+    private function distroResults(array $idx, array $d, array $sv): array
+    {
+        $base = $d['distro'] . '|' . $d['release'] . '|';
+        $name = strtolower(trim($sv['name']));
+        $found = [];
+        foreach ($idx['byBinary'][$base . $name] ?? [] as $a) {
+            $found[(int) $a['plugin_vulnwatch_cves_id']] ??= [$a, $a['package'] === $name ? 'exact' : 'binary'];
+        }
+        foreach (Distro::sourceCandidates($name) as $i => $candidate) {
+            foreach ($idx['byPackage'][$base . $candidate] ?? [] as $a) {
+                $found[(int) $a['plugin_vulnwatch_cves_id']] ??= [$a, $i === 0 ? 'exact' : 'prefix'];
+            }
+        }
+        $out = [];
+        foreach ($found as $cvePk => [$a, $kind]) {
+            $out[$cvePk] = Distro::verdict($a, $sv['name'], $sv['version'], $d['derivative'], $kind);
+        }
+        return $out;
     }
 
     /** @return list<array<string,mixed>> mappings applicables (y compris rejetés, filtrés ensuite) */
@@ -162,6 +233,7 @@ final class Analyzer
             'softwares_id' => $sv['softwares_id'],
             'plugin_vulnwatch_mappings_id' => $mappingId,
             'plugin_vulnwatch_criteria_id' => $r['criteria_id'],
+            'source' => $r['source'] ?? 'nvd',
             'status' => $r['status'],
             'confidence' => $r['confidence'],
             'version_found' => mb_substr($sv['version'], 0, 255),
@@ -170,7 +242,7 @@ final class Analyzer
             'reasons' => json_encode($r['reasons'], JSON_UNESCAPED_UNICODE),
             'date_eval' => $this->now,
         ];
-        $fields['eval_hash'] = hash('sha256', $fields['status'] . $fields['confidence'] . $fields['rule_text'] . $fields['reasons'] . $mappingId);
+        $fields['eval_hash'] = hash('sha256', $fields['status'] . $fields['confidence'] . $fields['rule_text'] . $fields['reasons'] . $mappingId . $fields['source']);
         $row = $DB->request(['SELECT' => ['id', 'eval_hash'], 'FROM' => self::T_FINDINGS,
             'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk, 'softwareversions_id' => $sv['softwareversions_id']]])->current();
         if ($row) {
@@ -192,13 +264,14 @@ final class Analyzer
         /** @var \DBmysql $DB */
         global $DB;
         $installed = array_flip($installedVersionIds);
-        foreach ($DB->request(['SELECT' => ['f.id', 'f.softwareversions_id', 'f.status', 'm.status AS mstatus'], 'FROM' => self::T_FINDINGS . ' AS f',
+        foreach ($DB->request(['SELECT' => ['f.id', 'f.softwareversions_id', 'f.status', 'f.plugin_vulnwatch_mappings_id', 'm.status AS mstatus'], 'FROM' => self::T_FINDINGS . ' AS f',
             'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
-            'WHERE' => ['NOT' => ['f.status' => ['not_affected', 'rejected']]]]) as $f) {
+            'WHERE' => [['NOT' => ['f.status' => ['not_affected', 'rejected']]], ['NOT' => ['f.source' => 'msrc']]]]) as $f) {
             if (isset($touched[$f['id']])) {
                 continue;
             }
-            if (($f['mstatus'] ?? null) === 'rejected' || $f['mstatus'] === null) {
+            // Un résultat issu d'un avis de distribution n'a pas d'association (mappings_id = 0)
+            if ((int) $f['plugin_vulnwatch_mappings_id'] > 0 && (($f['mstatus'] ?? null) === 'rejected' || $f['mstatus'] === null)) {
                 $DB->update(self::T_FINDINGS, ['status' => 'rejected', 'date_eval' => $this->now,
                     'reasons' => json_encode(['Association logiciel → produit rejetée par un administrateur'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
             } elseif (isset($installed[$f['softwareversions_id']])) {
@@ -217,7 +290,7 @@ final class Analyzer
         global $DB;
         $seen = [];
         $findings = $DB->request(['SELECT' => ['id', 'plugin_vulnwatch_cves_id', 'softwareversions_id', 'softwares_id', 'status'], 'FROM' => self::T_FINDINGS,
-            'WHERE' => ['status' => ['established', 'to_check', 'not_evaluated']]]);
+            'WHERE' => ['status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['source' => 'msrc']]]);
         foreach ($findings as $f) {
             foreach ($linksByVersion[$f['softwareversions_id']] ?? [] as $l) {
                 $key = ['plugin_vulnwatch_findings_id' => $f['id'], 'itemtype' => $l['itemtype'], 'items_id' => $l['items_id']];
@@ -230,6 +303,7 @@ final class Analyzer
                         'plugin_vulnwatch_cves_id' => $f['plugin_vulnwatch_cves_id'], 'itemtype' => $l['itemtype'], 'items_id' => $l['items_id'], 'state' => 'fixed']])->current()['c'] > 0;
                     if ($wasFixed) {
                         $data['is_regression'] = 1;
+                        $data['date_regression'] = $this->now;
                         $this->stats['regressions']++;
                         Logger::log(sprintf('Régression : %s #%d, CVE #%d', $l['itemtype'], $l['items_id'], $f['plugin_vulnwatch_cves_id']));
                     }
@@ -245,6 +319,7 @@ final class Analyzer
                     $data['date_fixed'] = null;
                     if ($row['state'] === 'fixed' && $f['status'] !== 'not_evaluated') {
                         $data['is_regression'] = 1;
+                        $data['date_regression'] = $this->now; // chaque réapparition est une nouvelle occurrence
                         $this->stats['regressions']++;
                         Logger::log(sprintf('Régression : %s #%d, résultat #%d', $l['itemtype'], $l['items_id'], $f['id']));
                     }
@@ -258,7 +333,7 @@ final class Analyzer
         foreach ($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.softwares_id', 'f.softwareversions_id', 'f.version_found', 'm.name_norm', 'm.manufacturer_norm'],
             'FROM' => self::T_ITEMS . ' AS i', 'INNER JOIN' => [self::T_FINDINGS . ' AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
             'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
-            'WHERE' => ['i.state' => ['active', 'unverified']]]) as $i) {
+            'WHERE' => ['i.state' => ['active', 'unverified'], 'NOT' => ['f.source' => 'msrc']]]) as $i) {
             if (isset($seen[$i['id']])) {
                 continue;
             }

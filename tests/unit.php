@@ -21,6 +21,13 @@ use GlpiPlugin\Vulnwatch\Matching\Normalizer;
 use GlpiPlugin\Vulnwatch\Matching\VersionComparator as V;
 use GlpiPlugin\Vulnwatch\Source\FeedParser;
 use GlpiPlugin\Vulnwatch\Source\NvdConnector;
+use GlpiPlugin\Vulnwatch\Source\Cve5Connector;
+use GlpiPlugin\Vulnwatch\Source\DistroConnector;
+use GlpiPlugin\Vulnwatch\Matching\Distro;
+use GlpiPlugin\Vulnwatch\Matching\Dictionary;
+use GlpiPlugin\Vulnwatch\Matching\WindowsBuild;
+use GlpiPlugin\Vulnwatch\Matching\WindowsAnalyzer;
+use GlpiPlugin\Vulnwatch\Source\MsrcConnector;
 
 $pass = $fail = 0;
 function check(string $name, bool $ok, string $detail = ''): void
@@ -138,6 +145,124 @@ foreach (['8.8.8.8', '2a00:1450:4007:80e::200e'] as $ip) {
     check("$ip acceptée", SafeHttpClient::isPublicIp($ip));
 }
 check('redirection relative résolue', SafeHttpClient::resolveRelative('https://a.example/x/y.xml', '/z') === 'https://a.example/z');
+
+
+echo "\nDistributions Linux\n";
+$fx = __DIR__ . '/fixtures';
+check('détection Ubuntu 24.04', Distro::detect('Ubuntu', '24.04.1 LTS (Noble Numbat)') === ['distro' => 'ubuntu', 'release' => '24.04', 'derivative' => null]);
+check('détection Debian 12', (Distro::detect('Debian GNU/Linux', '12 (bookworm)')['release'] ?? '') === '12');
+check('détection RHEL 9.4', (Distro::detect('Red Hat Enterprise Linux', '9.4 (Plow)') ?? [])['release'] === '9');
+$rk = Distro::detect('Rocky Linux', '9.4 (Blue Onyx)');
+check('Rocky Linux → avis Red Hat, dérivée signalée', $rk['distro'] === 'redhat' && $rk['release'] === '9' && $rk['derivative'] === 'Rocky Linux');
+check('Windows non concerné', Distro::detect('Windows', '23H2') === null);
+check('paquet binaire → paquets source candidats', Distro::sourceCandidates('openssh-server') === ['openssh-server', 'openssh']);
+check('epoch dpkg pris en compte', Distro::compare('1:9.6p1-3ubuntu13.5', '1:9.6p1-3ubuntu13.3', 'ubuntu') === 1 && Distro::compare('9.9', '1:1.0', 'debian') !== null);
+check('dpkg : epoch absent = 0 (2.0-1 < 1:1.0-1)', Distro::compare('2.0-1', '1:1.0-1', 'debian') === -1 && Distro::compare('2.0-1', '1:1.0-1', 'ubuntu') === -1);
+check('epoch absent côté inventaire rpm : ignoré', Distro::compare('8.7p1-38.el9', '0:8.7p1-38.el9_4.1', 'redhat') === -1);
+
+$u = DistroConnector::parseOsv(json_decode(file_get_contents("$fx/osv/UBUNTU-CVE-2024-6387.json"), true), 'ubuntu');
+$by = array_column($u, null, 'release');
+check('OSV Ubuntu : 24.04 corrigé en 1:9.6p1-3ubuntu13.3', ($by['24.04']['status'] ?? '') === 'fixed' && $by['24.04']['fixed_version'] === '1:9.6p1-3ubuntu13.3' && $by['24.04']['package'] === 'openssh');
+check('OSV Ubuntu : binaires conservés', in_array('openssh-server', json_decode((string) $by['24.04']['binaries'], true), true));
+check('OSV Ubuntu : 22.04 affecté sans correctif', ($by['22.04']['status'] ?? '') === 'affected');
+check('OSV Ubuntu : Pro/FIPS ignoré', count($u) === 2);
+$d = DistroConnector::parseOsv(json_decode(file_get_contents("$fx/osv/DEBIAN-CVE-2024-6387.json"), true), 'debian');
+check('OSV Debian : 12 et 13', array_column($d, 'fixed_version', 'release') === ['12' => '1:9.2p1-2+deb12u3', '13' => '1:9.7p1-7']);
+$rh = DistroConnector::parseRedHat(json_decode(file_get_contents("$fx/redhat/CVE-2024-6387.json"), true));
+$by = array_column($rh, null, 'release');
+check('Red Hat : RHEL 9 corrigé (RHSA-2024:4312), EUS ignoré', ($by['9']['fixed_version'] ?? '') === '8.7p1-38.el9_4.1' && $by['9']['advisory'] === 'RHSA-2024:4312');
+check('Red Hat : RHEL 7 et 8 non affectés, conteneurs ignorés', ($by['7']['status'] ?? '') === 'not_affected' && ($by['8']['status'] ?? '') === 'not_affected' && count($rh) === 3);
+
+$adv = ['distro' => 'ubuntu', 'release' => '24.04', 'package' => 'openssh', 'status' => 'fixed', 'fixed_version' => '1:9.6p1-3ubuntu13.3', 'advisory' => 'UBUNTU-CVE-2024-6387'];
+$v = Distro::verdict($adv, 'openssh-server', '1:9.6p1-3ubuntu13.5', null, 'binary');
+check('rétroportage installé → non affecté', $v['status'] === 'not_affected' && str_contains($v['reasons'][0], 'rétroportage'));
+$v = Distro::verdict($adv, 'openssh-server', '1:9.6p1-3ubuntu13', null, 'binary');
+check('version antérieure au correctif → établi (confiance 95)', $v['status'] === 'established' && $v['confidence'] === 95 && $v['fixed_version'] === '1:9.6p1-3ubuntu13.3');
+$v = Distro::verdict(['distro' => 'redhat', 'release' => '9', 'package' => 'openssh', 'status' => 'fixed', 'fixed_version' => '8.7p1-38.el9_4.1', 'advisory' => 'RHSA-2024:4312'],
+    'openssh-server', '8.7p1-38.el9', 'Rocky Linux', 'prefix');
+check('dérivée + rapprochement par nom → confiance réduite (65), à vérifier', $v['status'] === 'to_check' && $v['confidence'] === 65);
+$v = Distro::verdict(['distro' => 'ubuntu', 'release' => '22.04', 'package' => 'openssh', 'status' => 'affected', 'fixed_version' => null, 'advisory' => 'X'], 'openssh', '1:8.9p1-3', null, 'exact');
+check('affecté sans correctif → établi', $v['status'] === 'established');
+$v = Distro::verdict(['distro' => 'redhat', 'release' => '8', 'package' => 'openssh', 'status' => 'not_affected', 'fixed_version' => null, 'advisory' => ''], 'openssh', '8.0p1-19.el8', null, 'exact');
+check('non affecté selon la distribution', $v['status'] === 'not_affected');
+
+echo "\nCVE.org (CVE 5)\n";
+$r = json_decode(file_get_contents("$fx/cve5/CVE-2025-0101.json"), true);
+$c = Cve5Connector::extractCriteria($r['containers']);
+check('CISA-ADP prioritaire, CPE repris', count($c) === 1 && $c[0]['source'] === 'cve5-adp' && $c[0]['vendor'] === 'mozilla' && $c[0]['product'] === 'firefox');
+check('plage lessThan → borne exclue', ($c[0]['version_end_excluding'] ?? '') === '131.0.2' && ($c[0]['version_start_including'] ?? '') === '', json_encode($c[0]));
+$cv = Cve5Connector::pickCvss($r['containers']);
+check('CVSS repris de l\'ADP CISA', $cv[0] === 8.8 && $cv[4] === 'CISA-ADP', json_encode($cv));
+$r = json_decode(file_get_contents("$fx/cve5/CVE-2025-0102.json"), true);
+$c = Cve5Connector::extractCriteria($r['containers']);
+check('CNA sans CPE : produit déduit, condition forçant « à vérifier »', count($c) === 1 && $c[0]['source'] === 'cve5-cna' && $c[0]['product'] === '7-zip' && str_contains((string) $c[0]['conditions'], 'CNA'), json_encode($c));
+check('versions git ignorées', ($c[0]['version_end_excluding'] ?? '') === '24.07');
+check('CVSS v4 du CNA', Cve5Connector::pickCvss($r['containers'])[1] === '4.0');
+
+
+echo "\nDictionnaire d'associations\n";
+$dict = json_decode(file_get_contents(__DIR__ . '/../data/dictionary.json'), true);
+$bad = [];
+$n = 0;
+foreach ($dict['products'] as $p) {
+    foreach ($p['examples'] ?? [] as $ex) {
+        $n++;
+        $m = Dictionary::match(Normalizer::softwareName($ex), '');
+        if (($m['vendor'] ?? '') . ':' . ($m['product'] ?? '') !== $p['cpe'] || $m['status'] !== 'auto') {
+            $bad[] = $ex . ' → ' . Normalizer::softwareName($ex) . ' → ' . json_encode($m);
+        }
+    }
+}
+check("dictionnaire : $n exemples réels reconnus avec le bon produit", $bad === [], implode(' | ', $bad));
+check('chaque produit du dictionnaire a au moins un exemple', count(array_filter($dict['products'], static fn($p) => empty($p['examples']))) === 0);
+$m = Dictionary::match(Normalizer::softwareName('Chrome'), Normalizer::manufacturer('Acme Labs'));
+check('éditeur inattendu → seulement proposé', ($m['status'] ?? '') === 'proposed' && $m['confidence'] < 60, json_encode($m));
+$m = Dictionary::match(Normalizer::softwareName('Google Chrome'), Normalizer::manufacturer('Google LLC'));
+check('éditeur concordant → automatique', ($m['status'] ?? '') === 'auto');
+check('Firefox ESR non confondu avec Firefox', Dictionary::match(Normalizer::softwareName('Mozilla Firefox ESR (x64 fr)'), 'mozilla')['product'] === 'firefox_esr');
+check('OpenVPN Connect non confondu avec OpenVPN', Dictionary::match(Normalizer::softwareName('OpenVPN Connect'), 'openvpn')['product'] === 'connect');
+check('logiciel inconnu : rien inventé', Dictionary::match(Normalizer::softwareName('Outil métier interne'), 'ma societe') === null);
+foreach (['KB5048685' => 'Correctif', 'Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.40.33810' => 'exécution', 'Sage 100cloud Comptabilité' => 'gestion',
+    'Realtek Audio Driver' => 'Pilote', 'Microsoft Office Professionnel Plus 2016' => 'Office'] as $name => $word) {
+    $r = Dictionary::knownWithoutData(Normalizer::softwareName($name));
+    check("connu sans données : $name", $r !== null && str_contains($r, $word), (string) $r . ' / ' . Normalizer::softwareName($name));
+}
+check('Firefox n\'est pas « sans données »', Dictionary::knownWithoutData('mozilla firefox') === null);
+
+
+echo "\nWindows (bulletins Microsoft)\n";
+$w = WindowsBuild::fromInventory('Microsoft Windows 11 Professionnel', '10.0.22631', '22631.4602', '64-bit', '23H2');
+check('inventaire GLPI Agent ≥ 1.5 : build complet reconstitué', $w['build'] === '10.0.22631.4602' && $w['family'] === 'client' && $w['base'] === '22631' && $w['arch'] === 'x64', json_encode($w));
+$w = WindowsBuild::fromInventory('Microsoft Windows 11 Professionnel', '10.0.22631', null, '64-bit', '23H2');
+check('agent ancien : build de base seul', $w['build'] === null && $w['base'] === '22631');
+$w = WindowsBuild::fromInventory('Microsoft Windows Server 2022 Standard', '10.0.20348', '20348.2582', '64-bit');
+check('serveur détecté', $w['family'] === 'server' && $w['build'] === '10.0.20348.2582');
+check('ARM64', WindowsBuild::fromInventory('Microsoft Windows 11 Famille', '10.0.26100', '26100.2605', 'Arm64')['arch'] === 'arm64');
+check('service pack d\'un autre build ignoré', WindowsBuild::fromInventory('Microsoft Windows 10 Pro', '10.0.19045', '22631.1', '64-bit')['build'] === null);
+check('pas Windows → null', WindowsBuild::fromInventory('Ubuntu', '6.8.0', null, 'x86_64') === null);
+check('produit MSRC client x64', WindowsBuild::fromMsrcProduct('Windows 11 Version 23H2 for x64-based Systems') === ['family' => 'client', 'arch' => 'x64']);
+check('produit MSRC serveur', WindowsBuild::fromMsrcProduct('Windows Server 2022 (Server Core installation)')['family'] === 'server');
+check('produit Office ignoré', WindowsBuild::fromMsrcProduct('Microsoft Office LTSC 2021 for 64-bit editions') === null);
+check('comparaison de builds', WindowsBuild::compare('10.0.22631.4037', '10.0.22631.3880') === 1 && WindowsBuild::compare('10.0.22631.999', '10.0.22631.4037') === -1);
+
+$fx = MsrcConnector::parseCsaf(json_decode(file_get_contents(__DIR__ . '/fixtures/msrc/2024/msrc_cve-2024-38063.json'), true));
+$byKey = [];
+foreach ($fx as $f) {
+    $byKey[WindowsBuild::key($f['family'], $f['base_build'], $f['arch'])] = $f;
+}
+check('avis CSAF : 4 versions de Windows (Server Core fusionné, Office ignoré)', count($fx) === 4, json_encode(array_keys($byKey)));
+check('Windows 11 23H2 x64 : build 10.0.22631.4037, KB5041585', ($byKey['client|22631|x64']['fixed_build'] ?? '') === '10.0.22631.4037' && $byKey['client|22631|x64']['kb'] === '5041585');
+check('Server 2022 : KB5041160', ($byKey['server|20348|x64']['kb'] ?? '') === '5041160');
+
+$f = $byKey['client|22631|x64'] + ['cve_id' => 'CVE-2024-38063'];
+$r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' => 'x64', 'build' => '10.0.22631.3880', 'label' => ''], $f, []);
+check('build antérieur → établi', $r['status'] === 'established' && $r['confidence'] === 95 && str_contains($r['rule_text'], 'KB5041585'));
+$r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' => 'x64', 'build' => '10.0.22631.4602', 'label' => ''], $f, []);
+check('build plus récent (mise à jour cumulative) → non affecté', $r['status'] === 'not_affected');
+$r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' => 'x64', 'build' => null, 'label' => ''], $f, ['5041585' => true]);
+check('build inconnu, KB présente → non affecté', $r['status'] === 'not_affected' && $r['confidence'] === 80);
+$r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' => 'x64', 'build' => null, 'label' => ''], $f, []);
+check('build inconnu, KB absente → à vérifier (jamais établi)', $r['status'] === 'to_check' && $r['confidence'] <= 40);
 
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);

@@ -61,6 +61,8 @@ final class Menu extends Compat\PluginRightItem
             'software'  => [__('Par logiciel', 'vulnwatch'), 'software.php', 'ti ti-apps'],
             'review'    => [__('Veille à vérifier', 'vulnwatch'), 'review.php', 'ti ti-eye-check'],
             'mapping'   => [__('Associations', 'vulnwatch'), 'mapping.php', 'ti ti-link'],
+            'exception' => [__('Risques acceptés', 'vulnwatch'), 'exception.php', 'ti ti-shield-check'],
+            'stats'     => [__('Indicateurs', 'vulnwatch'), 'stats.php', 'ti ti-chart-line'],
         ];
         if (Session::haveRight('plugin_vulnwatch_config', READ)) {
             $links['feed']   = [__('Flux de veille', 'vulnwatch'), 'feed.php', 'ti ti-rss'];

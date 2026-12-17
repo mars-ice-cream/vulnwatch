@@ -15,8 +15,9 @@ if (!empty($_POST)) {
     Session::checkRight('plugin_vulnwatch_config', UPDATE);
     if (isset($_POST['save_config'])) {
         $in = array_intersect_key($_POST, Config::DEFAULTS);
-        unset($in['official_feeds_seeded'], $in['nvd_last_sync'], $in['nvd_incr_window_end'], $in['nvd_incr_index'], $in['kev_last_sync'], $in['kev_last_error']);
-        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all'] as $b) {
+        unset($in['official_feeds_seeded'], $in['nvd_last_sync'], $in['nvd_incr_window_end'], $in['nvd_incr_index'], $in['kev_last_sync'], $in['kev_last_error'],
+            $in['epss_last_error'], $in['alerts_initialized']);
+        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled'] as $b) {
             $in[$b] = !empty($_POST[$b]) ? '1' : '0';
         }
         if (($in['nvd_api_key'] ?? '') === '********') {
@@ -35,6 +36,8 @@ if (!empty($_POST)) {
         Session::addMessageAfterRedirect(__('Collecte exécutée (voir le journal vulnwatch.log).', 'vulnwatch'));
     } elseif (isset($_POST['run_analyze'])) {
         $s = (new Analyzer())->run();
+        $s['alerts'] = \GlpiPlugin\Vulnwatch\Alert::detect();
+        $s['notified'] = \GlpiPlugin\Vulnwatch\Alert::notifyPending();
         Session::addMessageAfterRedirect(htmlescape('Analyse : ' . json_encode($s)));
     }
     Html::back();
@@ -54,6 +57,15 @@ echo "<tr><td>Lot NVD par exécution</td><td><input class='form-control' type='n
 echo "<tr><td>CISA KEV activé</td><td><input type='checkbox' class='form-check-input' name='kev_enabled' value='1'{$chk('kev_enabled')}> <span class='small'>dernière synchro : {$v('kev_last_sync')} {$v('kev_last_error')}</span></td></tr>";
 echo "<tr><td>Suivre toutes les CVE KEV (pas seulement celles déjà connues)</td><td><input type='checkbox' class='form-check-input' name='kev_track_all' value='1'{$chk('kev_track_all')}></td></tr>";
 echo "<tr><td>URL du catalogue KEV</td><td><input class='form-control' name='kev_url' value='{$v('kev_url')}'></td></tr>";
+echo "<tr><td>EPSS (FIRST) : probabilité d'exploitation</td><td><input type='checkbox' class='form-check-input' name='epss_enabled' value='1'{$chk('epss_enabled')}> <span class='small text-danger'>{$v('epss_last_error')}</span></td></tr>";
+echo "<tr><td>URL de l'API EPSS</td><td><input class='form-control' name='epss_url' value='{$v('epss_url')}'></td></tr>";
+echo "<tr><td>CVE.org (éditeur/CNA et CISA Vulnrichment) quand la NVD n'a pas encore analysé</td><td><input type='checkbox' class='form-check-input' name='cve5_enabled' value='1'{$chk('cve5_enabled')}></td></tr>";
+echo "<tr><td>URL de l'API CVE Services</td><td><input class='form-control' name='cve5_url' value='{$v('cve5_url')}'></td></tr>";
+echo "<tr><td>Avis des distributions Linux (Debian, Ubuntu, Red Hat et dérivées)<br><span class='small text-muted'>interrogés seulement pour les distributions présentes dans l'inventaire</span></td><td><input type='checkbox' class='form-check-input' name='distro_enabled' value='1'{$chk('distro_enabled')}></td></tr>";
+echo "<tr><td>URL de l'API OSV (Debian, Ubuntu)</td><td><input class='form-control' name='osv_url' value='{$v('osv_url')}'></td></tr>";
+echo "<tr><td>URL de l'API Red Hat Security Data</td><td><input class='form-control' name='redhat_url' value='{$v('redhat_url')}'></td></tr>";
+echo "<tr><td>Bulletins Microsoft : correctifs de Windows (build corrigé, KB)<br><span class='small text-muted'>interrogés seulement pour les CVE Windows et si des postes Windows sont inventoriés</span></td><td><input type='checkbox' class='form-check-input' name='msrc_enabled' value='1'{$chk('msrc_enabled')}></td></tr>";
+echo "<tr><td>URL des avis CSAF Microsoft</td><td><input class='form-control' name='msrc_url' value='{$v('msrc_url')}'></td></tr>";
 echo "</table><h3>Analyse</h3><table class='table table-sm w-auto'>";
 echo "<tr><td>Inventaire considéré comme ancien après (jours)</td><td><input class='form-control' type='number' name='stale_days' value='{$v('stale_days')}'></td></tr>";
 echo "</table><h3>Sécurité des récupérations</h3><table class='table table-sm w-auto'>";
@@ -63,6 +75,10 @@ echo "<tr><td>Ports autorisés</td><td><input class='form-control' name='http_al
 echo "<tr><td>Sources internes explicitement autorisées<br><span class='small text-muted'>un nom d'hôte, une IP ou un CIDR par ligne ; tout le reste du réseau interne est refusé (SSRF)</span></td><td><textarea class='form-control' name='http_internal_allowlist' rows='3'>{$v('http_internal_allowlist')}</textarea></td></tr>";
 echo "<tr><td>Proxy sortant (facultatif)</td><td><input class='form-control' name='http_proxy' value='{$v('http_proxy')}' placeholder='http://proxy:3128'></td></tr>";
 echo '</table>';
+echo "<h3>Alertes</h3><p class='small'>Nouvelle P1, entrée d'une CVE du parc au catalogue KEV, régression et acceptation de risque échue sont envoyées par les "
+    . "<a href='" . Ui::e(Notification::getSearchURL()) . "'>notifications GLPI</a> (courriel et/ou notification dans GLPI), regroupées par client à chaque analyse. "
+    . "Destinataires par défaut : administrateur GLPI, administrateur de l'entité et profils qui configurent VulnWatch ; modèle « VulnWatch – alertes ». Aucun ticket n'est créé. "
+    . "Les notifications GLPI doivent être activées (Configuration > Notifications).</p>";
 if ($canEdit) {
     echo Html::submit(_sx('button', 'Save'), ['name' => 'save_config', 'class' => 'btn btn-primary']) . ' ';
     echo Html::submit(__('Lancer la collecte maintenant', 'vulnwatch'), ['name' => 'run_collect', 'class' => 'btn btn-outline-secondary']) . ' ';

@@ -1,22 +1,22 @@
 # VulnWatch : veille vulnérabilités pour GLPI 11 et 12
 
-VulnWatch croise l'inventaire déjà remonté par GLPI Agent avec des sources de vulnérabilités (NVD, CISA KEV, flux RSS/Atom configurables) et suit les corrections au fil des inventaires. Il ne demande pas d'agent supplémentaire ni de scanner réseau, et fonctionne sans OpenVAS ni Wazuh.
+VulnWatch croise l'inventaire déjà remonté par GLPI Agent avec des sources de vulnérabilités (NVD, CVE.org avec CISA Vulnrichment, avis Debian / Ubuntu / Red Hat, bulletins Microsoft pour Windows, CISA KEV, EPSS, flux RSS/Atom configurables) et suit les corrections au fil des inventaires. Il ne demande pas d'agent supplémentaire ni de scanner réseau, et fonctionne sans OpenVAS ni Wazuh.
 
 Il répond à quatre questions, dans les fiches GLPI :
 
 1. **Qui est concerné ?** La vue principale est organisée **par CVE** : une entrée par CVE, triée par priorité, et dedans tous les actifs concernés (client, dernier inventaire, version, statut, raison). Il existe aussi une vue par logiciel et un onglet *Vulnérabilités* sur chaque ordinateur, téléphone, matériel réseau ou imprimante.
 2. **Pourquoi ?** Chaque résultat affiche la source, le produit CPE retenu, la version relevée, la règle appliquée (bornes incluses ou exclues), la date d'inventaire, le niveau de confiance et la liste des raisons.
-3. **Quoi traiter d'abord ?** La priorité combine gravité CVSS, exploitation connue (KEV), criticité et exposition de l'actif ; ses critères sont visibles. La confiance (fiabilité de la détection) est affichée séparément.
+3. **Quoi traiter d'abord ?** La priorité combine gravité CVSS, exploitation connue (KEV), probabilité d'exploitation à 30 jours (EPSS), criticité et exposition de l'actif ; ses critères sont visibles. La confiance (fiabilité de la détection) est affichée séparément.
 4. **La correction est-elle appliquée ?** Le statut *Corrigé* n'est posé que si un inventaire plus récent et non ancien montre que la condition n'est plus remplie (logiciel mis à jour ou retiré). Si la version vulnérable revient, une régression est signalée.
 
-Le plugin **suit** les corrections, il n'installe rien.
+Le plugin **suit** les corrections, il n'installe rien. Les nouveautés importantes (nouvelle P1, CVE du parc entrée au KEV, régression, acceptation de risque échue) sont envoyées par les **notifications natives de GLPI**, jamais par des tickets automatiques.
 
 ## Statuts
 
 | Statut | Signification |
 |---|---|
 | Correspondance établie | association logiciel → produit fiable ET version dans la plage affectée ET aucune condition invérifiable |
-| À vérifier | produit probable (association proposée), condition de la source invérifiable (OS, configuration AND, mise à jour), critère sans borne, paquet de distribution Linux (rétroportage possible) |
+| À vérifier | produit probable (association proposée), condition de la source invérifiable (OS, configuration AND, mise à jour), critère sans borne, produit déduit du texte d'un CNA sans CPE, paquet Linux sans avis de sa distribution, distribution dérivée (Rocky, Alma…) |
 | Non évalué | version absente ou non comparable, produit non reconnu, type d'actif ou source non couverts |
 | Corrigé | nouvel inventaire récent : version hors plage (*mis à jour*) ou logiciel absent (*retiré*) |
 | Correction non confirmée | la version a disparu, mais sans inventaire plus récent, ou avec un inventaire trop ancien |
@@ -30,16 +30,18 @@ Prérequis : GLPI 11.0.x (PHP ≥ 8.2) ou GLPI 12.0.x (PHP ≥ 8.3, exigé par G
 
 ```bash
 cd /var/www/glpi/plugins
-tar xjf glpi-vulnwatch-1.0.0.tar.bz2          # crée plugins/vulnwatch
+tar xjf glpi-vulnwatch-1.1.0.tar.bz2          # crée plugins/vulnwatch
 php bin/console plugin:install vulnwatch -u <admin>
 php bin/console plugin:activate vulnwatch
 ```
 
-L'installation crée 12 tables `glpi_plugin_vulnwatch_*`, deux droits de profil et deux actions automatiques. La désinstallation supprime les tables, les droits et la configuration du plugin.
+L'installation crée 16 tables `glpi_plugin_vulnwatch_*`, deux droits de profil, deux actions automatiques, un modèle de notification et quatre notifications. La désinstallation supprime les tables, les droits, les notifications et la configuration du plugin.
+
+**Mise à jour depuis la 1.0.0** : remplacer le dossier `plugins/vulnwatch` puis relancer les deux mêmes commandes. GLPI désactive le plugin tant que la mise à jour n'est pas faite ; `plugin:install` ajoute les colonnes et tables manquantes sans toucher aux données (alertes, tickets, associations, flux). Les CVE déjà marquées KEV et les alertes existantes sont enregistrées sans notification, pour ne pas envoyer tout l'historique d'un coup.
 
 ### Droits (Administration > Profils > onglet Vulnérabilités)
 
-- `plugin_vulnwatch` : **Lire** (consulter), **Modifier** (valider ou rejeter les associations, traiter la veille, criticité/exposition d'un actif), **Créer** (tickets de campagne ; le droit natif de création de ticket est aussi exigé).
+- `plugin_vulnwatch` : **Lire** (consulter, indicateurs, export), **Modifier** (valider ou rejeter les associations, traiter la veille, criticité/exposition d'un actif, accepter ou révoquer un risque), **Créer** (tickets de campagne ; le droit natif de création de ticket est aussi exigé).
 - `plugin_vulnwatch_config` : **Lire**, **Modifier** (flux, versions cibles, paramètres). Ajouter un flux demande *Modifier*.
 
 À l'installation, les profils qui ont le droit de modifier la configuration GLPI reçoivent tous les droits du plugin.
@@ -48,8 +50,8 @@ L'installation crée 12 tables `glpi_plugin_vulnwatch_*`, deux droits de profil 
 
 | Action | Fréquence | Rôle |
 |---|---|---|
-| `vulnwatchCollect` | 1 h | flux, NVD, KEV : chaque connecteur est isolé, l'échec de l'un n'arrête pas les autres |
-| `vulnwatchAnalyze` | 1 h | rapprochement local et suivi des corrections |
+| `vulnwatchCollect` | 1 h | flux, NVD, CVE.org, avis de distributions, KEV, EPSS : chaque connecteur est isolé, l'échec de l'un n'arrête pas les autres |
+| `vulnwatchAnalyze` | 1 h | rapprochement local, suivi des corrections, alertes et notifications |
 
 Commande manuelle : `php bin/console plugins:vulnwatch:run --step=collect|analyze|all`.
 
@@ -57,7 +59,7 @@ Aucune action automatique ne crée de ticket : les tickets ne naissent que d'un 
 
 ## Compatibilité GLPI 11 / 12
 
-Un seul paquet fonctionne sur les deux versions. Il a été testé sur GLPI 11.0.9 et 12.0.1 : installation, désinstallation, chargement de toutes les classes, suite d'intégration complète, pages en navigateur et action automatique lancée par le cron natif.
+Un seul paquet fonctionne sur les deux versions. La 1.1.0 a été testée sur GLPI 11.0.14 et 12.0.3 (la 1.0.0 sur 11.0.9 et 12.0.1) : installation, désinstallation, chargement de toutes les classes, suite d'intégration complète, pages en navigateur et action automatique lancée par le cron natif.
 
 - **Propriétés typées.** GLPI 12 type les propriétés héritées (`$rightname`, `$dohistory`) et PHP exige la même déclaration dans les classes filles. Les classes de base `GlpiPlugin\Vulnwatch\Compat\*` sont donc chargées depuis `compat/glpi11/` ou `compat/glpi12/` selon `GLPI_VERSION` (voir `setup.php`).
 - **Fonctions supprimées.** `Html::displayRightError()` est remplacé par `Glpi\Exception\Http\AccessDeniedHttpException`, disponible dans les deux versions.
@@ -106,10 +108,70 @@ Pour un logiciel et une entité, on peut définir la version approuvée, la bran
 
 Les noms inventoriés sont normalisés (version, architecture, langue et suffixes juridiques retirés), puis rapprochés des produits CPE cités par les CVE suivies :
 
-- **auto** : dictionnaire vérifié, ou nom ET éditeur concordants avec un seul candidat ;
+- **auto** : dictionnaire livré avec le plugin, ou nom ET éditeur concordants avec un seul candidat ;
 - **proposée** : même nom mais éditeur différent, inclusion, ou plusieurs candidats. Les résultats correspondants restent *À vérifier*.
 
 Valider ou rejeter une association est une décision tracée, réutilisée par toutes les analyses suivantes. On peut aussi saisir une association à la main.
+
+**Dictionnaire livré** (`data/dictionary.json`) : 95 logiciels courants en France (navigateurs, PDF, archiveurs, prise en main à distance, VPN, sauvegarde, antivirus, outils Dell / HP / Intel, serveurs, .NET, VMware, AutoCAD…) avec les variantes de noms remontées par GLPI Agent. Chaque produit CPE a été contrôlé dans les données de la NVD. Si l'éditeur inventorié ne correspond pas (« Chrome » publié par un inconnu), l'association n'est que *proposée*. Le dictionnaire classe aussi ce qui n'a pas de données publiques (pilotes, runtimes Visual C++, correctifs KB, systèmes d'exploitation, logiciels de gestion comme Sage ou EBP) : ces logiciels sont comptés à part dans la couverture au lieu de gonfler les « non reconnus ».
+
+**Non reconnus** : un onglet liste les logiciels installés sans produit reconnu, du plus répandu au moins répandu, avec un formulaire pour les associer directement.
+
+**Import / export** : les décisions (validées, rejetées, et en option les automatiques) s'exportent en JSON et s'importent sur une autre instance GLPI. Le fichier ne contient que des noms de logiciels et des produits CPE, ni machine, ni entité, ni personne. À l'import, les noms sont renormalisés localement, les lignes invalides refusées, et une décision locale contraire est conservée sauf si l'on coche « Remplacer ». Chaque import est inscrit au journal des décisions.
+
+## Sources de vulnérabilités
+
+| Source | Apport | Quand elle est interrogée |
+|---|---|---|
+| NVD | critères CPE et plages de versions, CVSS | CVE citées par les flux (ou toutes les CVE modifiées en mode incrémental) |
+| CVE.org (CVE 5) | critères de l'éditeur (CNA) et de la CISA (*Vulnrichment*, ADP), CVSS, description | seulement pour les CVE que la NVD n'a pas encore analysées ; les critères NVD remplacent ceux de CVE.org dès qu'ils arrivent |
+| Avis Debian / Ubuntu (OSV) et Red Hat (Security Data API) | version corrigée **par la distribution**, rétroportages compris, paquets binaires | seulement pour les distributions présentes dans l'inventaire ; Rocky, Alma, Oracle Linux et CentOS Stream utilisent les avis Red Hat avec une confiance réduite |
+| Bulletins Microsoft (avis CSAF du MSRC) | pour chaque version de Windows, build qui corrige et KB | seulement pour les CVE Windows, et seulement si des postes Windows sont inventoriés |
+| CISA KEV | exploitation active confirmée | catalogue complet |
+| EPSS (FIRST) | probabilité d'exploitation dans les 30 jours et centile | une fois par jour, par lots de 100 CVE |
+| Flux RSS / Atom | CVE citées, bulletins sans CVE à relire | selon la fréquence de chaque flux |
+
+**Paquets Linux.** Un serveur Ubuntu en `openssh-server 1:9.6p1-3ubuntu13.5` n'est plus « À vérifier » : l'avis Ubuntu indique un correctif en `1:9.6p1-3ubuntu13.3`, la version installée est supérieure (rétroportage), donc aucune alerte. En `1:9.6p1-3ubuntu13`, l'alerte est établie avec la version corrigée de la distribution. L'avis porte sur le paquet source (`openssh`) ; le plugin rattache les paquets binaires (`openssh-server`) grâce à la liste fournie par la distribution. La source de chaque décision est affichée (*avis distrib.*, *CVE.org*).
+
+**Windows.** GLPI Agent (≥ 1.5) remonte le build complet de Windows : noyau `10.0.22631` plus révision `22631.4602` dans le champ *service pack*. Le plugin le compare au build qui corrige, publié par Microsoft pour cette version précise (Windows 10 22H2, Windows 11 23H2, Server 2022…, client ou serveur, x64 ou ARM64) :
+- build inférieur → alerte établie, avec la KB à installer ;
+- build égal ou supérieur → non affecté (les mises à jour cumulatives suivantes contiennent le correctif) ;
+- révision inconnue (agent plus ancien) → si la KB du correctif figure dans les correctifs inventoriés, non affecté ; sinon *À vérifier*, jamais établi.
+
+Une mise à jour de Windows constatée par un inventaire récent fait passer l'alerte à *Corrigé* (« build 10.0.22631.3880 → 10.0.22631.4602 »). Les tickets de campagne Windows sont regroupés par client et par version de Windows.
+
+**EPSS dans la priorité** : +20 points à partir de 50 % de probabilité, +10 à partir de 10 %, +3 à partir de 1 %. Le score et le centile sont affichés sur chaque CVE.
+
+## Acceptation de risque
+
+Dans la vue par CVE, on coche des actifs puis **Accepter le risque…** : motif obligatoire, échéance obligatoire (un an au plus), validateur choisi parmi les utilisateurs GLPI. Une acceptation porte sur un couple actif × CVE.
+
+- Pendant sa validité, l'alerte sort des listes « à traiter », des tickets de campagne et des alertes ; elle reste visible (badge *Risque accepté jusqu'au…*) et comptée à part.
+- À l'échéance, l'alerte revient automatiquement et une notification « acceptation échue » est envoyée.
+- La page **Risques acceptés** liste les acceptations en cours, échues et révoquées ; une acceptation peut être révoquée avec un motif. Tout est inscrit au journal des décisions.
+
+## Alertes (notifications GLPI)
+
+À chaque analyse, le plugin repère :
+
+| Événement | Déclencheur |
+|---|---|
+| Nouvelle vulnérabilité P1 | une correspondance établie atteint la priorité P1 (nouvel actif, nouvelle CVE, ou hausse EPSS / KEV) |
+| CVE du parc entrée au KEV | une CVE présente sur un actif vient d'être ajoutée au catalogue CISA |
+| Régression | une version vulnérable réapparaît après correction |
+| Acceptation de risque échue | l'échéance est dépassée et la vulnérabilité est toujours présente |
+
+Les alertes sont regroupées par client et par type, puis envoyées par les notifications GLPI (courriel et/ou notification dans GLPI). Destinataires par défaut : administrateur GLPI, administrateur de l'entité et profils qui configurent VulnWatch ; ils se modifient dans *Configuration > Notifications* (notifications « VulnWatch : … », modèle « VulnWatch – alertes »). Les notifications GLPI doivent être activées. Une même alerte n'est jamais envoyée deux fois, et les risques acceptés n'en déclenchent pas.
+
+## Indicateurs et export par client
+
+La page **Indicateurs** donne, sur le périmètre de l'utilisateur :
+
+- le délai moyen et médian de correction par priorité (12 derniers mois, corrections observées dans l'inventaire) ;
+- par client : alertes ouvertes, P1 ouvertes, P1 ouvertes depuis plus de N jours (N réglable), ancienneté de la plus vieille P1, risques acceptés, corrections sur 12 mois ;
+- l'évolution mois par mois : nouvelles détections, corrections, stock ouvert en fin de mois et P1.
+
+L'**export CSV** par client (séparateur point-virgule, UTF-8, s'ouvre dans Excel ou LibreOffice) contient les alertes ouvertes ou tout l'historique, sous-entités en option : CVE, priorité, CVSS, EPSS, KEV, actif, logiciel, version, version corrigée, statut, confiance, source, suivi, dates, acceptation de risque et ticket. Il respecte le périmètre d'entités de l'utilisateur.
 
 ## Tickets de campagne (manuels uniquement)
 
@@ -131,6 +193,13 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 | NVD, mode par défaut | `GET …/cves/2.0?cveId=CVE-AAAA-NNNN` + en-tête `apiKey` si configurée |
 | NVD, mode incrémental | `GET …/cves/2.0?lastModStartDate=…&lastModEndDate=…&startIndex=…` |
 | KEV | `GET` du catalogue JSON complet, sans paramètre |
+| CVE.org | `GET …/api/cve/CVE-AAAA-NNNN`, seulement pour les CVE sans critères NVD |
+| Avis Debian / Ubuntu | `GET https://api.osv.dev/v1/vulns/DEBIAN-CVE-…` ou `UBUNTU-CVE-…`, seulement pour les distributions présentes dans le parc |
+| Avis Red Hat | `GET https://access.redhat.com/hydra/rest/securitydata/cve/CVE-….json`, si RHEL ou une dérivée est présente |
+| EPSS | `GET https://api.first.org/data/v1/epss?cve=CVE-…,CVE-…` (100 identifiants par requête) |
+| Bulletins Microsoft | `GET https://msrc.microsoft.com/csaf/advisories/AAAA/msrc_cve-aaaa-nnnn.json`, seulement pour les CVE Windows |
+
+Toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la source Debian, Ubuntu ou Red Hat révèle seulement qu'au moins une machine de cette famille existe. Chaque source se désactive et son URL se remplace (miroir interne) dans la configuration.
 
 ## Sécurité
 
@@ -142,25 +211,25 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 
 ## Couverture actuelle (V1) et suite
 
-**Évalué en V1** : logiciels inventoriés sur ordinateurs et téléphones, comparés à la NVD (CPE et plages de versions), enrichis par KEV et les flux, avec cibles et fin de support.
+**Évalué** : logiciels inventoriés sur ordinateurs et téléphones, comparés à la NVD et à CVE.org (CPE et plages de versions), paquets Debian, Ubuntu et Red Hat (et dérivées) comparés aux avis de leur distribution, Windows comparé aux bulletins Microsoft (build et KB), enrichis par KEV, EPSS et les flux, avec cibles et fin de support.
 
 **Modélisé et affiché, mais « Non évalué »** :
-- builds et correctifs Windows : GLPI n'a pas de champ « niveau de correctif » fiable, seulement version, édition et kernelversion ;
+- Microsoft Office : ses versions (16.0.x) ne se comparent pas aux produits CPE de la NVD ; classé « sans données comparables » ;
 - BIOS et firmwares des postes et équipements réseau : la donnée dépend de l'agent ou de la collecte SNMP ;
-- paquets Linux : détectés et mis *À vérifier* à cause des rétroportages.
+- paquets Linux d'autres distributions (SUSE, Alpine, Arch…) : *À vérifier* à cause des rétroportages.
 
-**Phase 2** : connecteurs OSV et avis de distributions (dpkg et rpm sont déjà comparés par `VersionComparator`), builds Windows, firmwares réseau, enrichissement EPSS (le champ existe), import optionnel des constats OpenVAS et Wazuh avec leur provenance (l'interface de connecteur est prévue pour), ponts SecIncident et GLPI MCP sans dépendance.
+**Suite** : Office via les bulletins Microsoft, firmwares réseau, autres distributions, import optionnel des constats OpenVAS et Wazuh avec leur provenance (l'interface de connecteur est prévue pour), ponts SecIncident et GLPI MCP sans dépendance.
 
 ## Tests
 
 ```bash
 php tests/unit.php                                       # logique pure, sans GLPI
 php tests/load_classes.php /chemin/glpi                  # compatibilité des classes avec ce cœur GLPI
-php -S 127.0.0.2:8099 tests/fixture_router.php &         # serveur de jeux de test (NVD/KEV/flux)
+php -S 127.0.0.2:8099 tests/fixture_router.php &         # serveur de jeux de test (NVD, CVE.org, OSV, Red Hat, MSRC, EPSS, KEV, flux)
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels : 77 tests unitaires et 72 tests d'intégration réussis sur GLPI 11.0.9 comme sur GLPI 12.0.1.
+Résultats actuels (1.1.0) : 134 tests unitaires et 145 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.0.0 → 1.1.0 vérifiée sur les deux, pages contrôlées en navigateur sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

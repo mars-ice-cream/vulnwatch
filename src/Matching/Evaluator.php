@@ -142,6 +142,11 @@ final class Evaluator
             $unverifiable = true;
         }
 
+        if (str_starts_with((string) ($criterion['source'] ?? 'nvd'), 'cve5')) {
+            $reasons[] = 'Critère issu de CVE.org (' . (($criterion['source'] ?? '') === 'cve5-adp' ? 'CISA Vulnrichment' : 'éditeur/CNA') . ') : la NVD n\'a pas encore publié ses critères';
+            $confidence -= 5;
+        }
+
         $mappingTrusted = in_array($mapping['status'], ['auto', 'validated'], true);
         if (!$mappingTrusted) {
             $reasons[] = 'Association logiciel → produit non validée (' . $mapping['status'] . ')';
@@ -155,7 +160,12 @@ final class Evaluator
 
     public static function describeRule(array $c): string
     {
-        $s = ($c['vendor'] ?? '?') . ':' . ($c['product'] ?? '?');
+        $prefix = match ((string) ($c['source'] ?? 'nvd')) {
+            'cve5-adp' => '[CVE.org – CISA Vulnrichment] ',
+            'cve5-cna' => '[CVE.org – éditeur/CNA] ',
+            default    => '',
+        };
+        $s = $prefix . ($c['vendor'] ?? '?') . ':' . ($c['product'] ?? '?');
         $v = (string) ($c['cpe_version'] ?? '*');
         if ($v !== '*' && $v !== '') {
             $s .= ' = ' . $v;

@@ -115,6 +115,32 @@ final class Ui
             . ($sub !== '' ? "<div class='small text-muted'>" . $sub . '</div>' : '') . '</div></div></div>';
     }
 
+    /** Probabilité d'exploitation EPSS (FIRST) sur 30 jours. */
+    public static function epssBadge(mixed $score, mixed $percentile = null): string
+    {
+        if ($score === null || $score === '') {
+            return '';
+        }
+        $s = (float) $score;
+        $cls = $s >= 0.5 ? 'bg-danger text-white' : ($s >= 0.1 ? 'bg-warning text-dark' : 'bg-light text-dark border');
+        $title = sprintf('EPSS (FIRST) : %.2f %% de probabilité d\'exploitation dans les 30 jours', $s * 100)
+            . ($percentile !== null && $percentile !== '' ? sprintf(' — plus probable que %d %% des CVE', (int) floor((float) $percentile * 100)) : '');
+        $txt = 'EPSS ' . ($s < 0.001 ? '<0,1' : rtrim(rtrim(number_format($s * 100, 1, ',', ''), '0'), ',')) . ' %';
+        return "<span class='badge " . $cls . "' title='" . self::e($title) . "'>" . self::e($txt) . '</span>';
+    }
+
+    /** Origine de la détection : critères NVD, critères CVE.org (CNA / CISA) ou avis de distribution. */
+    public static function sourceBadge(string $source): string
+    {
+        [$label, $title] = match ($source) {
+            'distro' => ['avis distrib.', 'Décidé à partir de l\'avis de sécurité de la distribution (version du paquet, rétroportages pris en compte)'],
+            'cve5'   => ['CVE.org', 'Critères publiés sur CVE.org par l\'éditeur (CNA) ou la CISA, en attendant la NVD'],
+            'msrc'   => ['bulletin Microsoft', 'Décidé à partir du bulletin de sécurité Microsoft : build Windows corrigé et KB'],
+            default  => ['', ''],
+        };
+        return $label === '' ? '' : " <span class='badge bg-light text-dark border' title='" . self::e($title) . "'>" . self::e($label) . '</span>';
+    }
+
     /** Critère SQL de restriction aux entités actives de la session, sur un alias de table. */
     public static function entityCriteria(string $tableOrAlias, string $field = 'entities_id'): array
     {
@@ -130,7 +156,8 @@ final class Ui
     /** Barre de navigation entre les pages du plugin (le menu GLPI n'affiche que l'entrée principale). */
     public static function nav(string $active): void
     {
-        echo "<ul class='nav nav-pills mb-3 flex-wrap gap-1'>";
+        // Défilement horizontal sur téléphone, retour à la ligne sur grand écran
+        echo "<ul class='nav nav-pills mb-3 flex-nowrap flex-md-wrap overflow-auto gap-1 pb-1' style='white-space:nowrap'>";
         foreach (Menu::pages() as $key => [$title, $page, $icon]) {
             $cls = $key === $active ? 'nav-link active' : 'nav-link';
             echo "<li class='nav-item'><a class='" . $cls . "' href='" . self::e(Menu::url($page)) . "'><i class='" . self::e($icon) . " me-1'></i>" . self::e($title) . '</a></li>';

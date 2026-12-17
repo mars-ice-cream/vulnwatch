@@ -13,9 +13,20 @@ final class CveView
     /**
      * @param list<array<string,mixed>> $rows lignes de Report::items()
      */
-    public static function render(array $rows, bool $canTicket, int $openFirst = 3, ?int $limit = null): void
+    public static function render(array $rows, bool $canTicket, int $openFirst = 3, ?int $limit = null, bool $showAccepted = false): void
     {
+        $canAccept = \Session::haveRight(Menu::$rightname, UPDATE);
+        $hidden = 0;
+        if (!$showAccepted) {
+            $before = count($rows);
+            $rows = array_values(array_filter($rows, static fn($r) => empty($r['exc_id'])));
+            $hidden = $before - count($rows);
+        }
         $groups = self::group($rows);
+        if ($hidden > 0) {
+            echo "<p class='small text-muted'><i class='ti ti-shield-check me-1'></i>" . Ui::e(sprintf(__('%d rattachement(s) en risque accepté masqué(s).', 'vulnwatch'), $hidden))
+                . " <a href='" . Ui::e(Menu::url('exception.php')) . "'>" . __('Voir les acceptations', 'vulnwatch') . '</a></p>';
+        }
         if ($groups === []) {
             echo "<p class='text-muted'>" . __('Aucun actif concerné dans votre périmètre. Une absence de résultat ne prouve pas l\'absence de vulnérabilité : voir la couverture.', 'vulnwatch') . '</p>';
             return;
@@ -24,20 +35,45 @@ final class CveView
         if ($limit !== null) {
             $groups = array_slice($groups, 0, $limit);
         }
-        if ($canTicket) {
-            echo "<form method='post' action='" . Ui::e(Menu::url('campaign.form.php')) . "'>";
+        $canSelect = $canTicket || $canAccept;
+        if ($canSelect) {
+            echo "<form method='post' action='" . Ui::e(Menu::url($canTicket ? 'campaign.form.php' : 'exception.form.php')) . "'>";
         }
         foreach ($groups as $n => $g) {
-            self::renderGroup($g, $canTicket, $n < $openFirst);
+            self::renderGroup($g, $canSelect, $n < $openFirst);
         }
         if ($limit !== null && $total > $limit) {
             echo "<p><a href='" . Ui::e(Menu::url('cve.php')) . "'>" . Ui::e(sprintf(__('Voir les %d CVE', 'vulnwatch'), $total)) . '</a></p>';
         }
-        if ($canTicket) {
-            echo "<div class='sticky-bottom bg-body py-2'>" . Html::submit(__('Créer ou compléter le ticket de campagne pour les actifs cochés', 'vulnwatch'), ['name' => 'add_to_campaign', 'class' => 'btn btn-primary'])
-                . " <span class='small text-muted'>" . __('Un ticket par client et par logiciel ; jamais de ticket créé automatiquement.', 'vulnwatch') . '</span></div>';
+        if ($canSelect) {
+            echo "<div class='sticky-bottom bg-body py-2 border-top'>";
+            if ($canTicket) {
+                echo Html::submit(__('Créer ou compléter le ticket de campagne pour les actifs cochés', 'vulnwatch'), ['name' => 'add_to_campaign', 'class' => 'btn btn-primary'])
+                    . " <span class='small text-muted me-3'>" . __('Un ticket par client et par logiciel ; jamais de ticket créé automatiquement.', 'vulnwatch') . '</span>';
+            }
+            if ($canAccept) {
+                self::acceptForm();
+            }
+            echo '</div>';
             Html::closeForm();
         }
+    }
+
+    /** Saisie d'une acceptation de risque pour les actifs cochés (même formulaire, autre destination). */
+    private static function acceptForm(): void
+    {
+        $max = date('Y-m-d', strtotime('+' . RiskAcceptance::MAX_DAYS . ' days'));
+        echo "<details class='d-inline-block align-top'><summary class='btn btn-outline-secondary'><i class='ti ti-shield-check me-1'></i>" . __('Accepter le risque…', 'vulnwatch') . '</summary>';
+        echo "<div class='card card-body mt-2' style='max-width:640px'>";
+        echo "<p class='small text-muted mb-2'>" . __('Les actifs cochés sortent des listes « à traiter » et ne déclenchent plus d\'alerte jusqu\'à l\'échéance. À échéance, ils reviennent et une alerte est envoyée. Tout est tracé.', 'vulnwatch') . '</p>';
+        echo "<label class='form-label'>" . __('Motif (compensation, contrainte métier…)', 'vulnwatch') . " *</label><textarea name='reason' class='form-control mb-2' rows='2' minlength='10'></textarea>";
+        echo "<div class='row g-2'><div class='col'><label class='form-label'>" . __('Échéance', 'vulnwatch') . " *</label><input type='date' name='date_end' class='form-control' min='" . date('Y-m-d', strtotime('+1 day')) . "' max='" . $max . "'></div>";
+        echo "<div class='col'><label class='form-label'>" . __('Validé par', 'vulnwatch') . ' *</label>';
+        \User::dropdown(['name' => 'users_id_validator', 'right' => 'all', 'entity' => $_SESSION['glpiactiveentities'] ?? 0, 'value' => 0, 'width' => '100%']);
+        echo '</div></div>';
+        echo "<div class='mt-2'><button type='submit' name='accept_risk' value='1' class='btn btn-secondary' formaction='" . Ui::e(Menu::url('exception.form.php')) . "'>"
+            . __('Enregistrer l\'acceptation pour les actifs cochés', 'vulnwatch') . '</button></div>';
+        echo '</div></details>';
     }
 
     /** @return list<array<string,mixed>> */
@@ -89,6 +125,7 @@ final class CveView
             echo Ui::badge('Exploitée (KEV)', 'bg-dark');
         }
         echo "<span class='text-muted'>" . Ui::e($c['cvss_score'] !== null ? 'CVSS ' . $c['cvss_score'] . ' · ' . Cve::severityLabel($c['severity']) : 'CVSS inconnu') . '</span>';
+        echo Ui::epssBadge($c['epss_score'] ?? null, $c['epss_percentile'] ?? null);
         echo '<span>' . Ui::e(implode(', ', array_keys($g['software']))) . '</span>';
         echo "<span class='ms-auto'><strong>" . count($g['assets']) . ' actif(s)</strong> — ' . Ui::e(implode(', ', $summary))
             . ($g['fixed'] !== [] ? ' — corrigé en ' . Ui::e(implode(', ', array_keys($g['fixed']))) : '') . '</span>';
@@ -112,11 +149,12 @@ final class CveView
                 . '<td class="small">' . Ui::e(\Dropdown::getDropdownName('glpi_entities', (int) $r['entities_id'])) . '</td>'
                 . '<td>' . Ui::staleBadge($inv) . '</td>'
                 . '<td>' . Ui::e($r['software']) . ' <code>' . Ui::e($r['version_found']) . '</code></td>'
-                . '<td>' . Ui::findingBadge($r['fstatus']) . '</td>'
+                . '<td>' . Ui::findingBadge($r['fstatus']) . Ui::sourceBadge($r['source'] ?? 'nvd') . '</td>'
                 . '<td>' . Ui::confidence((int) $r['confidence']) . '</td>'
                 . "<td class='small' title='" . Ui::e($r['rule_text']) . "'>" . Ui::e(implode(' ; ', $reasons)) . '</td>'
                 . '<td>' . Ui::itemStateBadge($r['state'], (bool) $r['is_regression'])
-                . ($r['tickets_id'] ? ' <a href="' . Ui::e(\Ticket::getFormURLWithID((int) $r['tickets_id'])) . '">#' . (int) $r['tickets_id'] . '</a>' : '') . '</td>';
+                . ($r['tickets_id'] ? ' <a href="' . Ui::e(\Ticket::getFormURLWithID((int) $r['tickets_id'])) . '">#' . (int) $r['tickets_id'] . '</a>' : '')
+                . RiskAcceptance::badge($r) . '</td>';
             echo '</tr>';
         }
         echo '</tbody></table></div></div></details>';

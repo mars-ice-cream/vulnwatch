@@ -74,7 +74,7 @@ final class Inventory
     /**
      * Liens actifs actif ↔ version pour un ensemble de versions, avec date d'inventaire et OS.
      * @param list<int> $versionIds
-     * @return list<array{softwareversions_id:int,itemtype:string,items_id:int,entities_id:int,last_inventory_update:?string,os:string}>
+     * @return list<array{softwareversions_id:int,itemtype:string,items_id:int,entities_id:int,last_inventory_update:?string,os:string,osversion:string}>
      */
     public static function linksForVersions(array $versionIds): array
     {
@@ -91,6 +91,7 @@ final class Inventory
                     'SELECT' => [
                         'glpi_items_softwareversions.softwareversions_id', 'glpi_items_softwareversions.items_id',
                         'glpi_items_softwareversions.entities_id', "$table.last_inventory_update", 'glpi_operatingsystems.name AS os',
+                        'glpi_operatingsystemversions.name AS osversion',
                     ],
                     'FROM' => 'glpi_items_softwareversions',
                     'INNER JOIN' => [$table => ['ON' => ['glpi_items_softwareversions' => 'items_id', $table => 'id']]],
@@ -98,6 +99,7 @@ final class Inventory
                         'glpi_items_operatingsystems' => ['ON' => ['glpi_items_operatingsystems' => 'items_id', $table => 'id',
                             ['AND' => ['glpi_items_operatingsystems.itemtype' => $itemtype, 'glpi_items_operatingsystems.is_deleted' => 0]]]],
                         'glpi_operatingsystems' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystems_id', 'glpi_operatingsystems' => 'id']],
+                        'glpi_operatingsystemversions' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystemversions_id', 'glpi_operatingsystemversions' => 'id']],
                     ],
                     'WHERE' => [
                         'glpi_items_softwareversions.itemtype' => $itemtype,
@@ -113,8 +115,104 @@ final class Inventory
                     $out[] = [
                         'softwareversions_id' => (int) $r['softwareversions_id'], 'itemtype' => $itemtype, 'items_id' => (int) $r['items_id'],
                         'entities_id' => (int) $r['entities_id'], 'last_inventory_update' => $r['last_inventory_update'], 'os' => (string) ($r['os'] ?? ''),
+                        'osversion' => (string) ($r['osversion'] ?? ''),
                     ];
                 }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Distributions Linux présentes dans l'inventaire (actifs pris en charge, non supprimés).
+     * @return array<string, list<string>> distro → versions (« ubuntu » → ["22.04", "24.04"])
+     */
+    public static function linuxDistros(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $out = [];
+        foreach ($DB->request([
+            'SELECT' => ['glpi_operatingsystems.name AS os', 'glpi_operatingsystemversions.name AS osversion'],
+            'DISTINCT' => true,
+            'FROM' => 'glpi_items_operatingsystems',
+            'INNER JOIN' => ['glpi_operatingsystems' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystems_id', 'glpi_operatingsystems' => 'id']]],
+            'LEFT JOIN' => ['glpi_operatingsystemversions' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystemversions_id', 'glpi_operatingsystemversions' => 'id']]],
+            'WHERE' => ['glpi_items_operatingsystems.itemtype' => self::SOFTWARE_ITEMTYPES, 'glpi_items_operatingsystems.is_deleted' => 0],
+        ]) as $r) {
+            $d = Matching\Distro::detect((string) $r['os'], (string) ($r['osversion'] ?? ''));
+            if ($d !== null) {
+                $out[$d['distro']][$d['release']] = true;
+            }
+        }
+        return array_map(static fn($rel) => array_keys($rel), $out);
+    }
+
+    public static function hasWindowsAssets(): bool
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        return (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_items_operatingsystems',
+            'INNER JOIN' => ['glpi_operatingsystems' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystems_id', 'glpi_operatingsystems' => 'id']]],
+            'WHERE' => ['glpi_items_operatingsystems.itemtype' => self::SOFTWARE_ITEMTYPES, 'glpi_items_operatingsystems.is_deleted' => 0,
+                'glpi_operatingsystems.name' => ['LIKE', '%windows%']]])->current()['c'] > 0;
+    }
+
+    /**
+     * Actifs Windows avec les champs d'OS utiles à l'analyse des correctifs.
+     * @return list<array{itemtype:string, items_id:int, entities_id:int, last_inventory_update:?string, os:string, osversion:?string, kernel:?string, servicepack:?string, arch:?string}>
+     */
+    public static function windowsAssets(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $out = [];
+        foreach (self::SOFTWARE_ITEMTYPES as $itemtype) {
+            $table = getTableForItemType($itemtype);
+            foreach ($DB->request([
+                'SELECT' => ["$table.id AS items_id", "$table.entities_id", "$table.last_inventory_update", 'glpi_operatingsystems.name AS os',
+                    'glpi_operatingsystemversions.name AS osversion', 'glpi_operatingsystemkernelversions.name AS kernel',
+                    'glpi_operatingsystemservicepacks.name AS servicepack', 'glpi_operatingsystemarchitectures.name AS arch'],
+                'FROM' => 'glpi_items_operatingsystems',
+                'INNER JOIN' => [
+                    $table => ['ON' => ['glpi_items_operatingsystems' => 'items_id', $table => 'id', ['AND' => ['glpi_items_operatingsystems.itemtype' => $itemtype]]]],
+                    'glpi_operatingsystems' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystems_id', 'glpi_operatingsystems' => 'id']],
+                ],
+                'LEFT JOIN' => [
+                    'glpi_operatingsystemversions' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystemversions_id', 'glpi_operatingsystemversions' => 'id']],
+                    'glpi_operatingsystemkernelversions' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystemkernelversions_id', 'glpi_operatingsystemkernelversions' => 'id']],
+                    'glpi_operatingsystemservicepacks' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystemservicepacks_id', 'glpi_operatingsystemservicepacks' => 'id']],
+                    'glpi_operatingsystemarchitectures' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystemarchitectures_id', 'glpi_operatingsystemarchitectures' => 'id']],
+                ],
+                'WHERE' => ['glpi_items_operatingsystems.is_deleted' => 0, "$table.is_deleted" => 0, "$table.is_template" => 0,
+                    'glpi_operatingsystems.name' => ['LIKE', '%windows%']],
+            ]) as $r) {
+                $out[] = ['itemtype' => $itemtype] + $r;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Correctifs Windows (KBxxxxxxx) inventoriés par actif, d'après la liste des logiciels.
+     * @return array<string, array<string,bool>> « Computer|12 » → [« 5048685 » => true]
+     */
+    public static function windowsKbs(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $out = [];
+        foreach ($DB->request([
+            'SELECT' => ['glpi_items_softwareversions.itemtype', 'glpi_items_softwareversions.items_id', 'glpi_softwares.name'],
+            'FROM' => 'glpi_items_softwareversions',
+            'INNER JOIN' => [
+                'glpi_softwareversions' => ['ON' => ['glpi_items_softwareversions' => 'softwareversions_id', 'glpi_softwareversions' => 'id']],
+                'glpi_softwares' => ['ON' => ['glpi_softwareversions' => 'softwares_id', 'glpi_softwares' => 'id']],
+            ],
+            'WHERE' => self::activeLinkCriteria() + ['glpi_softwares.name' => ['LIKE', 'KB%']],
+        ]) as $r) {
+            if (preg_match('/^KB(\d{6,8})$/i', trim((string) $r['name']), $m)) {
+                $out[$r['itemtype'] . '|' . $r['items_id']][$m[1]] = true;
             }
         }
         return $out;
