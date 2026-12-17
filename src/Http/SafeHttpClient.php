@@ -44,13 +44,32 @@ final class SafeHttpClient
                 if ($location === '') {
                     throw new HttpException('Redirection sans en-tête Location');
                 }
-                $current = self::resolveRelative($current, $location);
+                $next = self::resolveRelative($current, $location);
+                $from = parse_url($current);
+                $to = parse_url($next);
+                if (strtolower($from['scheme'] ?? '') === 'https' && strtolower($to['scheme'] ?? '') !== 'https') {
+                    throw new HttpException('Redirection de HTTPS vers HTTP refusée');
+                }
+                // Autre serveur : la clé d'API et les autres en-têtes sensibles ne suivent pas
+                if (strtolower((string) ($from['host'] ?? '')) !== strtolower((string) ($to['host'] ?? '')) || ($from['port'] ?? null) !== ($to['port'] ?? null)) {
+                    $headers = self::withoutSensitiveHeaders($headers);
+                }
+                $current = $next;
                 continue;
             }
             $response['url'] = $current;
             return $response;
         }
         throw new HttpException('Trop de redirections');
+    }
+
+    /**
+     * @param array<string,string> $headers
+     * @return array<string,string>
+     */
+    public static function withoutSensitiveHeaders(array $headers): array
+    {
+        return array_filter($headers, static fn($v, $k) => !in_array(strtolower((string) $k), ['apikey', 'authorization', 'cookie', 'proxy-authorization', 'x-api-key'], true), ARRAY_FILTER_USE_BOTH);
     }
 
     /**
@@ -122,23 +141,37 @@ final class SafeHttpClient
 
     public static function isPublicIp(string $ip): bool
     {
-        if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+        // Forme binaire : toutes les écritures d'une même adresse (::ffff:7f00:1, ::ffff:127.0.0.1…) se valent
+        $bin = @inet_pton(trim($ip));
+        if ($bin === false) {
             return false;
         }
-        // IPv4 mappée en IPv6 (::ffff:10.0.0.1)
-        if (preg_match('/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i', $ip, $m)) {
-            $ip = $m[1];
+        if (strlen($bin) === 16) {
+            // IPv6 : seule la plage unicast publique 2000::/3 est acceptée. Cela exclut d'office
+            // ::/128, ::1, les IPv4 mappées (::ffff:0:0/96) et compatibles (::/96), NAT64 (64:ff9b::/96),
+            // fc00::/7, fe80::/10, fec0::/10 et le multicast.
+            if ((ord($bin[0]) & 0xE0) !== 0x20) {
+                return false;
+            }
+            $ip6 = (string) inet_ntop($bin);
+            foreach (['2001::/32', '2002::/16', '2001:db8::/32', '2001:10::/28', '2001:20::/28', '3fff::/20'] as $cidr) {
+                // Teredo et 6to4 transportent une IPv4 arbitraire ; les autres sont réservées
+                if (self::ipInCidr($ip6, $cidr)) {
+                    return false;
+                }
+            }
+            return true;
         }
-        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        $ip4 = (string) inet_ntop($bin);
+        if (!filter_var($ip4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
             return false;
         }
         $blocked = [
-            '0.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '192.0.0.0/24',
+            '0.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '192.0.0.0/24', '192.88.99.0/24',
             '192.0.2.0/24', '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4',
-            '::/128', '::1/128', 'fc00::/7', 'fe80::/10', 'ff00::/8', '64:ff9b::/96', '2001:db8::/32',
         ];
         foreach ($blocked as $cidr) {
-            if (self::ipInCidr($ip, $cidr)) {
+            if (self::ipInCidr($ip4, $cidr)) {
                 return false;
             }
         }

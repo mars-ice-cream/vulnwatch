@@ -138,12 +138,17 @@ try {
 }
 
 echo "SSRF : adresses\n";
-foreach (['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1', '0.0.0.0'] as $ip) {
+foreach (['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1', '0.0.0.0',
+    // Écritures hexadécimales et encapsulations d'IPv4 (revue de sécurité 1.1.1)
+    '::ffff:7f00:1', '::ffff:a9fe:a9fe', '::7f00:1', '::127.0.0.1', '0:0:0:0:0:ffff:7f00:1', '2002:7f00:1::1', '2001:0:4136:e378::1',
+    'fec0::1', '64:ff9b::a9fe:a9fe', '::', 'ff02::1', '192.88.99.1', '2001:db8::1'] as $ip) {
     check("$ip refusée", !SafeHttpClient::isPublicIp($ip));
 }
 foreach (['8.8.8.8', '2a00:1450:4007:80e::200e'] as $ip) {
     check("$ip acceptée", SafeHttpClient::isPublicIp($ip));
 }
+$h = SafeHttpClient::withoutSensitiveHeaders(['apiKey' => 'secret', 'Accept' => 'application/json', 'Authorization' => 'x']);
+check('redirection vers un autre serveur : clé d\'API retirée', $h === ['Accept' => 'application/json']);
 check('redirection relative résolue', SafeHttpClient::resolveRelative('https://a.example/x/y.xml', '/z') === 'https://a.example/z');
 
 

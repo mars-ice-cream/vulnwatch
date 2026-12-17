@@ -12,7 +12,7 @@ use Session;
  *
  * plugin_vulnwatch        : READ (consulter), UPDATE (valider/rejeter associations, traiter la veille,
  *                           contexte d'actif), CREATE (créer/compléter des tickets de campagne)
- * plugin_vulnwatch_config : READ, UPDATE (flux, versions cibles, paramètres, automatisation)
+ * plugin_vulnwatch_config : READ, UPDATE (associations, flux, versions cibles, paramètres, automatisation)
  */
 final class Profile extends \Profile
 {

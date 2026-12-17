@@ -30,19 +30,19 @@ Prérequis : GLPI 11.0.x (PHP ≥ 8.2) ou GLPI 12.0.x (PHP ≥ 8.3, exigé par G
 
 ```bash
 cd /var/www/glpi/plugins
-tar xjf glpi-vulnwatch-1.1.0.tar.bz2          # crée plugins/vulnwatch
+tar xjf glpi-vulnwatch-1.1.1.tar.bz2          # crée plugins/vulnwatch
 php bin/console plugin:install vulnwatch -u <admin>
 php bin/console plugin:activate vulnwatch
 ```
 
 L'installation crée 16 tables `glpi_plugin_vulnwatch_*`, deux droits de profil, deux actions automatiques, un modèle de notification et quatre notifications. La désinstallation supprime les tables, les droits, les notifications et la configuration du plugin.
 
-**Mise à jour depuis la 1.0.0** : remplacer le dossier `plugins/vulnwatch` puis relancer les deux mêmes commandes. GLPI désactive le plugin tant que la mise à jour n'est pas faite ; `plugin:install` ajoute les colonnes et tables manquantes sans toucher aux données (alertes, tickets, associations, flux). Les CVE déjà marquées KEV et les alertes existantes sont enregistrées sans notification, pour ne pas envoyer tout l'historique d'un coup.
+**Mise à jour (depuis 1.0.0 ou 1.1.0)** : remplacer le dossier `plugins/vulnwatch` puis relancer les deux mêmes commandes. GLPI désactive le plugin tant que la mise à jour n'est pas faite ; `plugin:install` ajoute les colonnes et tables manquantes sans toucher aux données (alertes, tickets, associations, flux). Les CVE déjà marquées KEV et les alertes existantes sont enregistrées sans notification, pour ne pas envoyer tout l'historique d'un coup.
 
 ### Droits (Administration > Profils > onglet Vulnérabilités)
 
-- `plugin_vulnwatch` : **Lire** (consulter, indicateurs, export), **Modifier** (valider ou rejeter les associations, traiter la veille, criticité/exposition d'un actif, accepter ou révoquer un risque), **Créer** (tickets de campagne ; le droit natif de création de ticket est aussi exigé).
-- `plugin_vulnwatch_config` : **Lire**, **Modifier** (flux, versions cibles, paramètres). Ajouter un flux demande *Modifier*.
+- `plugin_vulnwatch` : **Lire** (consulter, indicateurs, export), **Modifier** (traiter la veille, criticité/exposition d'un actif, accepter ou révoquer un risque), **Créer** (tickets de campagne ; le droit natif de création de ticket est aussi exigé).
+- `plugin_vulnwatch_config` : **Lire**, **Modifier** (associations logiciel → produit, import/export des associations, flux, versions cibles, paramètres). Les associations valent pour toutes les entités : seul ce droit d'administration permet de les voir et de les changer, pour qu'un technicien d'un client ne puisse pas masquer une détection chez les autres.
 
 À l'installation, les profils qui ont le droit de modifier la configuration GLPI reçoivent tous les droits du plugin.
 
@@ -59,7 +59,7 @@ Aucune action automatique ne crée de ticket : les tickets ne naissent que d'un 
 
 ## Compatibilité GLPI 11 / 12
 
-Un seul paquet fonctionne sur les deux versions. La 1.1.0 a été testée sur GLPI 11.0.14 et 12.0.3 (la 1.0.0 sur 11.0.9 et 12.0.1) : installation, désinstallation, chargement de toutes les classes, suite d'intégration complète, pages en navigateur et action automatique lancée par le cron natif.
+Un seul paquet fonctionne sur les deux versions. Les versions 1.1.x ont été testées sur GLPI 11.0.14 et 12.0.3 (la 1.0.0 sur 11.0.9 et 12.0.1) : installation, désinstallation, chargement de toutes les classes, suite d'intégration complète, pages en navigateur et action automatique lancée par le cron natif.
 
 - **Propriétés typées.** GLPI 12 type les propriétés héritées (`$rightname`, `$dohistory`) et PHP exige la même déclaration dans les classes filles. Les classes de base `GlpiPlugin\Vulnwatch\Compat\*` sont donc chargées depuis `compat/glpi11/` ou `compat/glpi12/` selon `GLPI_VERSION` (voir `setup.php`).
 - **Fonctions supprimées.** `Html::displayRightError()` est remplacé par `Glpi\Exception\Http\AccessDeniedHttpException`, disponible dans les deux versions.
@@ -144,7 +144,7 @@ Une mise à jour de Windows constatée par un inventaire récent fait passer l'a
 
 ## Acceptation de risque
 
-Dans la vue par CVE, on coche des actifs puis **Accepter le risque…** : motif obligatoire, échéance obligatoire (un an au plus), validateur choisi parmi les utilisateurs GLPI. Une acceptation porte sur un couple actif × CVE.
+Dans la vue par CVE, on coche des actifs puis **Accepter le risque…** : motif obligatoire, échéance obligatoire (un an au plus), validateur obligatoire : une autre personne que l'auteur, avec un compte actif et le droit *Modifier* de VulnWatch dans l'entité de l'actif. Une acceptation porte sur un couple actif × CVE.
 
 - Pendant sa validité, l'alerte sort des listes « à traiter », des tickets de campagne et des alertes ; elle reste visible (badge *Risque accepté jusqu'au…*) et comptée à part.
 - À l'échéance, l'alerte revient automatiquement et une notification « acceptation échue » est envoyée.
@@ -204,9 +204,12 @@ Toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la
 ## Sécurité
 
 - Les droits et le périmètre d'entités GLPI sont appliqués aux listes, fiches, compteurs, onglets, tickets et flux (un flux non récursif de l'entité A est invisible depuis B). Les identifiants forgés sont revérifiés côté serveur.
-- **SSRF** : seuls http et https sont acceptés, sur les ports autorisés, sans identifiants dans l'URL. Le plugin résout le DNS lui-même puis épingle l'IP (pas de *DNS rebinding*). Sont refusées les adresses privées, loopback, link-local, CGNAT, métadonnées cloud, IPv6 ULA et IPv4 mappées. Chaque redirection est revalidée (3 au maximum). Une source interne ne passe que si elle figure dans la liste d'autorisation.
+- **SSRF** : seuls http et https sont acceptés, sur les ports autorisés, sans identifiants dans l'URL. Le plugin résout le DNS lui-même puis épingle l'IP (pas de *DNS rebinding*). Les adresses sont comparées sous forme binaire, quelle que soit leur écriture (`::ffff:7f00:1` = `127.0.0.1`). Sont refusées les adresses privées, loopback, link-local, CGNAT, métadonnées cloud et réservées ; en IPv6, seule la plage publique `2000::/3` est acceptée, sans 6to4 ni Teredo (qui transportent une IPv4 arbitraire). Chaque redirection est revalidée (3 au maximum), le passage de HTTPS à HTTP est refusé, et la clé d'API n'est pas transmise à un autre serveur. Une source interne ne passe que si elle figure dans la liste d'autorisation.
 - **XML** : tout DOCTYPE ou ENTITY est refusé (XXE, *billion laughs*) et `LIBXML_NONET` est actif. Taille et délai sont limités.
 - **Affichage** : le contenu des flux est réduit au texte brut puis échappé, et les liens autres que `http(s)` sont supprimés. Les formulaires utilisent le jeton CSRF natif.
+- **Secrets** : la clé d'API NVD et le proxy sortant (qui peut contenir un identifiant) sont chiffrés en base avec la clé de GLPI et ne sont jamais réaffichés. La migration chiffre les valeurs saisies en clair par les versions précédentes.
+- **Proxy sortant** : avec un proxy, c'est lui qui résout les noms ; l'épinglage d'IP ne s'applique plus et la protection contre le *DNS rebinding* dépend alors du proxy. À réserver à un proxy maîtrisé.
+- **Courriels** : les valeurs venues de l'inventaire (noms de logiciels, de machines) sont échappées par GLPI dans les notifications HTML (vérifié sur GLPI 11 et 12).
 - Aucune modification du cœur de GLPI.
 
 ## Couverture actuelle (V1) et suite
@@ -229,7 +232,7 @@ php -S 127.0.0.2:8099 tests/fixture_router.php &         # serveur de jeux de te
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.1.0) : 134 tests unitaires et 145 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.0.0 → 1.1.0 vérifiée sur les deux, pages contrôlées en navigateur sans erreur PHP.
+Résultats actuels (1.1.1) : 148 tests unitaires et 151 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mises à jour 1.0.0 → 1.1.1 et 1.1.0 → 1.1.1 vérifiées sur les deux, pages contrôlées en navigateur sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

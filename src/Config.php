@@ -38,6 +38,7 @@ final class Config
         'osv_url'              => 'https://api.osv.dev/v1/vulns',
         'redhat_url'           => 'https://access.redhat.com/hydra/rest/securitydata/cve',
         'alerts_initialized' => '0',
+        'secrets_encrypted'    => '1',
         'msrc_enabled'         => '1',
         'msrc_url'             => 'https://msrc.microsoft.com/csaf/advisories',
         // Flux officiels déjà proposés à l'installation
@@ -53,8 +54,41 @@ final class Config
         'http_proxy'           => '',
     ];
 
+    /** Réglages chiffrés par GLPI (clé GLPIKey) : jamais stockés ni affichés en clair. */
+    public const SECRETS = ['nvd_api_key', 'http_proxy'];
+
     /** @var array<string,string>|null */
     private static ?array $cache = null;
+
+    /** Déclare les secrets à GLPI (chiffrement à l'écriture, rotation de clé par glpi:security:change_key). */
+    public static function declareSecrets(): void
+    {
+        global $PLUGIN_HOOKS;
+        $PLUGIN_HOOKS[\Glpi\Plugin\Hooks::SECURED_CONFIGS]['vulnwatch'] = self::SECRETS;
+    }
+
+    /**
+     * Migration : chiffre les secrets enregistrés en clair par les versions ≤ 1.1.0.
+     * Écrit directement en base, car le hook n'est pas toujours chargé pendant l'installation.
+     */
+    public static function encryptLegacySecrets(): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $raw = \Config::getConfigurationValues(self::CONTEXT);
+        if (($raw['secrets_encrypted'] ?? '') === '1') {
+            return;
+        }
+        $key = new \GLPIKey();
+        foreach (self::SECRETS as $name) {
+            if (($raw[$name] ?? '') !== '') {
+                $DB->update('glpi_configs', ['value' => $key->encrypt($raw[$name])], ['context' => self::CONTEXT, 'name' => $name]);
+            }
+        }
+        self::declareSecrets();
+        \Config::setConfigurationValues(self::CONTEXT, ['secrets_encrypted' => '1']);
+        self::$cache = null;
+    }
 
     public static function installDefaults(): void
     {
@@ -75,7 +109,16 @@ final class Config
     public static function get(string $key): string
     {
         if (self::$cache === null) {
-            self::$cache = \Config::getConfigurationValues(self::CONTEXT) + self::DEFAULTS;
+            $values = \Config::getConfigurationValues(self::CONTEXT);
+            if (($values['secrets_encrypted'] ?? '') === '1') {
+                $glpiKey = new \GLPIKey();
+                foreach (self::SECRETS as $name) {
+                    if (($values[$name] ?? '') !== '') {
+                        $values[$name] = (string) $glpiKey->decrypt($values[$name]);
+                    }
+                }
+            }
+            self::$cache = $values + self::DEFAULTS;
         }
         return (string) (self::$cache[$key] ?? self::DEFAULTS[$key] ?? '');
     }
@@ -94,6 +137,7 @@ final class Config
     public static function set(array $values): void
     {
         $values = array_intersect_key($values, self::DEFAULTS);
+        self::declareSecrets(); // GLPI chiffre alors nvd_api_key et http_proxy
         \Config::setConfigurationValues(self::CONTEXT, array_map('strval', $values));
         self::$cache = null;
     }

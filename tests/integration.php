@@ -169,6 +169,15 @@ $DB->delete('glpi_profiles_users', ['users_id' => $tech->getID()]);
 (new Profile_User())->add(['users_id' => $tech->getID(), 'profiles_id' => 6, 'entities_id' => $entB, 'is_recursive' => 0]);
 $DB->update('glpi_profilerights', ['rights' => READ | UPDATE | CREATE], ['profiles_id' => 6, 'name' => 'plugin_vulnwatch']);
 $DB->update('glpi_profilerights', ['rights' => READ], ['profiles_id' => 6, 'name' => 'plugin_vulnwatch_config']);
+// Validateur des acceptations de risque : un autre compte, actif, habilité sur tous les clients
+$rssiUser = new User();
+$rssi = $rssiUser->getFromDBbyName('vw-rssi') ? $rssiUser->getID() : (int) $rssiUser->add(['name' => 'vw-rssi', 'realname' => 'RSSI', 'is_active' => 1]);
+$DB->update('glpi_users', ['is_active' => 1, 'is_deleted' => 0], ['id' => $rssi]);
+$DB->delete('glpi_profiles_users', ['users_id' => $rssi]);
+(new Profile_User())->add(['users_id' => $rssi, 'profiles_id' => 4, 'entities_id' => 0, 'is_recursive' => 1]);
+$inactiveUser = new User();
+$inactive = $inactiveUser->getFromDBbyName('vw-parti') ? $inactiveUser->getID() : (int) $inactiveUser->add(['name' => 'vw-parti', 'is_active' => 1]);
+$DB->update('glpi_users', ['is_active' => 0], ['id' => $inactive]);
 
 // Inventaires initiaux (pipeline natif GLPI)
 $inv = [
@@ -489,7 +498,7 @@ foreach (['VW-PC-A4', 'VW-PC-A5'] as $name) {
 analyze();
 $a4 = activeItem('VW-PC-A4', 'CVE-2024-9680');
 $a5 = activeItem('VW-PC-A5', 'CVE-2024-9680');
-$acc = RiskAcceptance::accept([(int) $a5['id']], 'Poste isolé du réseau, remplacement prévu en janvier', date('Y-m-d', strtotime('+30 days')), 2);
+$acc = RiskAcceptance::accept([(int) $a5['id']], 'Poste isolé du réseau, remplacement prévu en janvier', date('Y-m-d', strtotime('+30 days')), $rssi);
 check('risque', 'acceptation enregistrée (motif, échéance, validateur)', $acc['accepted'] === 1 && $acc['error'] === null, $acc);
 $DB->update('glpi_plugin_vulnwatch_cves', ['is_kev' => 1, 'kev_alerted' => 0], ['cve_id' => 'CVE-2024-6387']);
 $n1 = Alert::detect();
@@ -513,6 +522,13 @@ check('alertes', 'courriel P1 : objet [VulnWatch], actif et CVE dans le corps', 
 check('alertes', 'destinataire : administrateur GLPI', $p1mail !== [] && $p1mail[0]['recipient'] === 'admin@vw.example', $p1mail[0]['recipient'] ?? null);
 check('alertes', 'plus rien en attente après envoi', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_alerts', 'WHERE' => ['date_notified' => null]])->current()['c'] === 0);
 check('alertes', 'aucun ticket créé par les alertes', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_tickets', 'WHERE' => ['content' => ['LIKE', '%VW-PC-A4%']]])->current()['c'] === 0);
+
+// Valeurs venues de l'inventaire (contrôlables par un utilisateur de poste) : jamais de HTML actif dans le courriel
+Alert::record('regression', $entA, 'xss|' . uniqid(), ['cves_id' => $wpkXss = (int) $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2024-9680']])->current()['id'],
+    'summary' => '<img src=x onerror=alert(1)><script>alert(2)</script>']);
+Alert::notifyPending();
+$x = $DB->request(['FROM' => 'glpi_queuednotifications', 'WHERE' => ['itemtype' => Alert::class], 'ORDER' => 'id DESC', 'LIMIT' => 1])->current();
+check('alertes', 'courriel HTML : balises venues de l\'inventaire neutralisées', $x !== null && !str_contains((string) $x['body_html'], '<script') && !str_contains((string) $x['body_html'], 'onerror='), substr((string) ($x['body_html'] ?? ''), 0, 300));
 // Deuxième régression sur le même actif : nouvelle occurrence, nouvelle alerte
 $rgItem = activeItem('VW-PC-A1', 'CVE-2024-9680');
 $DB->update('glpi_plugin_vulnwatch_findings_items', ['state' => 'fixed', 'fix_kind' => 'updated', 'date_fixed' => date('Y-m-d H:i:s')], ['id' => $rgItem['id']]);
@@ -525,20 +541,23 @@ Alert::notifyPending();
 // ---------------------------------------------------------------------------
 section('Acceptation de risque');
 $row = array_values(array_filter(Report::items(['i.id' => (int) $a5['id']]), static fn($r) => true))[0] ?? null;
-check('risque', 'visible sur l\'alerte : échéance, motif, validateur', $row !== null && $row['exc_id'] > 0 && str_contains($row['exc_reason'], 'isolé') && (int) $row['exc_validator'] === 2, $row);
+check('risque', 'visible sur l\'alerte : échéance, motif, validateur', $row !== null && $row['exc_id'] > 0 && str_contains($row['exc_reason'], 'isolé') && (int) $row['exc_validator'] === $rssi, $row);
 check('risque', 'compté à part, hors « établies »', (Report::countsByEntity()[$entA]['accepted'] ?? 0) === 1, Report::countsByEntity()[$entA] ?? null);
 $camp = Campaign::addFindingItems([(int) $a5['id']]);
 check('risque', 'pas de ticket de campagne sur un risque accepté', $camp['tickets_created'] === 0 && $camp['skipped'] === 1, $camp);
 foreach ([
-    ['trop court', 'court', '+10 days', 2],
-    ['date passée', 'Motif suffisamment long', '-1 day', 2],
-    ['plus d\'un an', 'Motif suffisamment long', '+400 days', 2],
+    ['trop court', 'court', '+10 days', $rssi],
+    ['date passée', 'Motif suffisamment long', '-1 day', $rssi],
+    ['plus d\'un an', 'Motif suffisamment long', '+400 days', $rssi],
     ['sans validateur', 'Motif suffisamment long', '+10 days', 0],
+    ['auto-validation', 'Motif suffisamment long', '+10 days', 2],
+    ['validateur inactif', 'Motif suffisamment long', '+10 days', $inactive],
+    ['validateur sans droit sur le client A', 'Motif suffisamment long', '+10 days', $tech->getID()],
 ] as [$label, $reason, $when, $validator]) {
     $e = RiskAcceptance::accept([(int) $a4['id']], $reason, date('Y-m-d', strtotime($when)), $validator);
     check('risque', "refusée : $label", $e['accepted'] === 0 && $e['error'] !== null, $e);
 }
-$e = RiskAcceptance::accept([(int) $a4['id']], 'Test de révocation du risque', date('Y-m-d', strtotime('+5 days')), 2);
+$e = RiskAcceptance::accept([(int) $a4['id']], 'Test de révocation du risque', date('Y-m-d', strtotime('+5 days')), $rssi);
 $eid = (int) $DB->request(['SELECT' => 'plugin_vulnwatch_exceptions_id', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['id' => $a4['id']]])->current()['plugin_vulnwatch_exceptions_id'];
 $rv = RiskAcceptance::revoke($eid, 'Compensation retirée');
 $after = (int) $DB->request(['SELECT' => 'plugin_vulnwatch_exceptions_id', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['id' => $a4['id']]])->current()['plugin_vulnwatch_exceptions_id'];
@@ -651,6 +670,23 @@ check('partage', 'import avec remplacement : décision locale remplacée, tracé
 $DB->update('glpi_plugin_vulnwatch_mappings', ['status' => 'rejected'], ['id' => $chrome['id']]);
 check('partage', 'nouvelle association importée : logiciel retiré des non reconnus', !in_array('Logiciel Inconnu XYZ', array_column(MappingExchange::unmapped(), 'name'), true));
 check('partage', 'fichier étranger refusé', MappingExchange::import('{"format":"autre","mappings":[]}')['error'] !== null && MappingExchange::import('pas du json')['error'] !== null);
+
+
+// ---------------------------------------------------------------------------
+section('Secrets chiffrés');
+$raw = static fn(string $n) => (string) $DB->request(['SELECT' => 'value', 'FROM' => 'glpi_configs', 'WHERE' => ['context' => Config::CONTEXT, 'name' => $n]])->current()['value'];
+Config::set(['nvd_api_key' => 'cle-api-test-123', 'http_proxy' => 'http://user:motdepasse@proxy.example:3128']);
+check('secrets', 'clé d\'API et proxy chiffrés en base, lisibles par le plugin', $raw('nvd_api_key') !== 'cle-api-test-123' && !str_contains($raw('http_proxy'), 'motdepasse')
+    && Config::get('nvd_api_key') === 'cle-api-test-123' && Config::get('http_proxy') === 'http://user:motdepasse@proxy.example:3128');
+// Instance mise à jour depuis 1.1.0 : secrets en clair, sans le drapeau de migration
+$DB->update('glpi_configs', ['value' => 'ancienne-cle'], ['context' => Config::CONTEXT, 'name' => 'nvd_api_key']);
+$DB->update('glpi_configs', ['value' => ''], ['context' => Config::CONTEXT, 'name' => 'http_proxy']);
+$DB->delete('glpi_configs', ['context' => Config::CONTEXT, 'name' => 'secrets_encrypted']);
+Config::encryptLegacySecrets();
+$cfgReflect = new ReflectionProperty(Config::class, 'cache');
+$cfgReflect->setValue(null, null);
+check('secrets', 'migration : clé en clair chiffrée à la mise à jour', $raw('nvd_api_key') !== 'ancienne-cle' && Config::get('nvd_api_key') === 'ancienne-cle');
+Config::set(['nvd_api_key' => '', 'http_proxy' => '']);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";
