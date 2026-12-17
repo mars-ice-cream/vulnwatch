@@ -15,7 +15,7 @@ use GlpiPlugin\Vulnwatch\AssetTab;
 use GlpiPlugin\Vulnwatch\Menu;
 use GlpiPlugin\Vulnwatch\Profile as VulnwatchProfile;
 
-define('PLUGIN_VULNWATCH_VERSION', '1.1.0');
+define('PLUGIN_VULNWATCH_VERSION', '1.1.1');
 // Testé sur GLPI 11.0.14 et 12.0.3 (classes de base par version dans compat/).
 define('PLUGIN_VULNWATCH_MIN_GLPI', '11.0.0');
 define('PLUGIN_VULNWATCH_MAX_GLPI', '12.99.99');
@@ -92,6 +92,8 @@ function plugin_init_vulnwatch(): void
     global $PLUGIN_HOOKS;
 
     $plugin = new Plugin();
+    // Secrets chiffrés par GLPI, même en ligne de commande et pendant les mises à jour
+    \GlpiPlugin\Vulnwatch\Config::declareSecrets();
     if (!$plugin->isActivated('vulnwatch')) {
         return;
     }

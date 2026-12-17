@@ -60,11 +60,12 @@ final class Menu extends Compat\PluginRightItem
             'cve'       => [__('Par CVE', 'vulnwatch'), 'cve.php', 'ti ti-bug'],
             'software'  => [__('Par logiciel', 'vulnwatch'), 'software.php', 'ti ti-apps'],
             'review'    => [__('Veille à vérifier', 'vulnwatch'), 'review.php', 'ti ti-eye-check'],
-            'mapping'   => [__('Associations', 'vulnwatch'), 'mapping.php', 'ti ti-link'],
             'exception' => [__('Risques acceptés', 'vulnwatch'), 'exception.php', 'ti ti-shield-check'],
             'stats'     => [__('Indicateurs', 'vulnwatch'), 'stats.php', 'ti ti-chart-line'],
         ];
         if (Session::haveRight('plugin_vulnwatch_config', READ)) {
+            // Associations, flux et réglages valent pour toutes les entités : réservés à l'administration
+            $links['mapping'] = [__('Associations', 'vulnwatch'), 'mapping.php', 'ti ti-link'];
             $links['feed']   = [__('Flux de veille', 'vulnwatch'), 'feed.php', 'ti ti-rss'];
             $links['target'] = [__('Versions cibles', 'vulnwatch'), 'target.php', 'ti ti-target'];
             $links['config'] = [__('Configuration', 'vulnwatch'), 'config.php', 'ti ti-settings'];

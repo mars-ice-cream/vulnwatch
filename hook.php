@@ -34,6 +34,7 @@ function plugin_vulnwatch_install(): bool
     }
     $migration->executeMigration();
 
+    Config::encryptLegacySecrets();
     Config::installDefaults();
     // Colonnes affichées par défaut dans les listes (préférences globales, modifiables par chacun)
     $defaults = [

@@ -69,7 +69,7 @@ final class CveView
         echo "<label class='form-label'>" . __('Motif (compensation, contrainte métier…)', 'vulnwatch') . " *</label><textarea name='reason' class='form-control mb-2' rows='2' minlength='10'></textarea>";
         echo "<div class='row g-2'><div class='col'><label class='form-label'>" . __('Échéance', 'vulnwatch') . " *</label><input type='date' name='date_end' class='form-control' min='" . date('Y-m-d', strtotime('+1 day')) . "' max='" . $max . "'></div>";
         echo "<div class='col'><label class='form-label'>" . __('Validé par', 'vulnwatch') . ' *</label>';
-        \User::dropdown(['name' => 'users_id_validator', 'right' => 'all', 'entity' => $_SESSION['glpiactiveentities'] ?? 0, 'value' => 0, 'width' => '100%']);
+        \User::dropdown(['name' => 'users_id_validator', 'right' => 'all', 'used' => [(int) \Session::getLoginUserID()], 'entity' => $_SESSION['glpiactiveentities'] ?? 0, 'value' => 0, 'width' => '100%']);
         echo '</div></div>';
         echo "<div class='mt-2'><button type='submit' name='accept_risk' value='1' class='btn btn-secondary' formaction='" . Ui::e(Menu::url('exception.form.php')) . "'>"
             . __('Enregistrer l\'acceptation pour les actifs cochés', 'vulnwatch') . '</button></div>';

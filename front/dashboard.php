@@ -152,7 +152,7 @@ echo "<div class='card-body py-2'>";
 echo "<div class='d-flex justify-content-between small'><span>" . __('Couverture des logiciels', 'vulnwatch') . "</span><strong>" . $covPct . ' %</strong></div>'
     . "<div class='progress progress-sm my-1'><div class='progress-bar " . ($covPct >= 80 ? 'bg-success' : ($covPct >= 50 ? 'bg-warning' : 'bg-danger')) . "' style='width:" . $covPct . "%'></div></div>"
     . "<div class='small text-muted mb-2'>" . Ui::e(sprintf('%d reconnus sur %d évaluables', $cov['mapped'], $evaluable))
-    . ($cov['unmapped'] > 0 ? " · <a href='" . Ui::e(Menu::url('mapping.php', ['status' => 'unmapped'])) . "'>" . Ui::e(sprintf('%d non reconnu(s)', $cov['unmapped'])) . '</a>' : '') . '</div>';
+ . ($cov['unmapped'] > 0 && Session::haveRight('plugin_vulnwatch_config', READ) ? " · <a href='" . Ui::e(Menu::url('mapping.php', ['status' => 'unmapped'])) . "'>" . Ui::e(sprintf('%d non reconnu(s)', $cov['unmapped'])) . '</a>' : '') . '</div>';
 echo "<div class='small'>" . $dot($problems === 0) . ' ' . ($problems === 0 ? __('Sources à jour', 'vulnwatch') : Ui::e(sprintf(__('%d source(s) en erreur', 'vulnwatch'), $problems))) . '</div>';
 echo "<div class='small'>" . $dot($cov['stale_assets'] === 0, true) . ' ' . Ui::e(sprintf(__('%1$d actif(s) à l\'inventaire ancien (plus de %2$d j)', 'vulnwatch'), $cov['stale_assets'], Config::getInt('stale_days'))) . '</div>';
 echo "<div class='small'>" . $dot($toReview === 0, true) . " <a href='" . Ui::e(Menu::url('review.php')) . "'>" . Ui::e(sprintf(__('%d bulletin(s) de veille à relire', 'vulnwatch'), $toReview)) . '</a></div>';

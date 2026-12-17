@@ -35,8 +35,15 @@ final class RiskAcceptance
         if ($d > $today->modify('+' . self::MAX_DAYS . ' days')) {
             return ['accepted' => 0, 'skipped' => 0, 'error' => sprintf('L\'échéance ne peut pas dépasser %d jours : le risque doit être réexaminé.', self::MAX_DAYS)];
         }
-        if ($validatorId <= 0 || !(new \User())->getFromDB($validatorId)) {
+        $validator = new \User();
+        if ($validatorId <= 0 || !$validator->getFromDB($validatorId)) {
             return ['accepted' => 0, 'skipped' => 0, 'error' => 'Le validateur est obligatoire.'];
+        }
+        if ($validatorId === (int) Session::getLoginUserID()) {
+            return ['accepted' => 0, 'skipped' => 0, 'error' => 'Le validateur doit être une autre personne que l\'auteur de la demande.'];
+        }
+        if (!$validator->fields['is_active'] || $validator->fields['is_deleted']) {
+            return ['accepted' => 0, 'skipped' => 0, 'error' => 'Le validateur doit être un compte actif.'];
         }
         $rows = $DB->request([
             'SELECT' => ['i.*', 'f.version_found', 's.name AS software'],
@@ -47,7 +54,13 @@ final class RiskAcceptance
         ]);
         $done = 0;
         $now = date('Y-m-d H:i:s');
+        $noRight = 0;
         foreach ($rows as $i) {
+            // Le validateur doit pouvoir décider dans l'entité de l'actif (droit Modifier de VulnWatch)
+            if (!self::userHasRight($validatorId, 'plugin_vulnwatch', UPDATE, (int) $i['entities_id'])) {
+                $noRight++;
+                continue;
+            }
             if ((int) $i['plugin_vulnwatch_exceptions_id'] > 0) {
                 self::revoke((int) $i['plugin_vulnwatch_exceptions_id'], 'Remplacée par une nouvelle acceptation');
             }
@@ -63,7 +76,33 @@ final class RiskAcceptance
             Logger::decision('risk_accept', 'exception', $eid, ['finding_item' => (int) $i['id'], 'reason' => $reason, 'date_end' => $dateEnd, 'validator' => $validatorId], (int) $i['entities_id']);
             $done++;
         }
+        if ($done === 0 && $noRight > 0) {
+            return ['accepted' => 0, 'skipped' => count($findingItemIds), 'error' => 'Le validateur n\'a pas le droit Modifier de VulnWatch dans l\'entité de ces actifs.'];
+        }
         return ['accepted' => $done, 'skipped' => count($findingItemIds) - $done, 'error' => null];
+    }
+
+    /** Un utilisateur (autre que celui de la session) a-t-il ce droit dans cette entité, via ses habilitations ? */
+    public static function userHasRight(int $userId, string $right, int $bit, int $entityId): bool
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $ancestors = array_map('intval', array_keys(getAncestorsOf('glpi_entities', $entityId)));
+        foreach ($DB->request([
+            'SELECT' => ['pu.entities_id', 'pu.is_recursive', 'pr.rights'],
+            'FROM' => 'glpi_profiles_users AS pu',
+            'INNER JOIN' => ['glpi_profilerights AS pr' => ['ON' => ['pu' => 'profiles_id', 'pr' => 'profiles_id']]],
+            'WHERE' => ['pu.users_id' => $userId, 'pr.name' => $right],
+        ]) as $r) {
+            if (((int) $r['rights'] & $bit) === 0) {
+                continue;
+            }
+            $e = (int) $r['entities_id'];
+            if ($e === $entityId || ($r['is_recursive'] && in_array($e, $ancestors, true))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static function revoke(int $id, string $reason): bool

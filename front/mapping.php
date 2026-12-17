@@ -9,7 +9,8 @@ use GlpiPlugin\Vulnwatch\Ui;
 
 /** @var DBmysql $DB */
 global $DB;
-Session::checkRight(Menu::$rightname, READ);
+// Les associations valent pour toutes les entités : elles relèvent de l'administration du plugin
+Session::checkRight('plugin_vulnwatch_config', READ);
 $T = 'glpi_plugin_vulnwatch_mappings';
 
 // Export des décisions (validées, rejetées, saisies) pour une autre instance GLPI
@@ -31,7 +32,7 @@ if (isset($_GET['export'])) {
 }
 
 if (isset($_POST['import_mappings'])) {
-    Session::checkRight(Menu::$rightname, UPDATE);
+    Session::checkRight('plugin_vulnwatch_config', UPDATE);
     $f = $_FILES['mappings_file'] ?? null;
     if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $f['tmp_name'])) {
         Session::addMessageAfterRedirect(__('Choisissez un fichier d\'export VulnWatch (.json).', 'vulnwatch'), false, ERROR);
@@ -50,7 +51,7 @@ if (isset($_POST['import_mappings'])) {
 }
 
 if (isset($_POST['mapping_action'])) {
-    Session::checkRight(Menu::$rightname, UPDATE);
+    Session::checkRight('plugin_vulnwatch_config', UPDATE);
     $now = $_SESSION['glpi_currenttime'];
     $action = (string) $_POST['mapping_action'];
     if ($action === 'add') {
@@ -85,7 +86,7 @@ if (isset($_POST['mapping_action'])) {
 
 Ui::header(__('Associations logiciel → produit', 'vulnwatch'), 'mapping');
 $status = in_array($_GET['status'] ?? '', ['proposed', 'auto', 'validated', 'rejected', 'unmapped', 'exchange'], true) ? $_GET['status'] : 'proposed';
-$canUpdate = Session::haveRight(Menu::$rightname, UPDATE);
+$canUpdate = Session::haveRight('plugin_vulnwatch_config', UPDATE);
 echo "<div class='container-fluid'><p class='small text-muted'>" . __('Les associations « proposées » produisent uniquement des résultats « À vérifier ». Une décision (valider/rejeter) est conservée et réutilisée par toutes les analyses suivantes.', 'vulnwatch') . '</p>';
 echo "<div class='btn-group mb-2'>";
 foreach (['proposed' => 'Proposées (ambiguës)', 'auto' => 'Automatiques', 'validated' => 'Validées', 'rejected' => 'Rejetées', 'unmapped' => 'Non reconnus', 'exchange' => 'Import / export'] as $k => $l) {

@@ -16,12 +16,14 @@ if (!empty($_POST)) {
     if (isset($_POST['save_config'])) {
         $in = array_intersect_key($_POST, Config::DEFAULTS);
         unset($in['official_feeds_seeded'], $in['nvd_last_sync'], $in['nvd_incr_window_end'], $in['nvd_incr_index'], $in['kev_last_sync'], $in['kev_last_error'],
-            $in['epss_last_error'], $in['alerts_initialized']);
+            $in['epss_last_error'], $in['alerts_initialized'], $in['secrets_encrypted']);
         foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled'] as $b) {
             $in[$b] = !empty($_POST[$b]) ? '1' : '0';
         }
-        if (($in['nvd_api_key'] ?? '') === '********') {
-            unset($in['nvd_api_key']); // inchangée
+        foreach (Config::SECRETS as $secret) {
+            if (($in[$secret] ?? '') === '********') {
+                unset($in[$secret]); // inchangé
+            }
         }
         $in['nvd_mode'] = in_array($in['nvd_mode'] ?? '', ['referenced', 'incremental'], true) ? $in['nvd_mode'] : 'referenced';
         $in['stale_days'] = (string) max(1, min(365, (int) ($in['stale_days'] ?? 30)));
@@ -29,7 +31,7 @@ if (!empty($_POST)) {
         $in['http_max_bytes'] = (string) max(65536, min(52428800, (int) ($in['http_max_bytes'] ?? 5242880)));
         $in['http_allowed_ports'] = implode(',', array_filter(array_map('intval', explode(',', (string) ($in['http_allowed_ports'] ?? '80,443'))), static fn($p) => $p > 0 && $p < 65536));
         Config::set($in);
-        Logger::decision('config_update', 'config', 0, array_diff_key($in, ['nvd_api_key' => 1]));
+        Logger::decision('config_update', 'config', 0, array_diff_key($in, array_flip(Config::SECRETS)));
         Session::addMessageAfterRedirect(__('Configuration enregistrée.', 'vulnwatch'));
     } elseif (isset($_POST['run_collect'])) {
         Cron::cronVulnwatchCollect();
@@ -73,7 +75,7 @@ echo "<tr><td>Délai maximal (s)</td><td><input class='form-control' type='numbe
 echo "<tr><td>Taille maximale (octets)</td><td><input class='form-control' type='number' name='http_max_bytes' value='{$v('http_max_bytes')}'></td></tr>";
 echo "<tr><td>Ports autorisés</td><td><input class='form-control' name='http_allowed_ports' value='{$v('http_allowed_ports')}'></td></tr>";
 echo "<tr><td>Sources internes explicitement autorisées<br><span class='small text-muted'>un nom d'hôte, une IP ou un CIDR par ligne ; tout le reste du réseau interne est refusé (SSRF)</span></td><td><textarea class='form-control' name='http_internal_allowlist' rows='3'>{$v('http_internal_allowlist')}</textarea></td></tr>";
-echo "<tr><td>Proxy sortant (facultatif)</td><td><input class='form-control' name='http_proxy' value='{$v('http_proxy')}' placeholder='http://proxy:3128'></td></tr>";
+echo "<tr><td>Proxy sortant (facultatif)<br><span class='small text-muted'>chiffré en base ; avec un proxy, c'est lui qui résout les noms : la protection contre le DNS rebinding ne s'applique plus</span></td><td><input class='form-control' name='http_proxy' value='" . (Config::get('http_proxy') !== '' ? '********' : '') . "' placeholder='http://proxy:3128' autocomplete='off'></td></tr>";
 echo '</table>';
 echo "<h3>Alertes</h3><p class='small'>Nouvelle P1, entrée d'une CVE du parc au catalogue KEV, régression et acceptation de risque échue sont envoyées par les "
     . "<a href='" . Ui::e(Notification::getSearchURL()) . "'>notifications GLPI</a> (courriel et/ou notification dans GLPI), regroupées par client à chaque analyse. "
