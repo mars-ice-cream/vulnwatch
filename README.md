@@ -28,6 +28,8 @@ Un inventaire ancien, une machine qui ne remonte plus ou une source en erreur ne
 
 Prérequis : GLPI 11.0.x (PHP ≥ 8.2) ou GLPI 12.0.x (PHP ≥ 8.3, exigé par GLPI 12), extensions curl, dom, libxml et json, inventaire natif activé, actions automatiques GLPI en mode CLI recommandé.
 
+Le paquet se télécharge sur la page [Releases](https://github.com/mars-ice-cream/vulnwatch/releases/latest) du dépôt. L'historique des versions est dans [CHANGELOG.md](CHANGELOG.md).
+
 ```bash
 cd /var/www/glpi/plugins
 tar xjf glpi-vulnwatch-1.1.1.tar.bz2          # crée plugins/vulnwatch

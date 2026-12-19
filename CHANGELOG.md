@@ -1,0 +1,50 @@
+# Journal des versions
+
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions testées sur GLPI 11 et GLPI 12.
+
+## [1.1.1] – 2026-12-17
+
+Corrections issues d'une revue de sécurité. Mise à jour recommandée.
+
+### Sécurité
+- **SSRF** : les adresses sont comparées sous forme binaire, quelle que soit leur écriture (`::ffff:7f00:1` = `127.0.0.1`). En IPv6, seule la plage publique `2000::/3` est acceptée, sans 6to4 ni Teredo.
+- **Redirections** : le passage de HTTPS à HTTP est refusé ; la clé d'API n'est plus transmise à un autre serveur.
+- **Associations** : elles valent pour toutes les entités, donc la page, les décisions, l'import et l'export sont réservés au droit `plugin_vulnwatch_config`.
+- **Risque accepté** : le validateur doit être une autre personne que l'auteur, avec un compte actif et le droit *Modifier* de VulnWatch dans l'entité de l'actif.
+- **Secrets** : la clé d'API NVD et le proxy sortant sont chiffrés en base par GLPI et ne sont plus réaffichés. La mise à jour chiffre les valeurs déjà enregistrées.
+
+### Documentation
+- Limite du proxy sortant face au *DNS rebinding* ; échappement des notifications vérifié sur GLPI 11 et 12.
+
+## [1.1.0] – 2026-12-17
+
+### Ajouté
+- **Sources** : EPSS (probabilité d'exploitation, intégrée à la priorité) ; CVE.org et CISA Vulnrichment pour les CVE pas encore analysées par la NVD ; avis Debian, Ubuntu et Red Hat (rétroportages reconnus, dérivées Rocky / Alma / Oracle) ; bulletins Microsoft pour Windows (build corrigé et KB).
+- **Windows** : comparaison du build complet remonté par GLPI Agent ≥ 1.5 au build corrigé ; sans révision, recherche de la KB dans l'inventaire, sinon « À vérifier ».
+- **Risque accepté** par actif et par CVE : motif, échéance (un an au plus), validateur, révocation, retour automatique à échéance.
+- **Alertes** par les notifications GLPI (nouvelle P1, entrée au catalogue KEV, régression, acceptation échue), regroupées par client. Aucun ticket automatique.
+- **Indicateurs** : délai de correction par priorité, P1 ouvertes depuis plus de N jours par client, évolution mensuelle ; **export CSV** par client.
+- **Dictionnaire d'associations** livré (95 logiciels courants, produits CPE vérifiés), onglet « Non reconnus », **import / export** des associations entre instances.
+- Couverture plus juste : pilotes, runtimes, correctifs KB, systèmes et logiciels sans données publiques comptés à part.
+
+### Modifié
+- Tableau de bord repensé : tuiles cliquables (P1, exploitées, à vérifier, régressions), liste compacte des CVE à traiter, santé de la veille condensée, affichage adapté au téléphone.
+
+### Corrigé
+- Comparaison des versions Debian / Ubuntu quand l'*epoch* n'est présent que d'un côté.
+- Une alerte est envoyée à chaque nouvelle régression, et plus seulement à la première.
+
+## [1.0.0] – 2026-11-26
+
+Première version.
+
+- Croisement de l'inventaire GLPI Agent avec la NVD, le catalogue CISA KEV et des flux RSS / Atom (flux CERT-FR préremplis).
+- Correspondances expliquées : établie, à vérifier, non évaluée, corrigée ; suivi des corrections et des régressions au fil des inventaires.
+- Vue par CVE avec les actifs concernés, onglet sur chaque actif, priorité expliquée.
+- Tickets de campagne créés à la demande uniquement.
+- Droits et entités natifs de GLPI, protections SSRF et XXE, rapprochement local.
+- Compatible GLPI 11 et GLPI 12.
+
+[1.1.1]: https://github.com/mars-ice-cream/vulnwatch/releases/tag/v1.1.1
+[1.1.0]: https://github.com/mars-ice-cream/vulnwatch/tree/v1.1.0
+[1.0.0]: https://github.com/mars-ice-cream/vulnwatch/tree/v1.0.0
