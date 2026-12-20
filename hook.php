@@ -78,6 +78,14 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_findings', 'source', "varchar(32) NOT NULL DEFAULT 'nvd'"],
         ['glpi_plugin_vulnwatch_findings_items', 'plugin_vulnwatch_exceptions_id', "int unsigned NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_findings_items', 'date_regression', 'timestamp NULL DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_kind', "varchar(16) NOT NULL DEFAULT ''"],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_reason', 'text'],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_users_id', "int unsigned NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_date', 'timestamp NULL DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_version', 'varchar(255) DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_inventory_date', 'timestamp NULL DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_validator_id', "int unsigned NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_validation_date', 'timestamp NULL DEFAULT NULL'],
         [$c, 'msrc_status', "varchar(16) NOT NULL DEFAULT 'pending'"],
         [$c, 'msrc_error', 'text'],
         [$c, 'msrc_fetched_at', 'timestamp NULL DEFAULT NULL'],
@@ -113,5 +121,13 @@ function plugin_vulnwatch_item_purge(CommonDBTM $item): void
     global $DB;
     foreach (['glpi_plugin_vulnwatch_findings_items', 'glpi_plugin_vulnwatch_assetcontexts'] as $table) {
         $DB->delete($table, ['itemtype' => $item->getType(), 'items_id' => $item->getID()]);
+    }
+}
+
+/** Ticket de campagne passé en « Résolu » : vérification par inventaire forcé (voir Verification). */
+function plugin_vulnwatch_ticket_update(CommonDBTM $item): void
+{
+    if ($item instanceof Ticket) {
+        \GlpiPlugin\Vulnwatch\Verification::onTicketUpdate($item);
     }
 }

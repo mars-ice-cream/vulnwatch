@@ -14,8 +14,9 @@ use GlpiPlugin\Vulnwatch\Alert;
 use GlpiPlugin\Vulnwatch\AssetTab;
 use GlpiPlugin\Vulnwatch\Menu;
 use GlpiPlugin\Vulnwatch\Profile as VulnwatchProfile;
+use GlpiPlugin\Vulnwatch\TicketTab;
 
-define('PLUGIN_VULNWATCH_VERSION', '1.1.1');
+define('PLUGIN_VULNWATCH_VERSION', '1.2.0');
 // Testé sur GLPI 11.0.14 et 12.0.3 (classes de base par version dans compat/).
 define('PLUGIN_VULNWATCH_MIN_GLPI', '11.0.0');
 define('PLUGIN_VULNWATCH_MAX_GLPI', '12.99.99');
@@ -100,6 +101,9 @@ function plugin_init_vulnwatch(): void
 
     Plugin::registerClass(VulnwatchProfile::class, ['addtabon' => ['Profile']]);
     Plugin::registerClass(AssetTab::class, ['addtabon' => AssetTab::SUPPORTED_ITEMTYPES]);
+    Plugin::registerClass(TicketTab::class, ['addtabon' => ['Ticket']]);
+    // Passage d'un ticket de campagne en « Résolu » : vérification par inventaire forcé
+    $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['vulnwatch']['Ticket'] = 'plugin_vulnwatch_ticket_update';
     // Alertes envoyées par les notifications natives (Configuration > Notifications)
     Plugin::registerClass(Alert::class, ['notificationtemplates_types' => true]);
 

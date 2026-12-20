@@ -32,7 +32,7 @@ Le paquet se télécharge sur la page [Releases](https://github.com/mars-ice-cre
 
 ```bash
 cd /var/www/glpi/plugins
-tar xjf glpi-vulnwatch-1.1.1.tar.bz2          # crée plugins/vulnwatch
+tar xjf glpi-vulnwatch-1.2.0.tar.bz2          # crée plugins/vulnwatch
 php bin/console plugin:install vulnwatch -u <admin>
 php bin/console plugin:activate vulnwatch
 ```
@@ -54,6 +54,7 @@ L'installation crée 16 tables `glpi_plugin_vulnwatch_*`, deux droits de profil,
 |---|---|---|
 | `vulnwatchCollect` | 1 h | flux, NVD, CVE.org, avis de distributions, KEV, EPSS : chaque connecteur est isolé, l'échec de l'un n'arrête pas les autres |
 | `vulnwatchAnalyze` | 1 h | rapprochement local, suivi des corrections, alertes et notifications |
+| `vulnwatchVerify` | 2 min | vérification des tickets de campagne passés en « Résolu » (inventaire forcé, puis clôture ou réouverture) ; ne fait rien s'il n'y a rien à vérifier |
 
 Commande manuelle : `php bin/console plugins:vulnwatch:run --step=collect|analyze|all`.
 
@@ -183,7 +184,36 @@ Dans la vue par CVE (ou sur la fiche d'une CVE, ou dans l'onglet d'un actif), on
 - Les actifs sont liés au ticket (lien natif), avec les CVE, la version relevée, la version corrigée et la raison de l'alerte.
 - Si un ticket ouvert existe déjà, le plugin ajoute un suivi qui ne liste que les nouveaux éléments, et le titre est mis à jour avec le nombre réel d'actifs. Les alertes déjà rattachées ne créent jamais de doublon.
 - Un ticket résolu ou clos ouvre une nouvelle campagne au besoin.
-- La correction est vérifiée au prochain inventaire de chaque actif.
+- La correction est vérifiée au prochain inventaire de chaque actif, ou tout de suite quand le technicien passe le ticket en « Résolu » (ci-dessous).
+
+## Vérification à la résolution (inventaire forcé)
+
+Quand le technicien passe un ticket de campagne en **Résolu**, VulnWatch vérifie le travail au lieu de le croire sur parole :
+
+1. Il demande un **inventaire immédiat** à l'agent de chaque poste concerné, exactement comme le bouton « Forcer l'inventaire » de GLPI (`GET /now` sur l'agent). Rien n'est installé ni exécuté sur les postes. La demande part de l'action automatique, pas pendant l'enregistrement du ticket.
+2. Dès que les inventaires sont revenus (ou au bout du délai, 2 h par défaut), il **relance l'analyse**.
+3. **Tout est corrigé** : suivi avec le bilan, solution approuvée, **ticket clos**.
+   **Il reste des postes** : suivi avec la liste et la raison pour chacun (« pas encore la bonne version (installée : 130.0, attendue : 131.0.2 ou plus) », « inventaire non reçu (l'agent a refusé la demande : ajouter le serveur GLPI à httpd-trust) », « aucun agent »…), solution refusée, **ticket remis en cours**. Le technicien corrige et repasse en « Résolu » : la vérification se relance.
+
+Aucun nouveau ticket n'est créé. Si le ticket est rouvert ou clos à la main pendant l'attente, la vérification s'annule sans rien toucher. Les risques acceptés comptent comme traités.
+
+**Échappatoire.** Quand le poste est bien corrigé mais que l'inventaire ne peut pas le montrer, le technicien le déclare dans l'onglet **VulnWatch** du ticket, ligne par ligne, avec ce qu'il a fait et constaté :
+- *Corrigé, mais l'inventaire remonte mal la version* : valable tant que l'inventaire remonte la même version ; tombe dès qu'une autre version remonte ;
+- *Corrigé, mais l'inventaire du poste est impossible* : valable jusqu'au prochain inventaire reçu, qui fait alors foi.
+
+Garde-fous :
+- **validation par une seconde personne** (activée par défaut) : la déclaration ne compte qu'une fois validée par un autre compte ayant le droit *Modifier* de VulnWatch ; on ne valide jamais sa propre déclaration ;
+- **durée maximale** de 90 jours (réglable), après quoi elle est à reconfirmer ;
+- tracée au journal des décisions (auteur, validateur, motif), affichée partout comme « Correction déclarée » (ou « à valider ») et listée dans le suivi de clôture ;
+- elle ne masque jamais une régression : elle tombe dès que l'alerte est corrigée ou close ;
+- les lignes déclarées restent comptées comme ouvertes dans les indicateurs ;
+- déclarer ou valider exige le droit *Modifier* de VulnWatch **et** le droit de modifier le ticket.
+
+Les suivis écrits par VulnWatch sont **privés** : noms de postes, versions, CVE et indices de configuration ne sont pas visibles du demandeur.
+
+**Côté agents** : serveur HTTP de GLPI Agent actif (par défaut), port 62354 ouvert **uniquement depuis l'IP du serveur GLPI** (règle de pare-feu), et adresse du serveur GLPI dans `httpd-trust`. Un poste éteint, hors VPN ou injoignable est signalé comme tel et n'est pas attendu. La vérification se désactive et le délai se règle dans la configuration.
+
+**Appels vers les agents** : l'adresse et le port d'un agent viennent de l'inventaire, donc du poste lui-même. Pour qu'un poste compromis ne puisse pas faire appeler une autre machine par le serveur GLPI, VulnWatch n'appelle que les **ports autorisés** (62354 par défaut) et les IP situées dans les **réseaux des postes** configurés (réseaux privés RFC 1918 par défaut). Le nom est résolu une fois et l'IP épinglée (pas de *DNS rebinding*), sans proxy ni redirection ; jamais d'adresse de lien local (dont les métadonnées cloud 169.254.169.254). L'appel est toujours `GET /now`, la réponse est ignorée. Un agent hors de ces règles est signalé « non autorisé » dans le suivi.
 
 ## Données transmises à l'extérieur
 
@@ -231,10 +261,13 @@ Toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la
 php tests/unit.php                                       # logique pure, sans GLPI
 php tests/load_classes.php /chemin/glpi                  # compatibilité des classes avec ce cœur GLPI
 php -S 127.0.0.2:8099 tests/fixture_router.php &         # serveur de jeux de test (NVD, CVE.org, OSV, Red Hat, MSRC, EPSS, KEV, flux)
+php -S 127.0.0.3:62354 tests/fake_agent.php &            # faux agent GLPI qui accepte la demande d'inventaire
+php -S 127.0.0.3:62355 tests/fake_agent.php &            # faux agent qui la refuse (403)
+echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de test → faux agents
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.1.1) : 148 tests unitaires et 151 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mises à jour 1.0.0 → 1.1.1 et 1.1.0 → 1.1.1 vérifiées sur les deux, pages contrôlées en navigateur sans erreur PHP.
+Résultats actuels (1.2.0) : 148 tests unitaires et 188 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.1.1 → 1.2.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

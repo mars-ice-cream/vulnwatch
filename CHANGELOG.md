@@ -2,6 +2,21 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions testées sur GLPI 11 et GLPI 12.
 
+## [1.2.0] – 2026-12-20
+
+### Ajouté
+- **Vérification à la résolution** : quand un ticket de campagne passe en « Résolu », VulnWatch demande un inventaire immédiat aux agents des postes concernés (comme « Forcer l'inventaire »), relance l'analyse, puis clôt le ticket si tout est corrigé ou le remet en cours avec un suivi qui liste ce qui reste et pourquoi (mauvaise version, agent injoignable, refus `httpd-trust`, pas d'agent). Aucun nouveau ticket.
+- **Correction déclarée** : dans le nouvel onglet VulnWatch du ticket, le technicien peut déclarer un poste corrigé quand l'inventaire ne peut pas le montrer (version mal remontée, inventaire impossible), avec un motif. Tracée, visible partout, elle tombe d'elle-même dès qu'un inventaire apporte une information nouvelle.
+- Action automatique `vulnwatchVerify` (toutes les 2 minutes) et réglages *Vérifier les tickets de campagne* / *Attente maximale des inventaires*.
+
+### Sécurité
+- **Appels vers les agents** : adresse et port venant du poste, VulnWatch n'appelle que les ports autorisés et les IP des réseaux de postes configurés, IP épinglée, sans proxy ni redirection, jamais de lien local.
+- **Correction déclarée** : validation par une seconde personne (par défaut), durée maximale de 90 jours, droit de modifier le ticket exigé.
+- **Suivis privés** : les suivis de campagne et de vérification ne sont plus visibles du demandeur.
+
+### Corrigé
+- Un poste mis à jour vers une version **encore vulnérable** restait compté hors de la campagne : le suivi passe désormais sur la nouvelle version, dans le même ticket.
+
 ## [1.1.1] – 2026-12-17
 
 Corrections issues d'une revue de sécurité. Mise à jour recommandée.

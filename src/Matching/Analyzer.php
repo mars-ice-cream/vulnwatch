@@ -372,6 +372,7 @@ final class Analyzer
         if ($others !== []) {
             $names = array_column($others, 'name');
             if (in_array(trim((string) $i['version_found']), array_map('trim', $names), true)) {
+                $this->carryCampaign($i, true);
                 // Même version toujours présente : GLPI a recréé l'enregistrement logiciel (ex. autre entité).
                 // Ce n'est pas une correction ; le suivi continue sur le nouvel enregistrement.
                 $this->stats['closed']++;
@@ -388,6 +389,7 @@ final class Analyzer
             $still = $DB->request(['COUNT' => 'c', 'FROM' => self::T_ITEMS, 'WHERE' => ['plugin_vulnwatch_cves_id' => $i['plugin_vulnwatch_cves_id'],
                 'itemtype' => $i['itemtype'], 'items_id' => $i['items_id'], 'state' => 'active', 'NOT' => ['id' => $i['id']]]])->current();
             if ((int) $still['c'] > 0) {
+                $this->carryCampaign($i);
                 $this->stats['closed']++;
                 return ['state' => 'closed', 'fix_kind' => 'updated', 'fix_detail' => mb_substr('Mis à jour (' . $i['version_found'] . ' → ' . implode(', ', $names) . ') mais la nouvelle version reste concernée', 0, 255),
                     'date_fixed' => $this->now, 'inventory_date' => $asset['last_inventory_update']];
@@ -404,5 +406,27 @@ final class Analyzer
         $this->stats['fixed']++;
         return ['state' => 'fixed', 'fix_kind' => 'removed', 'fix_detail' => 'Logiciel retiré (absent de l\'inventaire du ' . $asset['last_inventory_update'] . ')',
             'date_fixed' => $this->now, 'inventory_date' => $asset['last_inventory_update']];
+    }
+
+    /**
+     * Le suivi continue sur un autre rattachement (nouvelle version encore concernée, enregistrement
+     * recréé) : il reste dans la campagne, sinon le ticket croirait l'actif corrigé.
+     */
+    private function carryCampaign(array $i, bool $sameVersion = false): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $target = ['plugin_vulnwatch_cves_id' => $i['plugin_vulnwatch_cves_id'], 'itemtype' => $i['itemtype'], 'items_id' => $i['items_id'],
+            'state' => 'active', 'NOT' => ['id' => $i['id']]];
+        if ((int) ($i['plugin_vulnwatch_campaigns_id'] ?? 0) > 0) {
+            $DB->update(self::T_ITEMS, ['plugin_vulnwatch_campaigns_id' => (int) $i['plugin_vulnwatch_campaigns_id']], $target + ['plugin_vulnwatch_campaigns_id' => 0]);
+        }
+        // Même version, simple enregistrement recréé : une correction déclarée reste valable
+        if ($sameVersion && ($i['attest_kind'] ?? '') !== '') {
+            $keep = ['attest_kind', 'attest_reason', 'attest_users_id', 'attest_date', 'attest_version', 'attest_inventory_date', 'attest_validator_id', 'attest_validation_date'];
+            $DB->update(self::T_ITEMS, array_intersect_key($i, array_flip($keep)), $target + ['attest_kind' => '']);
+            $DB->update(self::T_ITEMS, ['attest_kind' => '', 'attest_reason' => null, 'attest_users_id' => 0, 'attest_date' => null, 'attest_version' => null,
+                'attest_inventory_date' => null, 'attest_validator_id' => 0, 'attest_validation_date' => null], ['id' => $i['id']]);
+        }
     }
 }

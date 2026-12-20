@@ -154,7 +154,7 @@ final class CveView
                 . "<td class='small' title='" . Ui::e($r['rule_text']) . "'>" . Ui::e(implode(' ; ', $reasons)) . '</td>'
                 . '<td>' . Ui::itemStateBadge($r['state'], (bool) $r['is_regression'])
                 . ($r['tickets_id'] ? ' <a href="' . Ui::e(\Ticket::getFormURLWithID((int) $r['tickets_id'])) . '">#' . (int) $r['tickets_id'] . '</a>' : '')
-                . RiskAcceptance::badge($r) . '</td>';
+                . RiskAcceptance::badge($r) . Verification::badge($r) . '</td>';
             echo '</tr>';
         }
         echo '</tbody></table></div></div></details>';
