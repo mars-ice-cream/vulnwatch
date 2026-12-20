@@ -212,6 +212,8 @@ return [
         `attest_date` timestamp NULL DEFAULT NULL,
         `attest_version` varchar(255) DEFAULT NULL,
         `attest_inventory_date` timestamp NULL DEFAULT NULL,
+        `attest_validator_id` int unsigned NOT NULL DEFAULT '0' COMMENT 'seconde personne qui a validé la déclaration',
+        `attest_validation_date` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`),
         UNIQUE KEY `unicity` (`plugin_vulnwatch_findings_id`, `itemtype`, `items_id`),
         KEY `item` (`itemtype`, `items_id`),

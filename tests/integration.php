@@ -694,6 +694,7 @@ section('Vérification par inventaire forcé');
 // Faux agents : php -S 127.0.0.3:62354 (répond) et :62355 (refuse, 403) ; VW-PC-V* → 127.0.0.3 dans /etc/hosts
 login('glpi', 4, 0, true);
 @unlink('/tmp/vw_agent_hits');
+Config::set(['verify_agent_networks' => '127.0.0.3/32', 'verify_agent_ports' => '62354,62355', 'attest_require_validation' => '1', 'attest_max_days' => '90']);
 $entC = $ent->getFromDBByCrit(['name' => 'VW Client C']) ? $ent->getID() : $ent->add(['name' => 'VW Client C', 'entities_id' => 0]);
 foreach (['VW-PC-V1', 'VW-PC-V2', 'VW-PC-V3'] as $n) {
     inventory($glpiUrl, pc($n, 'windows', [['Mozilla Firefox (x64 fr)', '128.0', 'Mozilla']]));
@@ -772,11 +773,26 @@ sleep(1);
 inventory($glpiUrl, pc('VW-PC-V1', 'windows', [['Mozilla Firefox (x64 fr)', '133.0', 'Mozilla']]));
 analyze();
 $solve();
+$p4a = Verification::process();
+$fu = $lastFu();
+check('verif_declaration', 'déclarations non validées : ne comptent pas, ticket rouvert', $p4a['concluded'] === 1 && $status() === Ticket::ASSIGNED
+    && str_contains($fu, 'en attente de validation'), [$p4a, $status(), $fu]);
+$v2item = (int) activeItem('VW-PC-V2', 'CVE-2024-9680')['id'];
+$v3item = (int) activeItem('VW-PC-V3', 'CVE-2024-9680')['id'];
+check('verif_declaration', 'on ne valide pas sa propre déclaration', Verification::validate([$v2item, $v3item])['done'] === 0);
+login('vw-rssi', 4, 0, true);
+check('verif_declaration', 'validation par une seconde personne', Verification::validate([$v2item, $v3item])['done'] === 2
+    && (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_decisionlogs', 'WHERE' => ['action' => 'attest_validated']])->current()['c'] === 2);
+login('glpi', 4, 0, true);
+Config::set(['verify_agent_networks' => '127.0.0.3/32', 'verify_agent_ports' => '62354,62355']);
+$solve();
 $p4 = Verification::process();
 $v = Verification::lastForTicket($tid);
 $fu = $lastFu();
 check('verif', 'deuxième « Résolu » : tout est corrigé ou déclaré → ticket clos', $p4['concluded'] === 1 && $v['status'] === 'closed' && $status() === Ticket::CLOSED, [$p4, $v['status'], $status()]);
 check('verif', 'suivi de clôture : bilan et corrections déclarées listées', str_contains($fu, 'vérification réussie') && str_contains($fu, '1/3') && str_contains($fu, 'déclaré') && str_contains($fu, 'ne répond plus depuis la migration'), $fu);
+$priv = $DB->request(['SELECT' => ['MIN' => 'is_private AS p'], 'FROM' => 'glpi_itilfollowups', 'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $tid, 'content' => ['LIKE', '%VulnWatch%']]])->current()['p'];
+check('verif', 'suivis VulnWatch privés (rien pour le demandeur)', (int) $priv === 1, $priv);
 check('verif', 'campagne fermée', (int) $DB->request(['FROM' => 'glpi_plugin_vulnwatch_campaigns', 'WHERE' => ['id' => $campC['id']]])->current()['is_open'] === 0);
 $sol = $DB->request(['FROM' => 'glpi_itilsolutions', 'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $tid], 'ORDER' => 'id DESC', 'LIMIT' => 1])->current();
 check('verif', 'solution approuvée (mécanisme natif)', (int) $sol['status'] === CommonITILValidation::ACCEPTED, $sol['status']);
@@ -797,6 +813,30 @@ analyze();
 Verification::revalidateAttestations();
 $x3 = activeItem('VW-PC-V3', 'CVE-2024-9680');
 check('verif_declaration', '« version mal remontée » : tombe quand une autre version vulnérable remonte', $x3 !== null && $x3['attest_kind'] === '', $x3);
+
+// Déclaration échue
+$okV3b = Verification::attest([(int) activeItem('VW-PC-V3', 'CVE-2024-9680')['id']], 'detection', 'Firefox vérifié à la main, version mal remontée');
+$DB->update('glpi_plugin_vulnwatch_findings_items', ['attest_date' => date('Y-m-d H:i:s', time() - 91 * 86400)], ['id' => (int) activeItem('VW-PC-V3', 'CVE-2024-9680')['id']]);
+Verification::revalidateAttestations();
+check('verif_declaration', 'déclaration de plus de 90 jours : tombe, à reconfirmer', $okV3b['done'] === 1 && activeItem('VW-PC-V3', 'CVE-2024-9680')['attest_kind'] === '');
+
+// Adresse et port d'agent venus du poste : contrôlés avant tout appel
+check('verif_ssrf', 'lien local / métadonnées cloud jamais appelés', !Verification::isAllowedAgentIp('169.254.169.254') && !Verification::isAllowedAgentIp('fe80::1'));
+check('verif_ssrf', 'IP hors des réseaux configurés refusée', !Verification::isAllowedAgentIp('10.0.0.5') && !Verification::isAllowedAgentIp('8.8.8.8') && Verification::isAllowedAgentIp('127.0.0.3'));
+$ask = new ReflectionMethod(Verification::class, 'askInventory');
+$ag = new Agent();
+$ag->getFromDBByCrit(['itemtype' => 'Computer', 'items_id' => computerId('VW-PC-V1')]);
+@unlink('/tmp/vw_agent_hits');
+$ag->fields['port'] = 8099;
+$rPort = $ask->invoke(null, $ag);
+Config::set(['verify_agent_networks' => '10.0.0.0/8']);
+$ag->fields['port'] = 62354;
+$rNet = $ask->invoke(null, $ag);
+check('verif_ssrf', 'port d\'agent non autorisé : aucun appel', $rPort[0] === 'blocked' && !file_exists('/tmp/vw_agent_hits'), $rPort);
+check('verif_ssrf', 'agent hors des réseaux autorisés : aucun appel', $rNet[0] === 'blocked' && str_contains($rNet[1], '127.0.0.3') && !file_exists('/tmp/vw_agent_hits'), $rNet);
+Config::set(['verify_agent_networks' => '127.0.0.3/32']);
+$rOk = $ask->invoke(null, $ag);
+check('verif_ssrf', 'agent autorisé : appel sur l\'IP épinglée', $rOk[0] === 'requested' && str_contains((string) @file_get_contents('/tmp/vw_agent_hits'), '/now'), $rOk);
 
 // Ticket rouvert ou clos à la main pendant l'attente : la décision reste au technicien
 $DB->update('glpi_plugin_vulnwatch_campaigns', ['is_open' => 1], ['id' => $campC['id']]);

@@ -41,6 +41,10 @@ final class Config
         'secrets_encrypted'    => '1',
         'verify_enabled'       => '1',
         'verify_timeout'       => '120',  // minutes d'attente des inventaires après « Résolu »
+        'verify_agent_ports'   => '62354', // ports d'agent que VulnWatch accepte d'appeler
+        'verify_agent_networks' => "10.0.0.0/8\n172.16.0.0/12\n192.168.0.0/16", // réseaux où peuvent se trouver les agents
+        'attest_require_validation' => '1', // une correction déclarée ne compte qu'une fois validée par une autre personne
+        'attest_max_days'      => '90',   // durée de vie maximale d'une correction déclarée
         'msrc_enabled'         => '1',
         'msrc_url'             => 'https://msrc.microsoft.com/csaf/advisories',
         // Flux officiels déjà proposés à l'installation

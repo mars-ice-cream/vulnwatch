@@ -201,9 +201,19 @@ Aucun nouveau ticket n'est créé. Si le ticket est rouvert ou clos à la main p
 - *Corrigé, mais l'inventaire remonte mal la version* : valable tant que l'inventaire remonte la même version ; tombe dès qu'une autre version remonte ;
 - *Corrigé, mais l'inventaire du poste est impossible* : valable jusqu'au prochain inventaire reçu, qui fait alors foi.
 
-La déclaration compte comme corrigée à la vérification suivante, mais elle est tracée au nom du technicien (journal des décisions), affichée partout comme « Correction déclarée » et listée dans le suivi de clôture. Elle ne masque jamais une régression : elle tombe dès que l'alerte est corrigée ou close. Il faut le droit *Modifier* de VulnWatch.
+Garde-fous :
+- **validation par une seconde personne** (activée par défaut) : la déclaration ne compte qu'une fois validée par un autre compte ayant le droit *Modifier* de VulnWatch ; on ne valide jamais sa propre déclaration ;
+- **durée maximale** de 90 jours (réglable), après quoi elle est à reconfirmer ;
+- tracée au journal des décisions (auteur, validateur, motif), affichée partout comme « Correction déclarée » (ou « à valider ») et listée dans le suivi de clôture ;
+- elle ne masque jamais une régression : elle tombe dès que l'alerte est corrigée ou close ;
+- les lignes déclarées restent comptées comme ouvertes dans les indicateurs ;
+- déclarer ou valider exige le droit *Modifier* de VulnWatch **et** le droit de modifier le ticket.
 
-**Côté agents** : serveur HTTP de GLPI Agent actif (par défaut), port 62354 ouvert depuis le serveur GLPI, et adresse du serveur GLPI dans `httpd-trust`. Un poste éteint, hors VPN ou injoignable est signalé comme tel et n'est pas attendu. La vérification se désactive et le délai se règle dans la configuration.
+Les suivis écrits par VulnWatch sont **privés** : noms de postes, versions, CVE et indices de configuration ne sont pas visibles du demandeur.
+
+**Côté agents** : serveur HTTP de GLPI Agent actif (par défaut), port 62354 ouvert **uniquement depuis l'IP du serveur GLPI** (règle de pare-feu), et adresse du serveur GLPI dans `httpd-trust`. Un poste éteint, hors VPN ou injoignable est signalé comme tel et n'est pas attendu. La vérification se désactive et le délai se règle dans la configuration.
+
+**Appels vers les agents** : l'adresse et le port d'un agent viennent de l'inventaire, donc du poste lui-même. Pour qu'un poste compromis ne puisse pas faire appeler une autre machine par le serveur GLPI, VulnWatch n'appelle que les **ports autorisés** (62354 par défaut) et les IP situées dans les **réseaux des postes** configurés (réseaux privés RFC 1918 par défaut). Le nom est résolu une fois et l'IP épinglée (pas de *DNS rebinding*), sans proxy ni redirection ; jamais d'adresse de lien local (dont les métadonnées cloud 169.254.169.254). L'appel est toujours `GET /now`, la réponse est ignorée. Un agent hors de ces règles est signalé « non autorisé » dans le suivi.
 
 ## Données transmises à l'extérieur
 
@@ -257,7 +267,7 @@ echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de t
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.2.0) : 148 tests unitaires et 178 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.1.1 → 1.2.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
+Résultats actuels (1.2.0) : 148 tests unitaires et 188 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.1.1 → 1.2.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

@@ -423,10 +423,10 @@ final class Analyzer
         }
         // Même version, simple enregistrement recréé : une correction déclarée reste valable
         if ($sameVersion && ($i['attest_kind'] ?? '') !== '') {
-            $keep = ['attest_kind', 'attest_reason', 'attest_users_id', 'attest_date', 'attest_version', 'attest_inventory_date'];
+            $keep = ['attest_kind', 'attest_reason', 'attest_users_id', 'attest_date', 'attest_version', 'attest_inventory_date', 'attest_validator_id', 'attest_validation_date'];
             $DB->update(self::T_ITEMS, array_intersect_key($i, array_flip($keep)), $target + ['attest_kind' => '']);
             $DB->update(self::T_ITEMS, ['attest_kind' => '', 'attest_reason' => null, 'attest_users_id' => 0, 'attest_date' => null, 'attest_version' => null,
-                'attest_inventory_date' => null], ['id' => $i['id']]);
+                'attest_inventory_date' => null, 'attest_validator_id' => 0, 'attest_validation_date' => null], ['id' => $i['id']]);
         }
     }
 }

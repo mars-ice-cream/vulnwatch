@@ -167,7 +167,8 @@ final class Campaign
     private static function appendFollowup(int $ticketId, array $new): void
     {
         $fu = new ITILFollowup();
-        $fu->add(['itemtype' => Ticket::class, 'items_id' => $ticketId, 'is_private' => 0,
+        // Privé : postes, versions et CVE sont des informations de reconnaissance, pas pour le demandeur
+        $fu->add(['itemtype' => Ticket::class, 'items_id' => $ticketId, 'is_private' => 1,
             'content' => '<p>VulnWatch : nouveaux éléments rattachés à cette campagne.</p>' . self::renderContent($new, null, false)]);
     }
 

@@ -84,6 +84,8 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_findings_items', 'attest_date', 'timestamp NULL DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_version', 'varchar(255) DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_inventory_date', 'timestamp NULL DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_validator_id', "int unsigned NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'attest_validation_date', 'timestamp NULL DEFAULT NULL'],
         [$c, 'msrc_status', "varchar(16) NOT NULL DEFAULT 'pending'"],
         [$c, 'msrc_error', 'text'],
         [$c, 'msrc_fetched_at', 'timestamp NULL DEFAULT NULL'],

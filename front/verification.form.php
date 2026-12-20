@@ -7,13 +7,21 @@ Session::checkRight(Menu::$rightname, UPDATE);
 
 $ticket = new Ticket();
 $ticketId = (int) ($_POST['tickets_id'] ?? 0);
-if (!$ticket->getFromDB($ticketId) || !$ticket->can($ticketId, READ)) {
+if (!$ticket->getFromDB($ticketId) || !$ticket->can($ticketId, UPDATE)) {
     Html::displayRightError();
 }
 // Seules les lignes encore ouvertes de CE ticket de campagne sont acceptées
 $allowed = array_map('intval', array_column(Verification::openItems(Verification::campaignsOfTicket($ticketId)), 'id'));
 
-if (isset($_POST['withdraw'])) {
+if (isset($_POST['validate'])) {
+    $id = (int) $_POST['validate'];
+    $r = in_array($id, $allowed, true) ? Verification::validate([$id]) : ['done' => 0];
+    if ($r['done'] === 1) {
+        Session::addMessageAfterRedirect(__('Déclaration validée.', 'vulnwatch'));
+    } else {
+        Session::addMessageAfterRedirect(__('Validation impossible : on ne valide pas sa propre déclaration.', 'vulnwatch'), false, ERROR);
+    }
+} elseif (isset($_POST['withdraw'])) {
     $id = (int) $_POST['withdraw'];
     if (in_array($id, $allowed, true) && Verification::withdraw($id)) {
         Session::addMessageAfterRedirect(__('Déclaration retirée : la ligne redevient à traiter.', 'vulnwatch'));

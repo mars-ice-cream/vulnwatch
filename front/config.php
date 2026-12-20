@@ -17,7 +17,7 @@ if (!empty($_POST)) {
         $in = array_intersect_key($_POST, Config::DEFAULTS);
         unset($in['official_feeds_seeded'], $in['nvd_last_sync'], $in['nvd_incr_window_end'], $in['nvd_incr_index'], $in['kev_last_sync'], $in['kev_last_error'],
             $in['epss_last_error'], $in['alerts_initialized'], $in['secrets_encrypted']);
-        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled'] as $b) {
+        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled', 'attest_require_validation'] as $b) {
             $in[$b] = !empty($_POST[$b]) ? '1' : '0';
         }
         foreach (Config::SECRETS as $secret) {
@@ -28,6 +28,18 @@ if (!empty($_POST)) {
         $in['nvd_mode'] = in_array($in['nvd_mode'] ?? '', ['referenced', 'incremental'], true) ? $in['nvd_mode'] : 'referenced';
         $in['stale_days'] = (string) max(1, min(365, (int) ($in['stale_days'] ?? 30)));
         $in['verify_timeout'] = (string) max(5, min(1440, (int) ($in['verify_timeout'] ?? 120)));
+        $in['attest_max_days'] = (string) max(1, min(365, (int) ($in['attest_max_days'] ?? 90)));
+        $in['verify_agent_ports'] = implode(',', array_unique(array_filter(array_map('intval', preg_split('/[\s,;]+/', (string) ($in['verify_agent_ports'] ?? '62354')) ?: []), static fn($p) => $p > 0 && $p < 65536))) ?: '62354';
+        // Réseaux d'agents : CIDR valides uniquement ; « 0.0.0.0/0 » et « ::/0 » refusés (tout Internet)
+        $nets = [];
+        foreach (preg_split('/[\s,;]+/', (string) ($in['verify_agent_networks'] ?? '')) ?: [] as $c) {
+            [$ip, $bits] = array_pad(explode('/', $c, 2), 2, null);
+            $bin = @inet_pton((string) $ip);
+            if ($bin !== false && $bits !== null && ctype_digit($bits) && (int) $bits >= 8 && (int) $bits <= strlen($bin) * 8) {
+                $nets[] = $ip . '/' . (int) $bits;
+            }
+        }
+        $in['verify_agent_networks'] = implode("\n", array_unique($nets));
         $in['http_timeout'] = (string) max(3, min(120, (int) ($in['http_timeout'] ?? 20)));
         $in['http_max_bytes'] = (string) max(65536, min(52428800, (int) ($in['http_max_bytes'] ?? 5242880)));
         $in['http_allowed_ports'] = implode(',', array_filter(array_map('intval', explode(',', (string) ($in['http_allowed_ports'] ?? '80,443'))), static fn($p) => $p > 0 && $p < 65536));
@@ -76,6 +88,10 @@ echo "</table><h3>Vérification des campagnes</h3><p class='small'>Quand un tick
     . "Côté agent : serveur HTTP actif (port 62354 par défaut), joignable depuis le serveur GLPI, et adresse du serveur GLPI dans <code>httpd-trust</code>. "
     . "Nécessite l'action automatique <code>vulnwatchVerify</code> (toutes les 2 minutes).</p><table class='table table-sm w-auto'>";
 echo "<tr><td>Vérifier les tickets de campagne au passage en « Résolu »</td><td><input type='checkbox' class='form-check-input' name='verify_enabled' value='1'{$chk('verify_enabled')}></td></tr>";
+echo "<tr><td>Ports d'agent autorisés<br><span class='small text-muted'>l'adresse et le port d'un agent viennent du poste lui-même : VulnWatch n'appelle que ces ports</span></td><td><input class='form-control' name='verify_agent_ports' value='{$v('verify_agent_ports')}'></td></tr>";
+echo "<tr><td>Réseaux des postes (CIDR, un par ligne)<br><span class='small text-muted'>VulnWatch n'appelle un agent que si son IP est dans ces réseaux ; jamais de lien local ni de proxy</span></td><td><textarea class='form-control' name='verify_agent_networks' rows='3'>{$v('verify_agent_networks')}</textarea></td></tr>";
+echo "<tr><td>Correction déclarée : validation par une seconde personne</td><td><input type='checkbox' class='form-check-input' name='attest_require_validation' value='1'{$chk('attest_require_validation')}></td></tr>";
+echo "<tr><td>Correction déclarée : durée maximale (jours)</td><td><input class='form-control' type='number' name='attest_max_days' value='{$v('attest_max_days')}'></td></tr>";
 echo "<tr><td>Attente maximale des inventaires (minutes)<br><span class='small text-muted'>passé ce délai, les postes sans nouvel inventaire comptent comme non vérifiés</span></td><td><input class='form-control' type='number' name='verify_timeout' value='{$v('verify_timeout')}'></td></tr>";
 echo "</table><h3>Sécurité des récupérations</h3><table class='table table-sm w-auto'>";
 echo "<tr><td>Délai maximal (s)</td><td><input class='form-control' type='number' name='http_timeout' value='{$v('http_timeout')}'></td></tr>";

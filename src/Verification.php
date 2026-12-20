@@ -4,7 +4,6 @@ namespace GlpiPlugin\Vulnwatch;
 
 use Agent;
 use GlpiPlugin\Vulnwatch\Matching\Analyzer;
-use GuzzleHttp\Exception\ClientException;
 use ITILFollowup;
 use Session;
 use Ticket;
@@ -137,7 +136,7 @@ final class Verification
         foreach (self::openItems(self::campaignsOfTicket((int) $v['tickets_id'])) as $i) {
             $key = $i['itemtype'] . '|' . $i['items_id'];
             // Correction déclarée, ou agent absent / injoignable : on n'attend pas un inventaire qui ne viendra pas
-            if ($i['attest_kind'] !== '' || (isset($requests[$key]) && $requests[$key]['answer'] !== 'requested')) {
+            if (self::isEffective($i) || (isset($requests[$key]) && $requests[$key]['answer'] !== 'requested')) {
                 continue;
             }
             $asset = Inventory::assetState($i['itemtype'], (int) $i['items_id']);
@@ -167,40 +166,112 @@ final class Verification
     }
 
     /**
-     * Même appel que le bouton « Forcer l'inventaire » de GLPI (GET /now sur l'agent), en distinguant
-     * un refus de l'agent (httpd-trust) d'un agent injoignable, avec des délais courts.
+     * Même appel que le bouton « Forcer l'inventaire » de GLPI (GET /now sur l'agent), mais l'adresse et le
+     * port venant de l'inventaire (donc du poste lui-même), ils sont contrôlés avant tout appel :
+     * port dans la liste autorisée, IP résolue dans un réseau autorisé, IP épinglée (pas de DNS rebinding),
+     * pas de proxy ni de redirection, délais courts, réponse ignorée.
      * @return array{0:string, 1:string}
      */
     private static function askInventory(Agent $agent): array
     {
-        /** @var array $CFG_GLPI */
-        global $CFG_GLPI;
-        $refused = null;
-        foreach ($agent->getAgentURLs() as $url) {
-            try {
-                if (class_exists(\Glpi\Toolbox\HttpClient::class)) {
-                    // GLPI 12 : client HTTP de GLPI, contexte Agent (mêmes règles proxy / réseaux privés que le bouton natif)
-                    (new \Glpi\Toolbox\HttpClient(context: Agent::class, options: ['base_uri' => $url, 'timeout' => 10]))->get('now');
+        $port = (int) ($agent->fields['port'] ?? 0) ?: Agent::DEFAULT_PORT;
+        if (!in_array($port, self::allowedPorts(), true)) {
+            return ['blocked', 'Port d\'agent ' . $port . ' non autorisé (configuration VulnWatch)'];
+        }
+        $targets = [];
+        $rejected = [];
+        foreach ($agent->guessAddresses() as $host) {
+            $host = trim((string) $host, " []\t");
+            if ($host === '' || !preg_match('/^[A-Za-z0-9.:_-]{1,253}$/', $host)) {
+                continue;
+            }
+            foreach (self::resolve($host) as $ip) {
+                if (self::isAllowedAgentIp($ip)) {
+                    $targets[$host . '|' . $ip] = [$host, $ip];
                 } else {
-                    $options = ['base_uri' => $url, 'connect_timeout' => 5, 'timeout' => 10];
-                    if (in_array(Agent::class, $CFG_GLPI['proxy_exclusions'] ?? [], true)) {
-                        $options['proxy_excluded'] = true;
-                    }
-                    \Toolbox::getGuzzleClient($options)->request('GET', 'now');
+                    $rejected[$ip] = true;
                 }
-                return ['requested', 'Inventaire demandé le ' . date('d/m/Y H:i')];
-            } catch (ClientException $e) {
-                $refused = $e->getResponse()->getStatusCode();
-            } catch (\Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface $e) {
-                $refused = $e->getResponse()->getStatusCode();
-            } catch (\Throwable) {
-                // adresse suivante (nom, IP, http puis https)
+            }
+        }
+        if ($targets === []) {
+            return $rejected === []
+                ? ['unreachable', 'Adresse de l\'agent introuvable (nom non résolu, aucune IP connue)']
+                : ['blocked', 'Adresse de l\'agent hors des réseaux autorisés (' . implode(', ', array_slice(array_keys($rejected), 0, 3)) . ')'];
+        }
+        $refused = null;
+        foreach ($targets as [$host, $ip]) {
+            foreach (['http', 'https'] as $scheme) {
+                $code = self::httpGetPinned($scheme, $host, $ip, $port);
+                if ($code >= 200 && $code < 300) {
+                    return ['requested', 'Inventaire demandé le ' . date('d/m/Y H:i')];
+                }
+                if ($code >= 400 && $code < 500) {
+                    $refused = $code;
+                }
             }
         }
         if ($refused !== null) {
             return ['refused', 'L\'agent a refusé la demande (HTTP ' . $refused . ') : ajouter le serveur GLPI à httpd-trust'];
         }
-        return ['unreachable', 'Agent injoignable (éteint, hors réseau ou port ' . ((int) ($agent->fields['port'] ?? 0) ?: Agent::DEFAULT_PORT) . ' filtré)'];
+        return ['unreachable', 'Agent injoignable (éteint, hors réseau ou port ' . $port . ' filtré)'];
+    }
+
+    /** @return list<int> */
+    public static function allowedPorts(): array
+    {
+        return array_values(array_filter(array_map('intval', preg_split('/[\s,;]+/', Config::get('verify_agent_ports')) ?: []), static fn($p) => $p > 0 && $p < 65536));
+    }
+
+    public static function isAllowedAgentIp(string $ip): bool
+    {
+        $bin = @inet_pton($ip);
+        if ($bin === false) {
+            return false;
+        }
+        // Jamais : link-local (dont métadonnées cloud 169.254.169.254), multicast, adresse non spécifiée
+        foreach (['169.254.0.0/16', '224.0.0.0/4', '0.0.0.0/8', 'fe80::/10', 'ff00::/8', '::/128'] as $deny) {
+            if (Http\SafeHttpClient::ipInCidr($ip, $deny)) {
+                return false;
+            }
+        }
+        foreach (preg_split('/[\s,;]+/', Config::get('verify_agent_networks')) ?: [] as $cidr) {
+            if ($cidr !== '' && Http\SafeHttpClient::ipInCidr($ip, $cidr)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return list<string> */
+    private static function resolve(string $host): array
+    {
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return [$host];
+        }
+        return array_values(array_unique(@gethostbynamel($host) ?: []));
+    }
+
+    /** Code HTTP de GET /now sur l'IP épinglée, 0 si pas de réponse. */
+    private static function httpGetPinned(string $scheme, string $host, string $ip, int $port): int
+    {
+        $urlHost = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? '[' . $host . ']' : $host;
+        $pin = str_contains($ip, ':') ? '[' . $ip . ']' : $ip;
+        $ch = curl_init();
+        curl_setopt_array($ch, [
+            CURLOPT_URL            => $scheme . '://' . $urlHost . ':' . $port . '/now',
+            CURLOPT_RESOLVE        => [$host . ':' . $port . ':' . $pin],
+            CURLOPT_PROXY          => '',
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_USERAGENT      => 'GLPI-VulnWatch',
+            CURLOPT_WRITEFUNCTION  => static fn($c, string $chunk): int => strlen($chunk) > 65536 ? 0 : strlen($chunk), // réponse ignorée
+        ]);
+        curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        return $code;
     }
 
     private static function conclude(array $v): void
@@ -214,7 +285,7 @@ final class Verification
         foreach (self::openItems($campaignIds) as $i) {
             $key = $i['itemtype'] . '|' . $i['items_id'];
             $asset = Inventory::assetState($i['itemtype'], (int) $i['items_id']);
-            if ($i['attest_kind'] !== '') {
+            if (self::isEffective($i)) {
                 $declared[$key] = $i + ['asset' => $asset['name']];
                 continue;
             }
@@ -225,7 +296,8 @@ final class Verification
         $ok = $remaining === [];
         $html = self::renderResult($ok, $summary, $remaining, $declared);
         $fu = new ITILFollowup();
-        $input = ['itemtype' => Ticket::class, 'items_id' => (int) $v['tickets_id'], 'is_private' => 0, 'content' => $html, 'users_id' => 0];
+        $input = ['itemtype' => Ticket::class, 'items_id' => (int) $v['tickets_id'], 'is_private' => 1, 'content' => $html, 'users_id' => 0];
+        // Suivis privés : postes, versions, CVE et indices de configuration ne regardent pas le demandeur.
         // Mécanisme natif : « add_close » approuve la solution et clôt, « add_reopen » la refuse et
         // rouvre le ticket (En cours s'il est attribué, Nouveau sinon)
         $input[$ok ? 'add_close' : 'add_reopen'] = 1;
@@ -269,11 +341,42 @@ final class Verification
             }
             $asset = Inventory::assetState($i['itemtype'], (int) $i['items_id']);
             $DB->update(self::ITEMS, ['attest_kind' => $kind, 'attest_reason' => mb_substr($reason, 0, 2000), 'attest_users_id' => (int) Session::getLoginUserID(),
-                'attest_date' => $now, 'attest_version' => mb_substr((string) $i['version_found'], 0, 255), 'attest_inventory_date' => $asset['last_inventory_update']], ['id' => $i['id']]);
+                'attest_date' => $now, 'attest_version' => mb_substr((string) $i['version_found'], 0, 255), 'attest_inventory_date' => $asset['last_inventory_update'], 'attest_validator_id' => 0, 'attest_validation_date' => null], ['id' => $i['id']]);
             Logger::decision('attest_' . $kind, 'finding_item', (int) $i['id'], ['reason' => $reason, 'version' => $i['version_found']], (int) $i['entities_id']);
             $done++;
         }
         return ['done' => $done, 'skipped' => $skipped, 'error' => null];
+    }
+
+    /**
+     * Validation par une seconde personne (si la configuration l'exige) : autre compte que l'auteur,
+     * droit Modifier de VulnWatch dans l'entité de l'actif.
+     * @param list<int> $itemIds
+     */
+    public static function validate(array $itemIds): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $me = (int) Session::getLoginUserID();
+        $done = 0;
+        $skipped = 0;
+        foreach ($DB->request(['FROM' => self::ITEMS, 'WHERE' => ['id' => array_map('intval', $itemIds) ?: [0], 'NOT' => ['attest_kind' => '']]]) as $i) {
+            if ((int) $i['attest_users_id'] === $me || (int) $i['attest_validator_id'] > 0 || !in_array($i['state'], self::OPEN_STATES, true)
+                || !Session::haveAccessToEntity((int) $i['entities_id']) || !self::canAct($i['itemtype'], (int) $i['items_id'])) {
+                $skipped++;
+                continue;
+            }
+            $DB->update(self::ITEMS, ['attest_validator_id' => $me, 'attest_validation_date' => date('Y-m-d H:i:s')], ['id' => $i['id']]);
+            Logger::decision('attest_validated', 'finding_item', (int) $i['id'], ['author' => (int) $i['attest_users_id']], (int) $i['entities_id']);
+            $done++;
+        }
+        return ['done' => $done, 'skipped' => $skipped];
+    }
+
+    /** La déclaration compte : présente et, si exigé, validée par une seconde personne. */
+    public static function isEffective(array $i): bool
+    {
+        return ($i['attest_kind'] ?? '') !== '' && (!Config::getBool('attest_require_validation') || (int) ($i['attest_validator_id'] ?? 0) > 0);
     }
 
     public static function withdraw(int $itemId, string $why = 'Retirée par un technicien'): bool
@@ -303,8 +406,11 @@ final class Verification
             'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
             'WHERE' => ['NOT' => ['i.attest_kind' => '']]]) as $i) {
             $why = null;
+            $maxDays = max(1, Config::getInt('attest_max_days'));
             if (!in_array($i['state'], self::OPEN_STATES, true)) {
                 $why = 'Alerte corrigée ou close : déclaration plus nécessaire';
+            } elseif ($i['attest_date'] !== null && strtotime((string) $i['attest_date']) < time() - $maxDays * 86400) {
+                $why = sprintf('Déclaration échue (plus de %d jours) : à reconfirmer', $maxDays);
             } elseif ($i['attest_kind'] === 'no_inventory') {
                 $asset = Inventory::assetState($i['itemtype'], (int) $i['items_id']);
                 if ($asset['last_inventory_update'] !== null && ($i['attest_inventory_date'] === null
@@ -327,7 +433,7 @@ final class Verification
         /** @var \DBmysql $DB */
         global $DB;
         $DB->update(self::ITEMS, ['attest_kind' => '', 'attest_reason' => null, 'attest_users_id' => 0, 'attest_date' => null, 'attest_version' => null,
-            'attest_inventory_date' => null], ['id' => $i['id']]);
+            'attest_inventory_date' => null, 'attest_validator_id' => 0, 'attest_validation_date' => null], ['id' => $i['id']]);
         Logger::decision('attest_cleared', 'finding_item', (int) $i['id'], ['why' => $why, 'was' => $i['attest_kind']], (int) $i['entities_id']);
     }
 
@@ -355,8 +461,8 @@ final class Verification
     {
         $out = [];
         foreach (self::openItems($campaignIds) as $i) {
-            if ($i['attest_kind'] !== '') {
-                continue; // correction déclarée : rien à demander à cet agent pour cette ligne
+            if (self::isEffective($i)) {
+                continue; // correction déclarée et validée : rien à demander à cet agent pour cette ligne
             }
             $key = $i['itemtype'] . '|' . $i['items_id'];
             $out[$key] ??= ['itemtype' => $i['itemtype'], 'items_id' => (int) $i['items_id'], 'name' => Inventory::assetState($i['itemtype'], (int) $i['items_id'])['name']];
@@ -395,10 +501,10 @@ final class Verification
         global $DB;
         $s = ['total' => 0, 'fixed' => 0, 'accepted' => 0, 'open' => 0, 'declared' => 0];
         $seen = [];
-        foreach ($DB->request(['SELECT' => ['itemtype', 'items_id', 'state', 'plugin_vulnwatch_exceptions_id', 'attest_kind'], 'FROM' => self::ITEMS,
+        foreach ($DB->request(['SELECT' => ['itemtype', 'items_id', 'state', 'plugin_vulnwatch_exceptions_id', 'attest_kind', 'attest_validator_id'], 'FROM' => self::ITEMS,
             'WHERE' => ['plugin_vulnwatch_campaigns_id' => $campaignIds ?: [0]]]) as $r) {
             $key = $r['itemtype'] . '|' . $r['items_id'];
-            $rank = (int) $r['plugin_vulnwatch_exceptions_id'] > 0 ? 1 : (in_array($r['state'], self::OPEN_STATES, true) ? ($r['attest_kind'] !== '' ? 2 : 3) : 0);
+            $rank = (int) $r['plugin_vulnwatch_exceptions_id'] > 0 ? 1 : (in_array($r['state'], self::OPEN_STATES, true) ? (self::isEffective($r) ? 2 : 3) : 0);
             $seen[$key] = max($seen[$key] ?? 0, $rank); // l'état le plus défavorable de l'actif l'emporte
         }
         foreach ($seen as $rank) {
@@ -441,7 +547,7 @@ final class Verification
     {
         $fu = new ITILFollowup();
         // _no_reopen : un suivi d'information ne doit pas sortir le ticket de « Résolu »
-        $fu->add(['itemtype' => Ticket::class, 'items_id' => $ticketId, 'is_private' => 0, 'content' => $html, 'users_id' => 0, '_no_reopen' => 1]);
+        $fu->add(['itemtype' => Ticket::class, 'items_id' => $ticketId, 'is_private' => 1, 'content' => $html, 'users_id' => 0, '_no_reopen' => 1]);
     }
 
     /** @param array<string, array<string,mixed>> $requests */
@@ -479,7 +585,9 @@ final class Verification
             foreach ($remaining as $rows) {
                 $first = $rows[0];
                 $cves = implode(', ', array_unique(array_column($rows, 'cve_id')));
-                if (!$first['fresh']) {
+                if ($first['attest_kind'] !== '') {
+                    $why = 'correction déclarée par ' . getUserName((int) $first['attest_users_id']) . ', en attente de validation par une autre personne';
+                } elseif (!$first['fresh']) {
                     $why = 'inventaire non reçu' . ($first['request'] ? ' (' . $first['request']['detail'] . ')' : '');
                 } elseif ($first['state'] === 'unverified') {
                     $why = 'nouvelle version non exploitable : ' . ($first['fix_detail'] ?? '?');
@@ -494,7 +602,10 @@ final class Verification
         if ($declared !== []) {
             $html .= '<p>Corrections déclarées (non confirmées par l\'inventaire) :</p><ul>';
             foreach ($declared as $d) {
-                $html .= '<li>' . $h($d['asset']) . ' — ' . $h(self::ATTEST_KINDS[$d['attest_kind']] ?? $d['attest_kind']) . ' : ' . $h($d['attest_reason']) . '</li>';
+                $who = 'déclaré par ' . getUserName((int) $d['attest_users_id'])
+                    . ((int) $d['attest_validator_id'] > 0 ? ', validé par ' . getUserName((int) $d['attest_validator_id']) : '');
+                $html .= '<li>' . $h($d['asset']) . ' — ' . $h(self::ATTEST_KINDS[$d['attest_kind']] ?? $d['attest_kind']) . ' : ' . $h($d['attest_reason'])
+                    . ' (' . $h($who) . ')</li>';
             }
             $html .= '</ul>';
         }
@@ -507,8 +618,12 @@ final class Verification
         if (($r['attest_kind'] ?? '') === '') {
             return '';
         }
-        $title = sprintf("%s\nMotif : %s\nDéclaré par %s le %s\nTombe dès qu'un inventaire apporte une information nouvelle.",
-            self::ATTEST_KINDS[$r['attest_kind']] ?? $r['attest_kind'], $r['attest_reason'], getUserName((int) $r['attest_users_id']), $r['attest_date']);
-        return " <span class='badge bg-info text-dark' title='" . Ui::e($title) . "'>Correction déclarée</span>";
+        $validated = (int) ($r['attest_validator_id'] ?? 0) > 0;
+        $title = sprintf("%s\nMotif : %s\nDéclaré par %s le %s\n%s\nTombe dès qu'un inventaire apporte une information nouvelle, et au plus tard après %d jours.",
+            self::ATTEST_KINDS[$r['attest_kind']] ?? $r['attest_kind'], $r['attest_reason'], getUserName((int) $r['attest_users_id']), $r['attest_date'],
+            $validated ? 'Validé par ' . getUserName((int) $r['attest_validator_id']) . ' le ' . $r['attest_validation_date'] : 'Non validé', Config::getInt('attest_max_days'));
+        return self::isEffective($r)
+            ? " <span class='badge bg-info text-dark' title='" . Ui::e($title) . "'>Correction déclarée</span>"
+            : " <span class='badge bg-warning text-dark' title='" . Ui::e($title) . "'>Correction déclarée, à valider</span>";
     }
 }

@@ -41,7 +41,10 @@ final class TicketTab extends Compat\PluginRightItem
     {
         $ticketId = (int) $ticket->getID();
         $campaigns = Verification::campaignsOfTicket($ticketId);
-        $canAct = Session::haveRight(self::$rightname, UPDATE);
+        // Déclarer engage le traitement du ticket : droit Modifier de VulnWatch ET droit de modifier ce ticket
+        $canAct = Session::haveRight(self::$rightname, UPDATE) && $ticket->can($ticketId, UPDATE);
+        $me = (int) Session::getLoginUserID();
+        $needValidation = Config::getBool('attest_require_validation');
         $v = Verification::lastForTicket($ticketId);
 
         echo "<div class='p-3'>";
@@ -90,7 +93,12 @@ final class TicketTab extends Compat\PluginRightItem
                 . ($r['state'] === 'unverified' ? '<div class="small text-muted">' . Ui::e($r['fix_detail']) . '</div>' : '') . '</td>';
             echo '<td>' . Ui::e($r['fixed_version'] ?: '—') . '</td><td>';
             if ($r['attest_kind'] !== '') {
-                echo Verification::badge($r) . '<div class="small">' . Ui::e($r['attest_reason']) . '</div>';
+                echo Verification::badge($r) . '<div class="small">' . Ui::e($r['attest_reason']) . ' — ' . Ui::e(getUserName((int) $r['attest_users_id'])) . '</div>';
+                if ($canAct && !Verification::isEffective($r) && (int) $r['attest_users_id'] !== $me) {
+                    echo "<button type='submit' formnovalidate class='btn btn-sm btn-outline-success me-2' name='validate' value='" . (int) $r['id'] . "'>" . __('Valider', 'vulnwatch') . '</button>';
+                } elseif ($canAct && !Verification::isEffective($r)) {
+                    echo "<div class='small text-muted'>" . __('À faire valider par une autre personne', 'vulnwatch') . '</div>';
+                }
                 if ($canAct) {
                     echo "<button type='submit' formnovalidate class='btn btn-link btn-sm p-0' name='withdraw' value='" . (int) $r['id'] . "'>" . __('Retirer', 'vulnwatch') . '</button>';
                 }
@@ -100,7 +108,9 @@ final class TicketTab extends Compat\PluginRightItem
         echo '</tbody></table></div>';
         if ($canAct) {
             echo "<div class='card card-body bg-light'><strong>" . __('Le poste est corrigé mais l\'inventaire ne le montre pas ?', 'vulnwatch') . '</strong>'
-                . "<p class='small mb-2'>" . __('Déclarez la correction pour les lignes cochées. Elle est tracée à votre nom, reste visible comme « Correction déclarée », compte comme corrigée à la prochaine vérification, et tombe d\'elle-même dès qu\'un inventaire apporte une information nouvelle (nouvel inventaire pour « inventaire impossible », autre version remontée pour « version mal remontée »).', 'vulnwatch') . '</p>';
+                . "<p class='small mb-2'>" . __('Déclarez la correction pour les lignes cochées. Elle est tracée à votre nom, reste visible comme « Correction déclarée », compte comme corrigée à la prochaine vérification, et tombe d\'elle-même dès qu\'un inventaire apporte une information nouvelle (nouvel inventaire pour « inventaire impossible », autre version remontée pour « version mal remontée »), et au plus tard au bout de ', 'vulnwatch')
+                . (int) Config::getInt('attest_max_days') . __(' jours.', 'vulnwatch')
+                . ($needValidation ? ' ' . __('Elle ne compte qu\'après validation par une autre personne ayant le droit Modifier de VulnWatch.', 'vulnwatch') : '') . '</p>';
             echo "<div class='d-flex flex-wrap gap-2 align-items-start'><select name='kind' class='form-select form-select-sm w-auto'>";
             foreach (Verification::ATTEST_KINDS as $k => $l) {
                 echo "<option value='" . Ui::e($k) . "'>" . Ui::e($l) . '</option>';
