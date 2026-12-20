@@ -27,6 +27,8 @@ final class Cron extends \CommonGLPI
             'comment' => 'VulnWatch : collecte des sources (flux, NVD, CVE.org, distributions, Microsoft, KEV, EPSS)']);
         CronTask::register(self::class, 'vulnwatchAnalyze', HOUR_TIMESTAMP, ['state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
             'comment' => 'VulnWatch : rapprochement inventaire et suivi des corrections']);
+        CronTask::register(self::class, 'vulnwatchVerify', 2 * MINUTE_TIMESTAMP, ['state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
+            'comment' => 'VulnWatch : vérification des tickets de campagne passés en « Résolu » (inventaire forcé)']);
     }
 
     public static function cronInfo(string $name): array
@@ -34,6 +36,7 @@ final class Cron extends \CommonGLPI
         return match ($name) {
             'vulnwatchCollect' => ['description' => __('Collecte des sources de vulnérabilités', 'vulnwatch'), 'parameter' => __('Budget par connecteur', 'vulnwatch')],
             'vulnwatchAnalyze' => ['description' => __('Rapprochement inventaire / vulnérabilités', 'vulnwatch')],
+            'vulnwatchVerify' => ['description' => __('Vérification des campagnes résolues (inventaire forcé)', 'vulnwatch')],
             default => [],
         };
     }
@@ -68,11 +71,23 @@ final class Cron extends \CommonGLPI
     public static function cronVulnwatchAnalyze(?CronTask $task = null): int
     {
         $stats = (new Analyzer())->run();
+        $stats['attestations_cleared'] = Verification::revalidateAttestations();
         // Alertes (nouvelle P1, entrée KEV, régression, acceptation échue) : notifications GLPI, jamais de ticket
         $stats['alerts'] = Alert::detect();
         $stats['notified'] = Alert::notifyPending();
         $task?->log(json_encode($stats));
         $task?->addVolume($stats['evaluations']);
+        return 1;
+    }
+
+    public static function cronVulnwatchVerify(?CronTask $task = null): int
+    {
+        $r = Verification::process();
+        if ($r['requested'] + $r['concluded'] + $r['cancelled'] === 0) {
+            return 0;
+        }
+        $task?->log(json_encode($r));
+        $task?->addVolume($r['concluded']);
         return 1;
     }
 }

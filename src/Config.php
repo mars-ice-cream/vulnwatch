@@ -39,6 +39,8 @@ final class Config
         'redhat_url'           => 'https://access.redhat.com/hydra/rest/securitydata/cve',
         'alerts_initialized' => '0',
         'secrets_encrypted'    => '1',
+        'verify_enabled'       => '1',
+        'verify_timeout'       => '120',  // minutes d'attente des inventaires après « Résolu »
         'msrc_enabled'         => '1',
         'msrc_url'             => 'https://msrc.microsoft.com/csaf/advisories',
         // Flux officiels déjà proposés à l'installation

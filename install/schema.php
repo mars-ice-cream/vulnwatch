@@ -206,6 +206,12 @@ return [
         `date_fixed` timestamp NULL DEFAULT NULL,
         `plugin_vulnwatch_campaigns_id` int unsigned NOT NULL DEFAULT '0',
         `plugin_vulnwatch_exceptions_id` int unsigned NOT NULL DEFAULT '0',
+        `attest_kind` varchar(16) NOT NULL DEFAULT '' COMMENT 'correction déclarée : detection (version mal remontée) | no_inventory (inventaire impossible)',
+        `attest_reason` text,
+        `attest_users_id` int unsigned NOT NULL DEFAULT '0',
+        `attest_date` timestamp NULL DEFAULT NULL,
+        `attest_version` varchar(255) DEFAULT NULL,
+        `attest_inventory_date` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`),
         UNIQUE KEY `unicity` (`plugin_vulnwatch_findings_id`, `itemtype`, `items_id`),
         KEY `item` (`itemtype`, `items_id`),
@@ -262,6 +268,25 @@ return [
         `date_mod` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`),
         KEY `lookup` (`entities_id`, `product_key`(150), `target_version`(50), `is_open`),
+        KEY `tickets_id` (`tickets_id`)
+    ) $opts",
+
+    // Vérification d'une campagne quand le technicien la passe en « Résolu »
+    'glpi_plugin_vulnwatch_verifications' => "CREATE TABLE IF NOT EXISTS `glpi_plugin_vulnwatch_verifications` (
+        `id` int unsigned NOT NULL AUTO_INCREMENT,
+        `entities_id` int unsigned NOT NULL DEFAULT '0',
+        `plugin_vulnwatch_campaigns_id` int unsigned NOT NULL,
+        `tickets_id` int unsigned NOT NULL,
+        `users_id` int unsigned NOT NULL DEFAULT '0' COMMENT 'technicien qui a résolu',
+        `status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'pending|closed|reopened|cancelled',
+        `requests` text COMMENT 'JSON : demande d inventaire par actif',
+        `is_requested` tinyint NOT NULL DEFAULT '0',
+        `result` text,
+        `date_start` timestamp NULL DEFAULT NULL,
+        `date_deadline` timestamp NULL DEFAULT NULL,
+        `date_end` timestamp NULL DEFAULT NULL,
+        PRIMARY KEY (`id`),
+        KEY `status` (`status`),
         KEY `tickets_id` (`tickets_id`)
     ) $opts",
 
