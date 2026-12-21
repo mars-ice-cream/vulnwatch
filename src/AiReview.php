@@ -205,19 +205,21 @@ final class AiReview
         global $DB;
         $p = self::prepare($in);
         $now = $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s');
+        // Identifiant de cet avis : une annulation ne vaut que tant qu'il est le dernier avis donné
+        $opId = bin2hex(random_bytes(16));
         $ai = ['ai_verdict' => $p['verdict'], 'ai_reason' => $p['reason'], 'ai_users_id' => (int) Session::getLoginUserID(),
-            'ai_client' => mb_substr($client, 0, 255), 'ai_date' => $now, 'date_mod' => $now];
+            'ai_client' => mb_substr($client, 0, 255), 'ai_date' => $now, 'ai_op' => $opId, 'date_mod' => $now];
         if ($p['row'] === null) {
             $DB->insert(self::T, $p['key'] + $ai + [
                 'sample_name' => $p['sample_name'], 'sample_manufacturer' => $p['sample_manufacturer'],
                 'status' => 'proposed', 'confidence' => 50, 'reason' => "Proposée par l'assistant IA", 'date_creation' => $now,
             ]);
             $id = (int) $DB->insertId();
-            $undo = ['id' => $id, 'inserted' => true];
+            $undo = ['id' => $id, 'inserted' => true, 'op' => $opId];
         } else {
             $id = (int) $p['row']['id'];
-            $undo = ['id' => $id, 'inserted' => false, 'ai_date_after' => $now];
-            foreach (['ai_verdict', 'ai_reason', 'ai_users_id', 'ai_client', 'ai_date'] as $f) {
+            $undo = ['id' => $id, 'inserted' => false, 'op' => $opId];
+            foreach (['ai_verdict', 'ai_reason', 'ai_users_id', 'ai_client', 'ai_date', 'ai_op'] as $f) {
                 $undo['before'][$f] = $p['row'][$f];
             }
             $DB->update(self::T, $ai, ['id' => $id]);
@@ -242,6 +244,9 @@ final class AiReview
         if (in_array($row['status'], ['validated', 'rejected'], true)) {
             throw new \RuntimeException('Une personne a décidé sur cette association depuis : l\'avis de l\'assistant est conservé avec sa décision.');
         }
+        if ((string) ($undo['op'] ?? '') === '' || !hash_equals((string) $row['ai_op'], (string) $undo['op'])) {
+            throw new \RuntimeException('Un avis plus récent a été donné sur cette association depuis : annuler d\'abord ce dernier avis.');
+        }
         return $row;
     }
 
@@ -260,7 +265,7 @@ final class AiReview
         $DB->update(self::T, [
             'ai_verdict' => (string) ($before['ai_verdict'] ?? ''), 'ai_reason' => (string) ($before['ai_reason'] ?? ''),
             'ai_users_id' => (int) ($before['ai_users_id'] ?? 0), 'ai_client' => (string) ($before['ai_client'] ?? ''),
-            'ai_date' => $before['ai_date'] ?? null,
+            'ai_date' => $before['ai_date'] ?? null, 'ai_op' => (string) ($before['ai_op'] ?? ''),
         ], ['id' => (int) $row['id']]);
         Logger::decision('mapping_ai_opinion_undo', 'mapping', (int) $row['id'], ['software' => $row['sample_name'], 'cpe' => $row['vendor'] . ':' . $row['product']]);
         return "avis précédent de l'assistant remis";

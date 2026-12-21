@@ -102,6 +102,7 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_mappings', 'ai_users_id', "int unsigned NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_mappings', 'ai_client', "varchar(255) NOT NULL DEFAULT ''"],
         ['glpi_plugin_vulnwatch_mappings', 'ai_date', 'timestamp NULL DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_mappings', 'ai_op', "varchar(32) NOT NULL DEFAULT ''"],
     ];
 }
 

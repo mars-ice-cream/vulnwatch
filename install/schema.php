@@ -158,6 +158,7 @@ return [
         `ai_users_id` int unsigned NOT NULL DEFAULT '0',
         `ai_client` varchar(255) NOT NULL DEFAULT '',
         `ai_date` timestamp NULL DEFAULT NULL,
+        `ai_op` varchar(32) NOT NULL DEFAULT '' COMMENT 'identifiant de l avis (annulation : seul le dernier avis s annule)',
         `date_creation` timestamp NULL DEFAULT NULL,
         `date_mod` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`),
