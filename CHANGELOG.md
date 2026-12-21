@@ -2,6 +2,13 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions testées sur GLPI 11 et GLPI 12.
 
+## [1.4.0] – 2026-12-21
+
+### Ajouté
+- **Avis de l'IA sur les associations** (avec GLPI MCP 1.12) : un assistant peut lister les logiciels non reconnus (nom, éditeur, versions vues, nombre d'actifs, sans machine ni entité) et les associations proposées, vérifier un produit `éditeur:produit` dans les CVE déjà collectées (plages de versions, produits proches), et donner un avis argumenté. L'avis est affiché dans *Associations* (colonne et onglet « Avis de l'IA ») ; le statut reste une décision humaine, une décision existante n'est jamais modifiée, et chaque avis est inscrit au journal des décisions.
+- **Entrées du dictionnaire** : les associations validées sortent au format de `data/dictionary.json`, pour enrichir le dictionnaire livré.
+- *Non reconnus* : versions vues affichées.
+
 ## [1.3.0] – 2026-12-21
 
 ### Corrigé

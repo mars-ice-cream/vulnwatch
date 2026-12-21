@@ -93,6 +93,17 @@ final class Dictionary
         return null;
     }
 
+    /** Le produit CPE figure-t-il dans le dictionnaire livré avec le plugin ? */
+    public static function hasCpe(string $vendor, string $product): bool
+    {
+        foreach (self::data()['products'] as $p) {
+            if ($p['vendor'] === $vendor && $p['product'] === $product) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Raison pour laquelle un logiciel reconnu n'a pas de données publiques, ou null. */
     public static function knownWithoutData(string $nameNorm): ?string
     {

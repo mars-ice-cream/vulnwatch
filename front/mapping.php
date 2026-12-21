@@ -101,11 +101,12 @@ if (isset($_POST['mapping_action'])) {
 }
 
 Ui::header(__('Associations logiciel → produit', 'vulnwatch'), 'mapping');
-$status = in_array($_GET['status'] ?? '', ['proposed', 'auto', 'validated', 'rejected', 'unmapped', 'exchange'], true) ? $_GET['status'] : 'proposed';
+$status = in_array($_GET['status'] ?? '', ['proposed', 'auto', 'validated', 'rejected', 'ai', 'unmapped', 'exchange'], true) ? $_GET['status'] : 'proposed';
 $canUpdate = Session::haveRight('plugin_vulnwatch_config', UPDATE);
 echo "<div class='container-fluid'><p class='small text-muted'>" . __('Les associations « proposées » produisent uniquement des résultats « À vérifier ». Une décision (valider/rejeter) est conservée et réutilisée par toutes les analyses suivantes.', 'vulnwatch') . '</p>';
 echo "<div class='btn-group mb-2'>";
-foreach (['proposed' => 'Proposées (ambiguës)', 'auto' => 'Automatiques', 'validated' => 'Validées', 'rejected' => 'Rejetées', 'unmapped' => 'Non reconnus', 'exchange' => 'Import / export'] as $k => $l) {
+$nAi = (int) $DB->request(['COUNT' => 'c', 'FROM' => $T, 'WHERE' => ['status' => ['proposed', 'auto'], 'NOT' => ['ai_verdict' => '']]])->current()['c'];
+foreach (['proposed' => 'Proposées (ambiguës)', 'auto' => 'Automatiques', 'validated' => 'Validées', 'rejected' => 'Rejetées', 'ai' => "Avis de l'IA ($nAi)", 'unmapped' => 'Non reconnus', 'exchange' => 'Import / export'] as $k => $l) {
     echo "<a class='btn btn-sm " . ($k === $status ? 'btn-primary' : 'btn-outline-primary') . "' href='" . Ui::e(Menu::url('mapping.php', ['status' => $k])) . "'>" . Ui::e($l) . '</a>';
 }
 echo '</div>';
@@ -114,9 +115,11 @@ echo "<p class='small text-muted'>" . Ui::e(sprintf(__('Dictionnaire du plugin :
 if ($status === 'unmapped') {
     $rows = MappingExchange::unmapped();
     echo "<p>" . __('Logiciels installés sans produit reconnu, du plus répandu au moins répandu. Ils ne sont pas analysés. Les pilotes, runtimes, correctifs KB et logiciels sans données publiques sont exclus de cette liste.', 'vulnwatch') . '</p>';
-    echo "<table class='table table-sm align-middle'><thead><tr><th>Logiciel</th><th>Éditeur</th><th>Actifs</th>" . ($canUpdate ? '<th>Associer à un produit CPE (vendor / product)</th>' : '') . '</tr></thead><tbody>';
+    echo "<table class='table table-sm align-middle'><thead><tr><th>Logiciel</th><th>Éditeur</th><th>Versions vues</th><th>Actifs</th>" . ($canUpdate ? '<th>Associer à un produit CPE (vendor / product)</th>' : '') . '</tr></thead><tbody>';
     foreach ($rows as $u) {
-        echo '<tr><td>' . Ui::e($u['name']) . " <span class='small text-muted'>(" . Ui::e($u['name_norm']) . ')</span></td><td>' . Ui::e($u['manufacturer']) . '</td><td>' . (int) $u['assets'] . '</td>';
+        $vers = $u['versions'] ?? [];
+        echo '<tr><td>' . Ui::e($u['name']) . " <span class='small text-muted'>(" . Ui::e($u['name_norm']) . ')</span></td><td>' . Ui::e($u['manufacturer']) . "</td><td class='small'>"
+            . Ui::e(implode(', ', array_slice($vers, 0, 6)) . (count($vers) > 6 ? ' …' : '')) . '</td><td>' . (int) $u['assets'] . '</td>';
         if ($canUpdate) {
             echo "<td><form method='post' action='" . Ui::e(Menu::url('mapping.php')) . "' class='d-flex gap-1'>"
                 . Html::hidden('software_name', ['value' => $u['name']]) . Html::hidden('manufacturer', ['value' => $u['manufacturer']])
@@ -128,7 +131,7 @@ if ($status === 'unmapped') {
         echo '</tr>';
     }
     if ($rows === []) {
-        echo "<tr><td colspan='4' class='text-muted'>" . __('Tous les logiciels installés sont reconnus ou classés.', 'vulnwatch') . '</td></tr>';
+        echo "<tr><td colspan='5' class='text-muted'>" . __('Tous les logiciels installés sont reconnus ou classés.', 'vulnwatch') . '</td></tr>';
     }
     echo "</tbody></table><p class='small text-muted'>" . __('Le nom du produit CPE se trouve sur nvd.nist.gov (recherche « CPE ») : par exemple videolan / vlc_media_player.', 'vulnwatch') . '</p></div>';
     Html::footer();
@@ -154,12 +157,15 @@ if ($status === 'exchange') {
     return;
 }
 
+if ($status === 'ai') {
+    echo "<p class='small text-muted'>" . __("Avis donnés par un assistant IA (plugin GLPI MCP) sur des associations en attente. Un avis n'est pas une décision : l'association reste proposée ou automatique tant qu'une personne ne l'a pas validée ou rejetée ici.", 'vulnwatch') . '</p>';
+}
 // Filtre texte : cibler un lot (ex. « sql server », « microsoft:.net ») puis tout cocher
 $q = trim((string) ($_GET['q'] ?? ''));
 echo "<form method='get' action='" . Ui::e(Menu::url('mapping.php')) . "' class='d-flex gap-2 mb-2'>" . Html::hidden('status', ['value' => $status])
     . "<input class='form-control form-control-sm' style='max-width:24rem' name='q' value='" . Ui::e($q) . "' placeholder='" . Ui::e(__('Filtrer : logiciel, éditeur ou produit CPE', 'vulnwatch')) . "'>"
     . "<button class='btn btn-sm btn-outline-secondary'>" . __('Filtrer', 'vulnwatch') . '</button></form>';
-$where = ['status' => $status];
+$where = $status === 'ai' ? ['status' => ['proposed', 'auto'], 'NOT' => ['ai_verdict' => '']] : ['status' => $status];
 if ($q !== '') {
     $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], mb_strtolower($q)) . '%';
     $or = [['name_norm' => ['LIKE', $like]], ['sample_name' => ['LIKE', $like]], ['sample_manufacturer' => ['LIKE', $like]], ['vendor' => ['LIKE', $like]], ['product' => ['LIKE', $like]]];
@@ -170,7 +176,7 @@ if ($q !== '') {
     }
     $where[] = ['OR' => $or];
 }
-$rowsM = iterator_to_array($DB->request(['FROM' => $T, 'WHERE' => $where, 'ORDER' => 'sample_name', 'LIMIT' => 1000]), false);
+$rowsM = iterator_to_array($DB->request(['FROM' => $T, 'WHERE' => $where, 'ORDER' => $status === 'ai' ? 'ai_date DESC' : 'sample_name', 'LIMIT' => 1000]), false);
 if ($canUpdate) {
     echo "<form method='post' action='" . Ui::e(Menu::url('mapping.php')) . "'>";
     echo "<div class='d-flex flex-wrap gap-2 align-items-center p-2 mb-2 border rounded bg-light sticky-top'>"
@@ -182,12 +188,15 @@ if ($canUpdate) {
         . '</div>';
 }
 echo "<table class='table table-sm'><thead><tr>" . ($canUpdate ? "<th><input type='checkbox' class='form-check-input' id='vw-all' title='" . Ui::e(__('Tout cocher (lignes affichées)', 'vulnwatch')) . "'></th>" : '')
-    . "<th>Logiciel (exemple)</th><th>Éditeur</th><th>Produit CPE</th><th>Confiance</th><th>Raison</th><th>Décision</th>" . ($canUpdate ? '<th></th>' : '') . '</tr></thead><tbody>';
+    . "<th>Logiciel (exemple)</th><th>Éditeur</th><th>Produit CPE</th><th>Confiance</th><th>Raison</th><th>Avis de l'IA</th><th>Décision</th>" . ($canUpdate ? '<th></th>' : '') . '</tr></thead><tbody>';
 foreach ($rowsM as $m) {
     $id = (int) $m['id'];
+    $aiCell = ($m['ai_verdict'] ?? '') === '' ? '—'
+        : Ui::badge($m['ai_verdict'] === 'accept' ? __("D'accord", 'vulnwatch') : __('Rejet suggéré', 'vulnwatch'), $m['ai_verdict'] === 'accept' ? 'bg-success' : 'bg-danger')
+            . ' ' . Ui::e($m['ai_reason']) . " <span class='text-muted'>(" . Ui::e(trim(($m['ai_users_id'] ? getUserName((int) $m['ai_users_id']) : '') . ' — ' . $m['ai_client'] . ' — ' . $m['ai_date'], ' —')) . ')</span>';
     echo '<tr>' . ($canUpdate ? "<td><input type='checkbox' class='form-check-input vw-row' name='ids[]' value='$id'></td>" : '')
         . '<td>' . Ui::e($m['sample_name']) . ' <span class="small text-muted">(' . Ui::e($m['name_norm']) . ')</span></td><td>' . Ui::e($m['sample_manufacturer']) . '</td><td><code>'
-        . Ui::e($m['vendor'] . ':' . $m['product']) . '</code></td><td>' . Ui::confidence((int) $m['confidence']) . '</td><td class="small">' . Ui::e($m['reason']) . '</td><td class="small">'
+        . Ui::e($m['vendor'] . ':' . $m['product']) . '</code></td><td>' . Ui::confidence((int) $m['confidence']) . '</td><td class="small">' . Ui::e($m['reason']) . '</td><td class="small">' . $aiCell . '</td><td class="small">'
         . ($m['users_id'] ? Ui::e(getUserName((int) $m['users_id']) . ' — ' . $m['date_decision'] . ($m['comment'] ? ' — ' . $m['comment'] : '')) : '—') . '</td>';
     if ($canUpdate) {
         echo "<td><div class='d-flex gap-1'><input class='form-control form-control-sm' name='comment[$id]' placeholder='Motif'>"
