@@ -11,6 +11,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ### Ajouté
 - **Toutes les CVE des produits du parc** (option, désactivée par défaut) : pour chaque produit reconnu dans l'inventaire, VulnWatch demande à la NVD toutes ses CVE et les rafraîchit tous les 7 jours, pour voir les vieilles failles que plus personne ne cite. La NVD reçoit alors la liste des produits reconnus (jamais les versions, machines ni entités, jamais les associations seulement proposées). Reprise produit par produit et page par page, budget par passage respecté.
+- **Associations en masse** : cases à cocher, « tout cocher », filtre texte (logiciel, éditeur ou produit CPE, ex. `microsoft:.net`), puis valider, rejeter ou annuler la sélection avec un motif commun. Confirmation avant envoi ; chaque décision reste tracée une par une au journal.
 - **Inventaire ancien** : âge affiché en clair (« À confirmer : inventaire de 53 j ») ; ces actifs sont écartés des tickets de campagne sauf demande explicite ; bouton « Demander un inventaire » dans la vue par CVE.
 - **Suivi de correction** : quand un poste d'une campagne est corrigé, suivi privé « corrigé le … — exposé N j » dans le ticket.
 - Couverture d'un actif : le système Windows est indiqué comme évalué à partir du build (ou partiellement sans révision) au lieu de « non évalué ».

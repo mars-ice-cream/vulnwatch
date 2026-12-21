@@ -115,7 +115,7 @@ Les noms inventoriés sont normalisés (version, architecture, langue et suffixe
 - **auto** : dictionnaire livré avec le plugin, ou nom ET éditeur concordants avec un seul candidat ;
 - **proposée** : même nom mais éditeur différent, inclusion, ou plusieurs candidats. Les résultats correspondants restent *À vérifier*.
 
-Valider ou rejeter une association est une décision tracée, réutilisée par toutes les analyses suivantes. On peut aussi saisir une association à la main.
+Valider ou rejeter une association est une décision tracée, réutilisée par toutes les analyses suivantes. On peut le faire ligne par ligne ou **en masse** : filtrer (par exemple `sql server` ou `microsoft:.net`), cocher les lignes ou tout cocher, puis valider, rejeter ou annuler la sélection avec un motif commun. Chaque décision reste tracée individuellement. On peut aussi saisir une association à la main.
 
 **Dictionnaire livré** (`data/dictionary.json`) : 95 logiciels courants en France (navigateurs, PDF, archiveurs, prise en main à distance, VPN, sauvegarde, antivirus, outils Dell / HP / Intel, serveurs, .NET, VMware, AutoCAD…) avec les variantes de noms remontées par GLPI Agent. Chaque produit CPE a été contrôlé dans les données de la NVD. Si l'éditeur inventorié ne correspond pas (« Chrome » publié par un inconnu), l'association n'est que *proposée*. Le dictionnaire classe aussi ce qui n'a pas de données publiques (pilotes, runtimes Visual C++, correctifs KB, systèmes d'exploitation, logiciels de gestion comme Sage ou EBP) : ces logiciels sont comptés à part dans la couverture au lieu de gonfler les « non reconnus ».
 
