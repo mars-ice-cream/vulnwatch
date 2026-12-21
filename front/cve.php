@@ -114,7 +114,7 @@ if ($level !== '') {
     $rows = array_values(array_filter($rows, static fn($r) => $r['priority']['level'] === $level && $r['fstatus'] === 'established'));
 }
 $active = array_filter(['Priorité ' . $level => $level !== '', 'Établies' => ($_GET['st'] ?? '') === 'established', 'À vérifier' => ($_GET['st'] ?? '') === 'to_check',
-    'Régressions' => !empty($_GET['reg']), 'Client : ' . (isset($_GET['ent']) ? Dropdown::getDropdownName('glpi_entities', (int) $_GET['ent']) : '') => isset($_GET['ent'])]);
+    'Régressions' => !empty($_GET['reg']), 'Entité : ' . (isset($_GET['ent']) ? Dropdown::getDropdownName('glpi_entities', (int) $_GET['ent']) : '') => isset($_GET['ent'])]);
 if ($active !== []) {
     echo "<div class='mb-2'>" . implode(' ', array_map(static fn($l) => Ui::badge($l, 'bg-blue-lt text-dark'), array_keys($active)))
         . " <a class='small ms-2' href='" . Ui::e(Menu::url('cve.php')) . "'>" . __('Retirer les filtres', 'vulnwatch') . '</a></div>';

@@ -25,11 +25,11 @@ foreach ($delays as $lvl => $d) {
 echo '</div>';
 
 // Par client
-echo "<div class='d-flex align-items-center gap-3 mt-3'><h3 class='mb-0'>" . __('Par client', 'vulnwatch') . '</h3>';
+echo "<div class='d-flex align-items-center gap-3 mt-3'><h3 class='mb-0'>" . __('Par entité', 'vulnwatch') . '</h3>';
 echo "<form method='get' class='d-flex align-items-center gap-1 small'>" . __('P1 ouvertes depuis plus de', 'vulnwatch')
     . " <input type='number' name='days' min='1' max='365' value='" . $days . "' class='form-control form-control-sm' style='width:5em'> " . __('jours', 'vulnwatch')
     . " <button class='btn btn-sm btn-outline-primary'>OK</button></form></div>";
-echo "<table class='table table-sm table-hover mt-2'><thead><tr><th>Client</th><th>Alertes ouvertes</th><th>dont P1</th><th>P1 ouvertes &gt; " . $days . " j</th><th>P1 la plus ancienne</th><th>Risques acceptés</th><th>Corrigées (12 mois)</th><th>Export</th></tr></thead><tbody>";
+echo "<table class='table table-sm table-hover mt-2'><thead><tr><th>Entité</th><th>Alertes ouvertes</th><th>dont P1</th><th>P1 ouvertes &gt; " . $days . " j</th><th>P1 la plus ancienne</th><th>Risques acceptés</th><th>Corrigées (12 mois)</th><th>Export</th></tr></thead><tbody>";
 foreach ($byEntity as $e => $c) {
     echo '<tr><td>' . Ui::e(Dropdown::getDropdownName('glpi_entities', $e)) . '</td><td>' . $c['open'] . '</td><td>' . $c['p1'] . '</td>'
         . '<td>' . ($c['p1_old'] > 0 ? Ui::badge((string) $c['p1_old'], 'bg-danger') : '0') . '</td>'
@@ -58,9 +58,9 @@ echo "<p class='small text-muted'><span class='badge bg-danger'>&nbsp;</span> ou
     . __('Le stock de fin de mois est reconstitué à partir des dates de détection et de correction : il n\'existe que depuis l\'installation du plugin.', 'vulnwatch') . '</p>';
 
 // Export
-echo '<h3>' . __('Export par client', 'vulnwatch') . '</h3>';
+echo '<h3>' . __('Export par entité', 'vulnwatch') . '</h3>';
 echo "<form method='get' action='" . Ui::e(Menu::url('export.php')) . "' class='d-flex flex-wrap gap-2 align-items-end'>";
-echo "<div><label class='form-label'>Client</label><select name='entities_id' class='form-select'>";
+echo "<div><label class='form-label'>Entité</label><select name='entities_id' class='form-select'>";
 foreach (Stats::visibleEntities() as $id => $name) {
     echo "<option value='" . $id . "'>" . Ui::e($name) . '</option>';
 }

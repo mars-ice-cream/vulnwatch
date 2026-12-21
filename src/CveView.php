@@ -50,7 +50,7 @@ final class CveView
             if ($canTicket) {
                 echo Html::submit(__('Créer ou compléter le ticket de campagne pour les actifs cochés', 'vulnwatch'), ['name' => 'add_to_campaign', 'class' => 'btn btn-primary'])
                     . " <label class='small me-2'><input type='checkbox' class='form-check-input me-1' name='include_stale' value='1'>" . Ui::e(sprintf(__('inclure les inventaires de plus de %d j', 'vulnwatch'), Config::getInt('stale_days'))) . '</label>'
-                    . " <span class='small text-muted me-3'>" . __('Un ticket par client et par logiciel ; jamais de ticket créé automatiquement.', 'vulnwatch') . '</span>';
+                    . " <span class='small text-muted me-3'>" . __('Un ticket par entité et par logiciel ; jamais de ticket créé automatiquement.', 'vulnwatch') . '</span>';
             }
             if (\Session::haveRight(Menu::$rightname, UPDATE)) {
                 echo "<button type='submit' name='request_inventory' value='1' class='btn btn-outline-primary me-2' formaction='" . Ui::e(Menu::url('campaign.form.php')) . "' title='"
@@ -141,7 +141,7 @@ final class CveView
         if ($canTicket) {
             echo "<th><input type='checkbox' class='form-check-input' title='Tout cocher' onclick=\"document.querySelectorAll('#" . $id . " input[name=&quot;finding_items[]&quot;]').forEach(c=>c.checked=this.checked)\"></th>";
         }
-        echo '<th>Actif</th><th>Client</th><th>Dernier inventaire</th><th>Logiciel / version</th><th>Statut</th><th>Confiance</th><th>Pourquoi</th><th>Suivi</th></tr></thead><tbody>';
+        echo '<th>Actif</th><th>Entité</th><th>Dernier inventaire</th><th>Logiciel / version</th><th>Statut</th><th>Confiance</th><th>Pourquoi</th><th>Suivi</th></tr></thead><tbody>';
         usort($g['rows'], static fn($a, $b) => [$b['priority']['score'], $b['confidence']] <=> [$a['priority']['score'], $a['confidence']]);
         foreach ($g['rows'] as $r) {
             $inv = Inventory::assetState($r['itemtype'], (int) $r['items_id'])['last_inventory_update'];

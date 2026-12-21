@@ -83,7 +83,7 @@ foreach (array_slice($groups, 0, 12) as $g) {
         . ($c['is_kev'] ? ' ' . Ui::badge('exploitée', 'bg-dark') : '') . ' ' . Ui::epssBadge($c['epss_score'] ?? null, $c['epss_percentile'] ?? null) . $state
         . "</div><div class='small text-muted text-truncate'>" . Ui::e(implode(', ', array_slice(array_keys($g['software']), 0, 3))) . '</div></div>'
         . "<div class='text-end small text-nowrap text-truncate flex-none' style='max-width:40%'><strong>" . count($g['assets']) . ' actif(s)</strong><div class=\'text-muted\'>'
-        . Ui::e(count($clients) === 1 ? $short(reset($clients)) : count($clients) . ' clients') . '</div></div>'
+        . Ui::e(count($clients) === 1 ? $short(reset($clients)) : count($clients) . ' entités') . '</div></div>'
         . "<i class='ti ti-chevron-right text-muted'></i></a>";
 }
 if ($groups === []) {
@@ -125,7 +125,7 @@ foreach ($open as $r) {
 }
 uasort($byClient, static fn($a, $b) => [$b['p1'], $b['open']] <=> [$a['p1'], $a['open']]);
 if (count($byClient) > 1) {
-    echo "<div class='card mb-3'><div class='card-header'><h3 class='card-title'>" . __('Par client', 'vulnwatch') . '</h3></div>';
+    echo "<div class='card mb-3'><div class='card-header'><h3 class='card-title'>" . __('Par entité', 'vulnwatch') . '</h3></div>';
     foreach (array_slice($byClient, 0, 8, true) as $e => $c) {
         echo "<a class='vw-row small' href='" . Ui::e(Menu::url('cve.php', ['ent' => $e])) . "'><div class='flex-fill text-truncate'>" . Ui::e($short($e)) . '</div>'
             . ($c['p1'] > 0 ? Ui::badge($c['p1'] . ' P1', 'bg-danger') : '') . "<span class='text-muted text-nowrap'>" . $c['open'] . ' ouverte(s)</span></a>';

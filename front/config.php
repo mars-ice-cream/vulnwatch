@@ -101,7 +101,7 @@ echo "<tr><td>Sources internes explicitement autorisées<br><span class='small t
 echo "<tr><td>Proxy sortant (facultatif)<br><span class='small text-muted'>chiffré en base ; avec un proxy, c'est lui qui résout les noms : la protection contre le DNS rebinding ne s'applique plus</span></td><td><input class='form-control' name='http_proxy' value='" . (Config::get('http_proxy') !== '' ? '********' : '') . "' placeholder='http://proxy:3128' autocomplete='off'></td></tr>";
 echo '</table>';
 echo "<h3>Alertes</h3><p class='small'>Nouvelle P1, entrée d'une CVE du parc au catalogue KEV, régression et acceptation de risque échue sont envoyées par les "
-    . "<a href='" . Ui::e(Notification::getSearchURL()) . "'>notifications GLPI</a> (courriel et/ou notification dans GLPI), regroupées par client à chaque analyse. "
+    . "<a href='" . Ui::e(Notification::getSearchURL()) . "'>notifications GLPI</a> (courriel et/ou notification dans GLPI), regroupées par entité à chaque analyse. "
     . "Destinataires par défaut : administrateur GLPI, administrateur de l'entité et profils qui configurent VulnWatch ; modèle « VulnWatch – alertes ». Aucun ticket n'est créé. "
     . "Les notifications GLPI doivent être activées (Configuration > Notifications).</p>";
 if ($canEdit) {

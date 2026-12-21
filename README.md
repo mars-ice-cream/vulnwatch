@@ -142,7 +142,7 @@ Valider ou rejeter une association est une décision tracée, réutilisée par t
 - **filière hotpatch** (Windows 11 24H2/25H2 Enterprise, Server 2025 avec Autopatch) : Microsoft publie pour le même mois un build hotpatch, plus bas que le build standard. Le plugin garde les deux. Un poste au build hotpatch ou au-delà, avec la KB hotpatch inventoriée → non affecté ; sans la KB → *À vérifier* (corrigé s'il est bien en filière hotpatch), jamais établi ;
 - révision inconnue (agent plus ancien) → non affecté si la KB du bulletin est inventoriée, **ou une KB cumulative plus récente** dont le build est connu par un autre bulletin ; sinon *À vérifier*, jamais établi.
 
-Une mise à jour de Windows constatée par un inventaire récent fait passer l'alerte à *Corrigé* (« build 10.0.22631.3880 → 10.0.22631.4602 »), et un suivi privé « corrigé le … — exposé N j » s'ajoute au ticket de campagne. Les tickets de campagne Windows sont regroupés par client et par version de Windows.
+Une mise à jour de Windows constatée par un inventaire récent fait passer l'alerte à *Corrigé* (« build 10.0.22631.3880 → 10.0.22631.4602 »), et un suivi privé « corrigé le … — exposé N j » s'ajoute au ticket de campagne. Les tickets de campagne Windows sont regroupés par entité et par version de Windows.
 
 **Inventaire ancien.** Au-delà du seuil (30 jours par défaut, soit un cycle de Patch Tuesday), le constat est affiché « À confirmer : inventaire de 53 j » : le poste a pu être mis à jour depuis. Ces actifs sont laissés de côté à la création d'un ticket de campagne (sauf case à cocher) et le bouton **Demander un inventaire** de la vue par CVE les fait remonter tout de suite (même appel et mêmes garde-fous que la vérification à la résolution). Le tableau de bord indique la part du parc à l'inventaire ancien.
 
@@ -167,17 +167,17 @@ Dans la vue par CVE, on coche des actifs puis **Accepter le risque…** : motif 
 | Régression | une version vulnérable réapparaît après correction |
 | Acceptation de risque échue | l'échéance est dépassée et la vulnérabilité est toujours présente |
 
-Les alertes sont regroupées par client et par type, puis envoyées par les notifications GLPI (courriel et/ou notification dans GLPI). Destinataires par défaut : administrateur GLPI, administrateur de l'entité et profils qui configurent VulnWatch ; ils se modifient dans *Configuration > Notifications* (notifications « VulnWatch : … », modèle « VulnWatch – alertes »). Les notifications GLPI doivent être activées. Une même alerte n'est jamais envoyée deux fois, et les risques acceptés n'en déclenchent pas.
+Les alertes sont regroupées par entité et par type, puis envoyées par les notifications GLPI (courriel et/ou notification dans GLPI). Destinataires par défaut : administrateur GLPI, administrateur de l'entité et profils qui configurent VulnWatch ; ils se modifient dans *Configuration > Notifications* (notifications « VulnWatch : … », modèle « VulnWatch – alertes »). Les notifications GLPI doivent être activées. Une même alerte n'est jamais envoyée deux fois, et les risques acceptés n'en déclenchent pas.
 
-## Indicateurs et export par client
+## Indicateurs et export par entité
 
 La page **Indicateurs** donne, sur le périmètre de l'utilisateur :
 
 - le délai moyen et médian de correction par priorité (12 derniers mois, corrections observées dans l'inventaire) ;
-- par client : alertes ouvertes, P1 ouvertes, P1 ouvertes depuis plus de N jours (N réglable), ancienneté de la plus vieille P1, risques acceptés, corrections sur 12 mois ;
+- par entité : alertes ouvertes, P1 ouvertes, P1 ouvertes depuis plus de N jours (N réglable), ancienneté de la plus vieille P1, risques acceptés, corrections sur 12 mois ;
 - l'évolution mois par mois : nouvelles détections, corrections, stock ouvert en fin de mois et P1.
 
-L'**export CSV** par client (séparateur point-virgule, UTF-8, s'ouvre dans Excel ou LibreOffice) contient les alertes ouvertes ou tout l'historique, sous-entités en option : CVE, priorité, CVSS, EPSS, KEV, actif, logiciel, version, version corrigée, statut, confiance, source, suivi, dates, acceptation de risque et ticket. Il respecte le périmètre d'entités de l'utilisateur.
+L'**export CSV** par entité (séparateur point-virgule, UTF-8, s'ouvre dans Excel ou LibreOffice) contient les alertes ouvertes ou tout l'historique, sous-entités en option : CVE, priorité, CVSS, EPSS, KEV, actif, logiciel, version, version corrigée, statut, confiance, source, suivi, dates, acceptation de risque et ticket. Il respecte le périmètre d'entités de l'utilisateur.
 
 ## Tickets de campagne (manuels uniquement)
 
