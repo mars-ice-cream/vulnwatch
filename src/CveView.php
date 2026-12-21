@@ -143,17 +143,26 @@ final class CveView
         }
         echo '<th>Actif</th><th>Entité</th><th>Dernier inventaire</th><th>Logiciel / version</th><th>Statut</th><th>Confiance</th><th>Pourquoi</th><th>Suivi</th></tr></thead><tbody>';
         usort($g['rows'], static fn($a, $b) => [$b['priority']['score'], $b['confidence']] <=> [$a['priority']['score'], $a['confidence']]);
-        foreach ($g['rows'] as $r) {
+        // Une ligne par actif : ses différents logiciels concernés sont regroupés dedans
+        $rowsByAsset = Ui::groupByAsset($g['rows']);
+        $span = array_count_values(array_map(static fn($r) => $r['itemtype'] . '|' . $r['items_id'], $rowsByAsset));
+        $prev = null;
+        foreach ($rowsByAsset as $r) {
+            $k = $r['itemtype'] . '|' . $r['items_id'];
+            $first = $k !== $prev;
+            $prev = $k;
             $inv = Inventory::assetState($r['itemtype'], (int) $r['items_id'])['last_inventory_update'];
-            echo '<tr>';
+            echo '<tr' . ($first ? " style='border-top:2px solid var(--tblr-border-color-dark, #ccc)'" : '') . '>';
             if ($canTicket) {
                 $ok = $r['state'] === 'active' && in_array($r['fstatus'], ['established', 'to_check'], true);
                 echo '<td>' . ($ok ? "<input type='checkbox' class='form-check-input' name='finding_items[]' value='" . (int) $r['id'] . "'>" : '') . '</td>';
             }
             $reasons = json_decode((string) $r['reasons'], true) ?: [];
-            echo '<td>' . Ui::itemLink($r['itemtype'], (int) $r['items_id']) . '</td>'
-                . '<td class="small">' . Ui::e(\Dropdown::getDropdownName('glpi_entities', (int) $r['entities_id'])) . '</td>'
-                . '<td>' . Ui::staleBadge($inv) . '</td>'
+            $rs = $span[$k] > 1 ? " rowspan='" . $span[$k] . "'" : '';
+            echo ($first ? "<td$rs>" . Ui::itemLink($r['itemtype'], (int) $r['items_id'])
+                    . ($span[$k] > 1 ? "<div class='small text-muted'>" . Ui::e(sprintf('%d logiciels concernés', $span[$k])) . '</div>' : '') . '</td>'
+                . "<td class='small'$rs>" . Ui::e(\Dropdown::getDropdownName('glpi_entities', (int) $r['entities_id'])) . '</td>'
+                . "<td$rs>" . Ui::staleBadge($inv) . '</td>' : '')
                 . '<td>' . Ui::e($r['software']) . ' <code>' . Ui::e($r['version_found']) . '</code></td>'
                 . '<td>' . Ui::findingBadge($r['fstatus']) . Ui::sourceBadge($r['source'] ?? 'nvd') . '</td>'
                 . '<td>' . Ui::confidence((int) $r['confidence']) . '</td>'

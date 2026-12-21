@@ -297,5 +297,15 @@ check('build inconnu, KB cumulative plus récente connue → non affecté', $r['
 $r = WindowsAnalyzer::decide($w24(null), $rows, ['5041585' => true], ['5041585' => ['build' => '10.0.26100.1000', 'branch' => 'standard']]);
 check('build inconnu, KB connue mais plus ancienne → à vérifier', $r['status'] === 'to_check', json_encode($r, JSON_UNESCAPED_UNICODE));
 
+// Vue d'une CVE : regroupement par actif
+$g = \GlpiPlugin\Vulnwatch\Ui::groupByAsset([
+    ['itemtype' => 'Computer', 'items_id' => 1, 'priority' => ['score' => 40], 'id' => 'a1'],
+    ['itemtype' => 'Computer', 'items_id' => 2, 'priority' => ['score' => 94], 'id' => 'b1'],
+    ['itemtype' => 'Computer', 'items_id' => 1, 'priority' => ['score' => 30], 'id' => 'a2'],
+    ['itemtype' => 'Computer', 'items_id' => 2, 'priority' => ['score' => 94], 'id' => 'b2'],
+]);
+check('regroupement par actif : lignes d\'un même actif contiguës, actif le plus prioritaire d\'abord', array_column($g, 'id') === ['b1', 'b2', 'a1', 'a2'], json_encode(array_column($g, 'id')));
+check('nombre d\'actifs distincts', \GlpiPlugin\Vulnwatch\Ui::assetCount($g) === 2);
+
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);

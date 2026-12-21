@@ -73,7 +73,8 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
     }
 
     $rows = Report::items(['i.plugin_vulnwatch_cves_id' => $id]);
-    echo '<h3>' . __('Actifs concernés', 'vulnwatch') . ' (' . count($rows) . ')</h3>';
+    $nAssets = Ui::assetCount($rows);
+    echo '<h3>' . __('Actifs concernés', 'vulnwatch') . ' (' . $nAssets . ')' . ($nAssets !== count($rows) ? " <span class='fs-5 text-muted'>" . Ui::e(sprintf('%d logiciels', count($rows))) . '</span>' : '') . '</h3>';
     AssetTab::findingsTable($rows, $canTicket, false, true);
     echo '</div>';
     Html::footer();

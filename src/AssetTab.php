@@ -109,14 +109,30 @@ final class AssetTab extends Compat\PluginRightItem
         }
         echo '<th>CVE</th><th>' . __('Logiciel / version relevée', 'vulnwatch') . '</th><th>' . __('Statut', 'vulnwatch') . '</th><th>' . __('Priorité', 'vulnwatch')
             . '</th><th>' . __('Confiance', 'vulnwatch') . '</th><th>' . __('Corrigé en', 'vulnwatch') . '</th><th>' . __('Pourquoi', 'vulnwatch') . '</th><th>' . __('Suivi', 'vulnwatch') . '</th></tr></thead><tbody>';
+        // Vue d'une CVE : une ligne par actif, ses logiciels concernés regroupés dedans
+        $span = [];
+        if ($assetColumn) {
+            $rows = Ui::groupByAsset($rows);
+            foreach ($rows as $r) {
+                $k = $r['itemtype'] . '|' . $r['items_id'];
+                $span[$k] = ($span[$k] ?? 0) + 1;
+            }
+        }
+        $prev = null;
         foreach ($rows as $r) {
-            echo '<tr>';
+            $k = $r['itemtype'] . '|' . $r['items_id'];
+            $first = $k !== $prev;
+            $prev = $k;
+            echo '<tr' . ($assetColumn && $first ? " style='border-top:2px solid var(--tblr-border-color-dark, #ccc)'" : '') . '>';
             if ($withCheckbox) {
                 $ok = $r['state'] === 'active' && in_array($r['fstatus'], ['established', 'to_check'], true);
                 echo '<td>' . ($ok ? "<input type='checkbox' class='form-check-input' name='finding_items[]' value='" . (int) $r['id'] . "'>" : '') . '</td>';
             }
-            if ($assetColumn) {
-                echo '<td>' . Ui::itemLink($r['itemtype'], (int) $r['items_id']) . '</td><td>' . Ui::staleBadge(Inventory::assetState($r['itemtype'], (int) $r['items_id'])['last_inventory_update']) . '</td>';
+            if ($assetColumn && $first) {
+                $rs = $span[$k] > 1 ? " rowspan='" . $span[$k] . "'" : '';
+                echo "<td$rs>" . Ui::itemLink($r['itemtype'], (int) $r['items_id'])
+                    . ($span[$k] > 1 ? "<div class='small text-muted'>" . Ui::e(sprintf('%d logiciels concernés', $span[$k])) . '</div>' : '') . '</td>'
+                    . "<td$rs>" . Ui::staleBadge(Inventory::assetState($r['itemtype'], (int) $r['items_id'])['last_inventory_update']) . '</td>';
             }
             echo '<td>' . Ui::cveLink($r['cve_id'], (int) $r['plugin_vulnwatch_cves_id']) . ($r['is_kev'] ? ' ' . Ui::badge('KEV', 'bg-dark') : '') . '</td>';
             echo '<td>' . Ui::e($r['software']) . ' <code>' . Ui::e($r['version_found']) . '</code>'

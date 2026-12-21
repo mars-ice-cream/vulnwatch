@@ -270,7 +270,7 @@ echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de t
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.3.0) : 155 tests unitaires et 196 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.2.0 → 1.3.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
+Résultats actuels (1.3.0) : 157 tests unitaires et 198 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.2.0 → 1.3.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

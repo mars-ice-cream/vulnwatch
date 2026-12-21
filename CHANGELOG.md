@@ -14,6 +14,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 - **Suivi de correction** : quand un poste d'une campagne est corrigé, suivi privé « corrigé le … — exposé N j » dans le ticket.
 - Couverture d'un actif : le système Windows est indiqué comme évalué à partir du build (ou partiellement sans révision) au lieu de « non évalué ».
 - Tableau de bord : part du parc à l'inventaire ancien.
+- Vue d'une CVE : **une ligne par actif**. Quand un poste a plusieurs logiciels concernés par la même CVE (par exemple deux composants SQL Server liés à SharePoint), ils sont regroupés sous le poste au lieu d'apparaître comme des doublons ; le titre compte les actifs, pas les lignes.
 - Vocabulaire : « Par entité » au lieu de « Par client » (tableau de bord, indicateurs, export, listes), puisque le plugin suit les entités GLPI, qui ne sont pas toujours des clients.
 
 ## [1.2.0] – 2026-12-20

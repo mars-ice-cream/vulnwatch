@@ -167,4 +167,27 @@ final class Ui
         }
         echo '</ul>';
     }
+
+    /**
+     * Regroupe les lignes par actif (un actif peut avoir plusieurs logiciels concernés par la même CVE),
+     * actifs triés par leur ligne la plus prioritaire, ordre d'origine conservé à l'intérieur.
+     * @param list<array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    public static function groupByAsset(array $rows): array
+    {
+        $groups = [];
+        foreach (array_values($rows) as $n => $r) {
+            $groups[$r['itemtype'] . '|' . $r['items_id']][] = $r + ['_n' => $n];
+        }
+        $score = static fn(array $g) => max(array_map(static fn($r) => (int) ($r['priority']['score'] ?? 0), $g));
+        uasort($groups, static fn($a, $b) => [$score($b), $a[0]['_n']] <=> [$score($a), $b[0]['_n']]);
+        return array_merge(...array_values($groups));
+    }
+
+    /** @param list<array<string,mixed>> $rows */
+    public static function assetCount(array $rows): int
+    {
+        return count(array_unique(array_map(static fn($r) => $r['itemtype'] . '|' . $r['items_id'], $rows)));
+    }
 }
