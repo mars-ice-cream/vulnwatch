@@ -32,15 +32,29 @@ final class CveView
             return;
         }
         $total = count($groups);
+        // Pagination : 40 CVE par page (au lieu de tout construire d'un coup sur un gros parc)
+        $perPage = 40;
+        $page = max(1, (int) ($_GET['p'] ?? 1));
         if ($limit !== null) {
             $groups = array_slice($groups, 0, $limit);
+        } else {
+            $groups = array_slice($groups, ($page - 1) * $perPage, $perPage);
         }
+        Inventory::prefetch(array_merge(...array_map(static fn($g) => array_slice($g['rows'], 0, self::MAX_ROWS), $groups ?: [['rows' => []]])));
         $canSelect = $canTicket || $canAccept;
         if ($canSelect) {
             echo "<form method='post' action='" . Ui::e(Menu::url($canTicket ? 'campaign.form.php' : 'exception.form.php')) . "'>";
         }
         foreach ($groups as $n => $g) {
             self::renderGroup($g, $canSelect, $n < $openFirst);
+        }
+        if ($limit === null && $total > $perPage) {
+            $pages = (int) ceil($total / $perPage);
+            echo "<nav class='my-2 d-flex flex-wrap gap-1 align-items-center small'>" . Ui::e(sprintf('%d CVE — page %d/%d :', $total, $page, $pages));
+            for ($p = 1; $p <= $pages; $p++) {
+                echo $p === $page ? " <strong class='px-1'>$p</strong>" : " <a class='px-1' href='" . Ui::e(Menu::url('cve.php', array_merge(array_diff_key($_GET, ['p' => 1]), ['p' => $p]))) . "'>$p</a>";
+            }
+            echo '</nav>';
         }
         if ($limit !== null && $total > $limit) {
             echo "<p><a href='" . Ui::e(Menu::url('cve.php')) . "'>" . Ui::e(sprintf(__('Voir les %d CVE', 'vulnwatch'), $total)) . '</a></p>';
@@ -113,6 +127,9 @@ final class CveView
         return $groups;
     }
 
+    /** Lignes affichées par CVE dans la liste ; la page de la CVE les montre toutes. */
+    public const MAX_ROWS = 25;
+
     private static function renderGroup(array $g, bool $canTicket, bool $open): void
     {
         $c = $g['cve'];
@@ -145,6 +162,8 @@ final class CveView
         usort($g['rows'], static fn($a, $b) => [$b['priority']['score'], $b['confidence']] <=> [$a['priority']['score'], $a['confidence']]);
         // Une ligne par actif : ses différents logiciels concernés sont regroupés dedans
         $rowsByAsset = Ui::groupByAsset($g['rows']);
+        $more = count($rowsByAsset) - self::MAX_ROWS;
+        $rowsByAsset = array_slice($rowsByAsset, 0, self::MAX_ROWS);
         $span = array_count_values(array_map(static fn($r) => $r['itemtype'] . '|' . $r['items_id'], $rowsByAsset));
         $prev = null;
         foreach ($rowsByAsset as $r) {
@@ -172,6 +191,11 @@ final class CveView
                 . RiskAcceptance::badge($r) . Verification::badge($r) . '</td>';
             echo '</tr>';
         }
-        echo '</tbody></table></div></div></details>';
+        echo '</tbody></table></div>';
+        if ($more > 0) {
+            echo "<div class='card-footer small'><a href='" . Ui::e(Menu::url('cve.php', ['id' => (int) $c['plugin_vulnwatch_cves_id']])) . "'>"
+                . Ui::e(sprintf(__('%d ligne(s) de plus : voir tous les actifs de cette CVE', 'vulnwatch'), $more)) . ' →</a></div>';
+        }
+        echo '</div></details>';
     }
 }

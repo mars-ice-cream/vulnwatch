@@ -219,19 +219,44 @@ final class Inventory
     }
 
     /** @return array{exists:bool, deleted:bool, last_inventory_update:?string, entities_id:int, name:string} */
+    /** @var array<string, array<string,mixed>> mémoire de requête (pages qui affichent des milliers de lignes) */
+    private static array $stateCache = [];
+
     public static function assetState(string $itemtype, int $id): array
     {
-        /** @var \DBmysql $DB */
-        global $DB;
         if (!in_array($itemtype, self::TAB_ITEMTYPES, true)) {
             return ['exists' => false, 'deleted' => false, 'last_inventory_update' => null, 'entities_id' => 0, 'name' => ''];
         }
-        $row = $DB->request(['SELECT' => ['is_deleted', 'last_inventory_update', 'entities_id', 'name'], 'FROM' => getTableForItemType($itemtype), 'WHERE' => ['id' => $id]])->current();
-        if (!$row) {
-            return ['exists' => false, 'deleted' => false, 'last_inventory_update' => null, 'entities_id' => 0, 'name' => ''];
+        // En ligne de commande (analyse, tests), l'état change pendant l'exécution : pas de mémoire
+        if (!isCommandLine() && isset(self::$stateCache[$itemtype . '|' . $id])) {
+            return self::$stateCache[$itemtype . '|' . $id];
         }
-        return ['exists' => true, 'deleted' => (bool) $row['is_deleted'], 'last_inventory_update' => $row['last_inventory_update'],
-            'entities_id' => (int) $row['entities_id'], 'name' => (string) $row['name']];
+        self::prefetch([['itemtype' => $itemtype, 'items_id' => $id]]);
+        return self::$stateCache[$itemtype . '|' . $id];
+    }
+
+    /** Charge l'état de nombreux actifs en une requête par type. @param iterable<array{itemtype:string, items_id:int|string}> $rows */
+    public static function prefetch(iterable $rows): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $ids = [];
+        foreach ($rows as $r) {
+            if (in_array($r['itemtype'], self::TAB_ITEMTYPES, true)) {
+                $ids[$r['itemtype']][(int) $r['items_id']] = true;
+            }
+        }
+        foreach ($ids as $itemtype => $set) {
+            foreach (array_chunk(array_keys($set), 1000) as $chunk) {
+                foreach ($chunk as $id) {
+                    self::$stateCache[$itemtype . '|' . $id] = ['exists' => false, 'deleted' => false, 'last_inventory_update' => null, 'entities_id' => 0, 'name' => ''];
+                }
+                foreach ($DB->request(['SELECT' => ['id', 'is_deleted', 'last_inventory_update', 'entities_id', 'name'], 'FROM' => getTableForItemType($itemtype), 'WHERE' => ['id' => $chunk]]) as $row) {
+                    self::$stateCache[$itemtype . '|' . $row['id']] = ['exists' => true, 'deleted' => (bool) $row['is_deleted'], 'last_inventory_update' => $row['last_inventory_update'],
+                        'entities_id' => (int) $row['entities_id'], 'name' => (string) $row['name']];
+                }
+            }
+        }
     }
 
     /**
