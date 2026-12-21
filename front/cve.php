@@ -111,6 +111,9 @@ if ((int) ($_GET['ent'] ?? -1) >= 0 && isset($_GET['ent'])) {
     $where['i.entities_id'] = (int) $_GET['ent'];
 }
 $rows = Report::items($where, 20000);
+if (count($rows) >= 20000) {
+    echo "<div class='alert alert-warning small'>" . __('Plus de 20 000 lignes : seules 20 000 lignes sont prises en compte. Filtrez par entité ou par priorité pour voir le reste.', 'vulnwatch') . '</div>';
+}
 if ($level !== '') {
     $rows = array_values(array_filter($rows, static fn($r) => $r['priority']['level'] === $level && $r['fstatus'] === 'established'));
 }

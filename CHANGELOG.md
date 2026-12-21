@@ -5,6 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 ## [1.3.0] – 2026-12-21
 
 ### Corrigé
+- **Lenteur sur un gros parc** (mesuré sur 2 500 postes, 250 000 logiciels installés, 25 000 alertes) : tableau de bord de 4,1 s à 0,6 s, liste par CVE de 13,8 s à 1,2 s. Le tableau de bord passe par des agrégats SQL (et ses compteurs ne plafonnent plus à 20 000 lignes), le calcul de priorité est mémorisé, l'état des actifs est chargé en une requête, la couverture est gardée 10 minutes, et la liste par CVE est paginée (40 CVE par page, 25 lignes par CVE, lien vers la page de la CVE pour le reste).
 - **Faux positifs Windows** : les mises à jour sont traitées comme cumulatives, seul le build compte. Le message ne dit plus « KB… non installée » mais « build installé < build correctif (KB… ou ultérieure) ».
 - **Filière hotpatch** : les builds hotpatch des bulletins Microsoft sont conservés à côté du build standard. Un poste hotpatch n'est plus déclaré vulnérable à tort ; sans preuve de la filière, il est « À vérifier », jamais établi. Les bulletins déjà lus sont relus automatiquement après la mise à jour.
 - **Build incomplet** : une KB cumulative plus récente que celle du bulletin est reconnue (build connu par un autre bulletin).
