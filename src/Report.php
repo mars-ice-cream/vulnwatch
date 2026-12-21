@@ -137,4 +137,122 @@ final class Report
         }
         return $res;
     }
+
+    /**
+     * Données du tableau de bord par agrégats SQL : quelques centaines de lignes au lieu d'une ligne
+     * par (actif, CVE), pour rester rapide sur un gros parc. Alertes ouvertes, hors risques acceptés.
+     * @return array{p1:int, p1_assets:int, kev_cves:int, to_check:int, regressions:int, by_entity:array<int,array{p1:int,open:int}>, groups:list<array<string,mixed>>, total_groups:int}
+     */
+    public static function dashboard(int $top = 12): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $qn = static fn(string $c) => $DB->quoteName($c);
+        $base = [
+            'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
+            'INNER JOIN' => [
+                'glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
+                'glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['i' => 'plugin_vulnwatch_cves_id', 'c' => 'id']],
+            ],
+            'LEFT JOIN' => [
+                'glpi_plugin_vulnwatch_assetcontexts AS ctx' => ['ON' => ['ctx' => 'items_id', 'i' => 'items_id', ['AND' => ['ctx.itemtype' => new \Glpi\DBAL\QueryExpression($qn('i.itemtype'))]]]],
+            ],
+            'WHERE' => ['i.state' => 'active', 'f.status' => ['established', 'to_check'], 'i.plugin_vulnwatch_exceptions_id' => 0, Ui::entityCriteria('i')],
+        ];
+        $cols = ['i.plugin_vulnwatch_cves_id', 'f.status', 'i.is_regression', 'i.entities_id', 'ctx.criticality', 'ctx.exposure',
+            'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile'];
+        $out = ['p1' => 0, 'p1_assets' => 0, 'kev_cves' => 0, 'to_check' => 0, 'regressions' => 0, 'by_entity' => [], 'groups' => [], 'total_groups' => 0];
+        $cves = [];
+        $p1Cves = [];
+        foreach ($DB->request($base + ['SELECT' => array_merge($cols, ['COUNT' => 'i.id AS n']), 'GROUPBY' => $cols]) as $r) {
+            $n = (int) $r['n'];
+            $prio = Priority::compute($r, ['criticality' => (int) ($r['criticality'] ?? 0), 'exposure' => (int) ($r['exposure'] ?? 0)]);
+            $isP1 = $r['status'] === 'established' && $prio['level'] === 'P1';
+            $e = (int) $r['entities_id'];
+            $out['by_entity'][$e] ??= ['p1' => 0, 'open' => 0];
+            $out['by_entity'][$e]['open'] += $n;
+            if ($isP1) {
+                $out['p1'] += $n;
+                $out['by_entity'][$e]['p1'] += $n;
+                $p1Cves[(int) $r['plugin_vulnwatch_cves_id']] = true;
+            }
+            if ($r['status'] === 'to_check') {
+                $out['to_check'] += $n;
+            }
+            if ($r['is_regression']) {
+                $out['regressions'] += $n;
+            }
+            $k = (int) $r['plugin_vulnwatch_cves_id'];
+            $g = &$cves[$k];
+            $g ??= ['cve' => $r + ['plugin_vulnwatch_cves_id' => $k], 'max' => $prio, 'count' => ['established' => 0, 'to_check' => 0, 'not_evaluated' => 0], 'entities' => [], 'assets' => 0, 'software' => []];
+            if ($prio['score'] > $g['max']['score']) {
+                $g['max'] = $prio;
+            }
+            $g['count'][$r['status']] += $n;
+            $g['entities'][$e] = true;
+            unset($g);
+        }
+        $out['kev_cves'] = count(array_filter($cves, static fn($g) => !empty($g['cve']['is_kev'])));
+        if ($cves === []) {
+            return $out;
+        }
+        // Actifs distincts par CVE
+        foreach ($DB->request($base + ['SELECT' => ['i.plugin_vulnwatch_cves_id', new \Glpi\DBAL\QueryExpression('COUNT(DISTINCT ' . $qn('i.itemtype') . ', ' . $qn('i.items_id') . ') AS ' . $qn('a'))],
+            'GROUPBY' => ['i.plugin_vulnwatch_cves_id']]) as $r) {
+            $cves[(int) $r['plugin_vulnwatch_cves_id']]['assets'] = (int) $r['a'];
+        }
+        // Actifs distincts en P1 : seulement sur les CVE qui ont au moins une ligne P1
+        if ($p1Cves !== []) {
+            $seen = [];
+            $w = $base;
+            $w['WHERE']['i.plugin_vulnwatch_cves_id'] = array_keys($p1Cves);
+            $w['WHERE']['f.status'] = 'established';
+            foreach ($DB->request($w + ['SELECT' => array_merge(['i.itemtype', 'i.items_id'], array_slice($cols, 4))]) as $r) {
+                if (Priority::compute($r, ['criticality' => (int) ($r['criticality'] ?? 0), 'exposure' => (int) ($r['exposure'] ?? 0)])['level'] === 'P1') {
+                    $seen[$r['itemtype'] . '|' . $r['items_id']] = true;
+                }
+            }
+            $out['p1_assets'] = count($seen);
+        }
+        $groups = array_values($cves);
+        usort($groups, static fn($a, $b) => [$b['max']['score'], $b['assets']] <=> [$a['max']['score'], $a['assets']]);
+        $out['total_groups'] = count($groups);
+        $groups = array_slice($groups, 0, $top);
+        // Logiciels concernés, pour les CVE affichées seulement
+        $ids = array_map(static fn($g) => (int) $g['cve']['plugin_vulnwatch_cves_id'], $groups);
+        $soft = [];
+        $w = $base;
+        $w['WHERE']['i.plugin_vulnwatch_cves_id'] = $ids;
+        $w['LEFT JOIN']['glpi_softwares AS s'] = ['ON' => ['f' => 'softwares_id', 's' => 'id']];
+        foreach ($DB->request($w + ['SELECT' => ['i.plugin_vulnwatch_cves_id', 's.name', 'f.product_label', 'f.version_found'], 'DISTINCT' => true, 'LIMIT' => 2000]) as $r) {
+            $soft[(int) $r['plugin_vulnwatch_cves_id']][trim(($r['name'] ?? $r['product_label'] ?? '') . ' ' . $r['version_found'])] = true;
+        }
+        foreach ($groups as &$g) {
+            $g['software'] = $soft[(int) $g['cve']['plugin_vulnwatch_cves_id']] ?? [];
+        }
+        unset($g);
+        $out['groups'] = $groups;
+        return $out;
+    }
+
+    /** Couverture, mémorisée 10 minutes par périmètre d'entités (coûteuse sur un gros parc). */
+    public static function coverageCached(): array
+    {
+        /** @var \Psr\SimpleCache\CacheInterface $GLPI_CACHE */
+        global $GLPI_CACHE;
+        $key = 'vulnwatch_coverage_' . md5(json_encode([$_SESSION['glpiactiveentities'] ?? [], Config::getInt('stale_days')]));
+        try {
+            $hit = $GLPI_CACHE?->get($key);
+            if (is_array($hit)) {
+                return $hit;
+            }
+        } catch (\Throwable) {
+        }
+        $cov = self::coverage();
+        try {
+            $GLPI_CACHE?->set($key, $cov, new \DateInterval('PT10M'));
+        } catch (\Throwable) {
+        }
+        return $cov;
+    }
 }

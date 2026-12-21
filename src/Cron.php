@@ -11,6 +11,7 @@ use GlpiPlugin\Vulnwatch\Source\FeedConnector;
 use GlpiPlugin\Vulnwatch\Source\KevConnector;
 use GlpiPlugin\Vulnwatch\Source\MsrcConnector;
 use GlpiPlugin\Vulnwatch\Source\NvdConnector;
+use GlpiPlugin\Vulnwatch\Source\NvdProductConnector;
 use GlpiPlugin\Vulnwatch\Source\SourceConnectorInterface;
 
 /**
@@ -46,7 +47,7 @@ final class Cron extends \CommonGLPI
     {
         // Ordre : les flux révèlent des CVE, la NVD puis CVE.org décrivent les produits touchés,
         // les distributions affinent les paquets Linux, Microsoft donne les correctifs de Windows, KEV et EPSS enrichissent la priorité.
-        return [new FeedConnector(), new NvdConnector(), new Cve5Connector(), new DistroConnector(), new MsrcConnector(), new KevConnector(), new EpssConnector()];
+        return [new FeedConnector(), new NvdConnector(), new NvdProductConnector(), new Cve5Connector(), new DistroConnector(), new MsrcConnector(), new KevConnector(), new EpssConnector()];
     }
 
     public static function cronVulnwatchCollect(?CronTask $task = null): int
@@ -70,8 +71,10 @@ final class Cron extends \CommonGLPI
 
     public static function cronVulnwatchAnalyze(?CronTask $task = null): int
     {
+        $since = date('Y-m-d H:i:s');
         $stats = (new Analyzer())->run();
         $stats['attestations_cleared'] = Verification::revalidateAttestations();
+        $stats['campaign_followups'] = Campaign::notifyFixed($since);
         // Alertes (nouvelle P1, entrée KEV, régression, acceptation échue) : notifications GLPI, jamais de ticket
         $stats['alerts'] = Alert::detect();
         $stats['notified'] = Alert::notifyPending();

@@ -32,15 +32,29 @@ final class CveView
             return;
         }
         $total = count($groups);
+        // Pagination : 40 CVE par page (au lieu de tout construire d'un coup sur un gros parc)
+        $perPage = 40;
+        $page = max(1, (int) ($_GET['p'] ?? 1));
         if ($limit !== null) {
             $groups = array_slice($groups, 0, $limit);
+        } else {
+            $groups = array_slice($groups, ($page - 1) * $perPage, $perPage);
         }
+        Inventory::prefetch(array_merge(...array_map(static fn($g) => array_slice($g['rows'], 0, self::MAX_ROWS), $groups ?: [['rows' => []]])));
         $canSelect = $canTicket || $canAccept;
         if ($canSelect) {
             echo "<form method='post' action='" . Ui::e(Menu::url($canTicket ? 'campaign.form.php' : 'exception.form.php')) . "'>";
         }
         foreach ($groups as $n => $g) {
             self::renderGroup($g, $canSelect, $n < $openFirst);
+        }
+        if ($limit === null && $total > $perPage) {
+            $pages = (int) ceil($total / $perPage);
+            echo "<nav class='my-2 d-flex flex-wrap gap-1 align-items-center small'>" . Ui::e(sprintf('%d CVE — page %d/%d :', $total, $page, $pages));
+            for ($p = 1; $p <= $pages; $p++) {
+                echo $p === $page ? " <strong class='px-1'>$p</strong>" : " <a class='px-1' href='" . Ui::e(Menu::url('cve.php', array_merge(array_diff_key($_GET, ['p' => 1]), ['p' => $p]))) . "'>$p</a>";
+            }
+            echo '</nav>';
         }
         if ($limit !== null && $total > $limit) {
             echo "<p><a href='" . Ui::e(Menu::url('cve.php')) . "'>" . Ui::e(sprintf(__('Voir les %d CVE', 'vulnwatch'), $total)) . '</a></p>';
@@ -49,7 +63,13 @@ final class CveView
             echo "<div class='sticky-bottom bg-body py-2 border-top'>";
             if ($canTicket) {
                 echo Html::submit(__('Créer ou compléter le ticket de campagne pour les actifs cochés', 'vulnwatch'), ['name' => 'add_to_campaign', 'class' => 'btn btn-primary'])
-                    . " <span class='small text-muted me-3'>" . __('Un ticket par client et par logiciel ; jamais de ticket créé automatiquement.', 'vulnwatch') . '</span>';
+                    . " <label class='small me-2'><input type='checkbox' class='form-check-input me-1' name='include_stale' value='1'>" . Ui::e(sprintf(__('inclure les inventaires de plus de %d j', 'vulnwatch'), Config::getInt('stale_days'))) . '</label>'
+                    . " <span class='small text-muted me-3'>" . __('Un ticket par entité et par logiciel ; jamais de ticket créé automatiquement.', 'vulnwatch') . '</span>';
+            }
+            if (\Session::haveRight(Menu::$rightname, UPDATE)) {
+                echo "<button type='submit' name='request_inventory' value='1' class='btn btn-outline-primary me-2' formaction='" . Ui::e(Menu::url('campaign.form.php')) . "' title='"
+                    . Ui::e(__('Même appel que « Forcer l\'inventaire » de GLPI, pour vérifier un constat avant d\'ouvrir un ticket', 'vulnwatch')) . "'><i class='ti ti-refresh me-1'></i>"
+                    . __('Demander un inventaire', 'vulnwatch') . '</button>';
             }
             if ($canAccept) {
                 self::acceptForm();
@@ -107,6 +127,9 @@ final class CveView
         return $groups;
     }
 
+    /** Lignes affichées par CVE dans la liste ; la page de la CVE les montre toutes. */
+    public const MAX_ROWS = 25;
+
     private static function renderGroup(array $g, bool $canTicket, bool $open): void
     {
         $c = $g['cve'];
@@ -135,19 +158,30 @@ final class CveView
         if ($canTicket) {
             echo "<th><input type='checkbox' class='form-check-input' title='Tout cocher' onclick=\"document.querySelectorAll('#" . $id . " input[name=&quot;finding_items[]&quot;]').forEach(c=>c.checked=this.checked)\"></th>";
         }
-        echo '<th>Actif</th><th>Client</th><th>Dernier inventaire</th><th>Logiciel / version</th><th>Statut</th><th>Confiance</th><th>Pourquoi</th><th>Suivi</th></tr></thead><tbody>';
+        echo '<th>Actif</th><th>Entité</th><th>Dernier inventaire</th><th>Logiciel / version</th><th>Statut</th><th>Confiance</th><th>Pourquoi</th><th>Suivi</th></tr></thead><tbody>';
         usort($g['rows'], static fn($a, $b) => [$b['priority']['score'], $b['confidence']] <=> [$a['priority']['score'], $a['confidence']]);
-        foreach ($g['rows'] as $r) {
+        // Une ligne par actif : ses différents logiciels concernés sont regroupés dedans
+        $rowsByAsset = Ui::groupByAsset($g['rows']);
+        $more = count($rowsByAsset) - self::MAX_ROWS;
+        $rowsByAsset = array_slice($rowsByAsset, 0, self::MAX_ROWS);
+        $span = array_count_values(array_map(static fn($r) => $r['itemtype'] . '|' . $r['items_id'], $rowsByAsset));
+        $prev = null;
+        foreach ($rowsByAsset as $r) {
+            $k = $r['itemtype'] . '|' . $r['items_id'];
+            $first = $k !== $prev;
+            $prev = $k;
             $inv = Inventory::assetState($r['itemtype'], (int) $r['items_id'])['last_inventory_update'];
-            echo '<tr>';
+            echo '<tr' . ($first ? " style='border-top:2px solid var(--tblr-border-color-dark, #ccc)'" : '') . '>';
             if ($canTicket) {
                 $ok = $r['state'] === 'active' && in_array($r['fstatus'], ['established', 'to_check'], true);
                 echo '<td>' . ($ok ? "<input type='checkbox' class='form-check-input' name='finding_items[]' value='" . (int) $r['id'] . "'>" : '') . '</td>';
             }
             $reasons = json_decode((string) $r['reasons'], true) ?: [];
-            echo '<td>' . Ui::itemLink($r['itemtype'], (int) $r['items_id']) . '</td>'
-                . '<td class="small">' . Ui::e(\Dropdown::getDropdownName('glpi_entities', (int) $r['entities_id'])) . '</td>'
-                . '<td>' . Ui::staleBadge($inv) . '</td>'
+            $rs = $span[$k] > 1 ? " rowspan='" . $span[$k] . "'" : '';
+            echo ($first ? "<td$rs>" . Ui::itemLink($r['itemtype'], (int) $r['items_id'])
+                    . ($span[$k] > 1 ? "<div class='small text-muted'>" . Ui::e(sprintf('%d logiciels concernés', $span[$k])) . '</div>' : '') . '</td>'
+                . "<td class='small'$rs>" . Ui::e(\Dropdown::getDropdownName('glpi_entities', (int) $r['entities_id'])) . '</td>'
+                . "<td$rs>" . Ui::staleBadge($inv) . '</td>' : '')
                 . '<td>' . Ui::e($r['software']) . ' <code>' . Ui::e($r['version_found']) . '</code></td>'
                 . '<td>' . Ui::findingBadge($r['fstatus']) . Ui::sourceBadge($r['source'] ?? 'nvd') . '</td>'
                 . '<td>' . Ui::confidence((int) $r['confidence']) . '</td>'
@@ -157,6 +191,11 @@ final class CveView
                 . RiskAcceptance::badge($r) . Verification::badge($r) . '</td>';
             echo '</tr>';
         }
-        echo '</tbody></table></div></div></details>';
+        echo '</tbody></table></div>';
+        if ($more > 0) {
+            echo "<div class='card-footer small'><a href='" . Ui::e(Menu::url('cve.php', ['id' => (int) $c['plugin_vulnwatch_cves_id']])) . "'>"
+                . Ui::e(sprintf(__('%d ligne(s) de plus : voir tous les actifs de cette CVE', 'vulnwatch'), $more)) . ' →</a></div>';
+        }
+        echo '</div></details>';
     }
 }

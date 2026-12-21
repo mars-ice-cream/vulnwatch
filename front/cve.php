@@ -73,7 +73,8 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
     }
 
     $rows = Report::items(['i.plugin_vulnwatch_cves_id' => $id]);
-    echo '<h3>' . __('Actifs concernés', 'vulnwatch') . ' (' . count($rows) . ')</h3>';
+    $nAssets = Ui::assetCount($rows);
+    echo '<h3>' . __('Actifs concernés', 'vulnwatch') . ' (' . $nAssets . ')' . ($nAssets !== count($rows) ? " <span class='fs-5 text-muted'>" . Ui::e(sprintf('%d logiciels', count($rows))) . '</span>' : '') . '</h3>';
     AssetTab::findingsTable($rows, $canTicket, false, true);
     echo '</div>';
     Html::footer();
@@ -110,11 +111,14 @@ if ((int) ($_GET['ent'] ?? -1) >= 0 && isset($_GET['ent'])) {
     $where['i.entities_id'] = (int) $_GET['ent'];
 }
 $rows = Report::items($where, 20000);
+if (count($rows) >= 20000) {
+    echo "<div class='alert alert-warning small'>" . __('Plus de 20 000 lignes : seules 20 000 lignes sont prises en compte. Filtrez par entité ou par priorité pour voir le reste.', 'vulnwatch') . '</div>';
+}
 if ($level !== '') {
     $rows = array_values(array_filter($rows, static fn($r) => $r['priority']['level'] === $level && $r['fstatus'] === 'established'));
 }
 $active = array_filter(['Priorité ' . $level => $level !== '', 'Établies' => ($_GET['st'] ?? '') === 'established', 'À vérifier' => ($_GET['st'] ?? '') === 'to_check',
-    'Régressions' => !empty($_GET['reg']), 'Client : ' . (isset($_GET['ent']) ? Dropdown::getDropdownName('glpi_entities', (int) $_GET['ent']) : '') => isset($_GET['ent'])]);
+    'Régressions' => !empty($_GET['reg']), 'Entité : ' . (isset($_GET['ent']) ? Dropdown::getDropdownName('glpi_entities', (int) $_GET['ent']) : '') => isset($_GET['ent'])]);
 if ($active !== []) {
     echo "<div class='mb-2'>" . implode(' ', array_map(static fn($l) => Ui::badge($l, 'bg-blue-lt text-dark'), array_keys($active)))
         . " <a class='small ms-2' href='" . Ui::e(Menu::url('cve.php')) . "'>" . __('Retirer les filtres', 'vulnwatch') . '</a></div>';

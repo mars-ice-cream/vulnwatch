@@ -616,7 +616,7 @@ $sp = $DB->request(['SELECT' => ['sp.name'], 'FROM' => 'glpi_items_operatingsyst
 check('windows', 'GLPI conserve la révision du build (champ service pack)', ($sp['name'] ?? '') === '22631.3880', $sp);
 $r = (new \GlpiPlugin\Vulnwatch\Source\MsrcConnector())->run(50);
 $ms = iterator_to_array($DB->request(['FROM' => 'glpi_plugin_vulnwatch_msrcfixes', 'WHERE' => ['plugin_vulnwatch_cves_id' => $wpk]]), false);
-check('windows', 'bulletin Microsoft lu (CVE Windows sans critère NVD, repérée par sa description)', count($ms) === 4, [$r, count($ms)]);
+check('windows', 'bulletin Microsoft lu (CVE Windows sans critère NVD, repérée par sa description)', count($ms) === 6, [$r, count($ms)]);
 $st = $DB->request(['SELECT' => ['cve_id', 'msrc_status'], 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['msrc_status' => ['ok', 'not_found']]]);
 check('windows', 'CVE non Windows jamais envoyées au MSRC', !in_array('CVE-2024-9680', array_column(iterator_to_array($st, false), 'cve_id'), true));
 $s = analyze();
@@ -645,6 +645,77 @@ $DB->update('glpi_plugin_vulnwatch_msrcfixes', ['fixed_build' => '10.0.20348.200
 analyze();
 $x = itemsFor('VW-SRV-W1', 'CVE-2024-38063')[0] ?? [];
 check('windows', 'disparition sans inventaire récent : jamais « Corrigé »', ($x['state'] ?? '') === 'unverified', $x);
+
+// Cas réel : poste en filière hotpatch, inventaire ancien, KB du bulletin absente mais build plus élevé
+inventory($glpiUrl, pc('VW-WIN-HP', 'windows', [['Logiciel Inconnu XYZ', '1.0', 'Éditeur XYZ']], '24H2', '10.0.26100', '26100.6508'));
+moveToEntity('VW-WIN-HP', $entA);
+$DB->update('glpi_computers', ['last_inventory_update' => date('Y-m-d H:i:s', time() - 53 * 86400)], ['id' => computerId('VW-WIN-HP')]);
+analyze();
+$hp = activeItem('VW-WIN-HP', 'CVE-2024-38063');
+check('windows_hotpatch', 'bulletin : builds standard et hotpatch conservés', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_msrcfixes', 'WHERE' => ['plugin_vulnwatch_cves_id' => $wpk, 'base_build' => '26100']])->current()['c'] === 2);
+check('windows_hotpatch', 'build hotpatch sans KB : « à vérifier », jamais établi ni « KB non installée »', ($hp['fstatus'] ?? '') === 'to_check'
+    && str_contains((string) $hp['reasons'], 'hotpatch') && !str_contains((string) $hp['reasons'], 'non installée'), $hp);
+check('windows_hotpatch', 'inventaire de 53 j affiché « À confirmer »', str_contains(\GlpiPlugin\Vulnwatch\Ui::staleBadge(Inventory::assetState('Computer', computerId('VW-WIN-HP'))['last_inventory_update']), 'À confirmer : inventaire de 53 j'));
+// Deux postes au même build hotpatch, un seul avec la KB hotpatch : verdicts distincts, pas d'écrasement
+// Le poste sans KB d'abord : c'est le dernier traité (avec la KB) qui écrasait le résultat partagé
+foreach (['VW-WIN-HP4' => [], 'VW-WIN-HP5' => [['KB5065474', null, null]]] as $n => $sw) {
+    inventory($glpiUrl, pc($n, 'windows', $sw, '24H2', '10.0.26100', '26100.6508'));
+    moveToEntity($n, $entA);
+}
+analyze();
+check('windows_hotpatch', 'même build, KB hotpatch sur un seul poste : celui-ci non affecté, l\'autre à vérifier', itemsFor('VW-WIN-HP5', 'CVE-2024-38063') === []
+    && (activeItem('VW-WIN-HP4', 'CVE-2024-38063')['fstatus'] ?? '') === 'to_check', [itemsFor('VW-WIN-HP5', 'CVE-2024-38063'), activeItem('VW-WIN-HP4', 'CVE-2024-38063')]);
+analyze();
+check('windows_hotpatch', 'stable d\'une analyse à l\'autre', itemsFor('VW-WIN-HP5', 'CVE-2024-38063') === [] && (activeItem('VW-WIN-HP4', 'CVE-2024-38063')['fstatus'] ?? '') === 'to_check');
+$c1 = Campaign::addFindingItems([(int) $hp['id']]);
+check('windows_hotpatch', 'campagne : inventaire trop ancien laissé de côté', $c1['items_added'] === 0 && $c1['stale'] === ['VW-WIN-HP'], $c1);
+$c2 = Campaign::addFindingItems([(int) $hp['id']], true);
+check('windows_hotpatch', 'campagne : inclus si on le demande explicitement', $c2['items_added'] === 1, $c2);
+$hpTicket = (int) $DB->request(['FROM' => 'glpi_plugin_vulnwatch_campaigns', 'WHERE' => ['product_key' => 'windows:client-26100']])->current()['tickets_id'];
+sleep(1);
+$since = date('Y-m-d H:i:s');
+inventory($glpiUrl, pc('VW-WIN-HP', 'windows', [['Logiciel Inconnu XYZ', '1.0', 'Éditeur XYZ']], '24H2', '10.0.26100', '26100.6600'));
+analyze();
+$fixedHp = itemsFor('VW-WIN-HP', 'CVE-2024-38063');
+check('windows_hotpatch', 'nouvel inventaire, build ≥ build standard : Corrigé', ($fixedHp[0]['state'] ?? '') === 'fixed', $fixedHp);
+$nf = Campaign::notifyFixed($since);
+$fuHp = (string) ($DB->request(['FROM' => 'glpi_itilfollowups', 'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $hpTicket], 'ORDER' => 'id DESC', 'LIMIT' => 1])->current()['content'] ?? '');
+check('windows_hotpatch', 'suivi privé « corrigé le … » avec durée d\'exposition dans le ticket de campagne', $nf === 1 && str_contains($fuHp, 'VW-WIN-HP') && str_contains($fuHp, 'corrigé le') && str_contains($fuHp, 'exposé'), [$nf, $fuHp]);
+check('windows_hotpatch', 'pas de second suivi pour la même correction', Campaign::notifyFixed(date('Y-m-d H:i:s', time() + 1)) === 0);
+
+// ---------------------------------------------------------------------------
+section('Mode « par produit du parc »');
+// Une vieille faille 7-Zip que ni les flux ni KEV ne citent
+inventory($glpiUrl, pc('VW-PC-OLD7Z', 'windows', [['7-Zip 16.04 (x64)', '16.04', 'Igor Pavlov']]));
+moveToEntity('VW-PC-OLD7Z', $entA);
+analyze();
+check('par_produit', 'sans le mode : la vieille CVE 7-Zip est inconnue', !$DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2018-10115']])->current());
+$prods = \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products();
+$vps = array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], $prods);
+$proposedOnly = array_column(iterator_to_array($DB->request(['SELECT' => ['vendor', 'product'], 'FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['status' => 'proposed']]), false), 'product', 'vendor');
+check('par_produit', 'produits envoyés : associations automatiques ou validées seulement', in_array('7-zip:7-zip', $vps, true)
+    && array_filter($proposedOnly, static fn($prod, $ven) => in_array($ven . ':' . $prod, $vps, true) && !$DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['vendor' => $ven, 'product' => $prod, 'status' => ['auto', 'validated']]])->current()['c'], ARRAY_FILTER_USE_BOTH) === [], $vps);
+$off = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(50);
+check('par_produit', 'désactivé par défaut', $off['message'] === 'désactivé');
+@unlink('/tmp/vulnwatch_nvd_product_queries');
+Config::set(['nvd_product_scan' => '1']);
+$r1 = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(2);
+$q = (string) @file_get_contents('/tmp/vulnwatch_nvd_product_queries');
+check('par_produit', 'budget respecté (2 requêtes), avancement mémorisé', substr_count($q, "\n") === 2, [$r1, $q]);
+$r2 = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(500);
+$q = (string) @file_get_contents('/tmp/vulnwatch_nvd_product_queries');
+check('par_produit', 'requêtes : uniquement éditeur:produit, ni version ni machine ni entité', str_contains($q, 'virtualMatchString=cpe%3A2.3%3A%2A%3A7-zip%3A7-zip')
+    && !str_contains($q, '16.04') && !str_contains($q, 'VW-') && !str_contains($q, 'Client'), $q);
+$c7 = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2018-10115']])->current();
+check('par_produit', 'vieille CVE 7-Zip importée depuis le produit', $c7 && $c7['origin'] === 'nvd_product', $c7);
+$scan = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_productscans', 'WHERE' => ['vendor' => '7-zip', 'product' => '7-zip']])->current();
+check('par_produit', 'produit marqué à jour, CVE comptées', ($scan['status'] ?? '') === 'ok' && (int) $scan['cve_count'] === 2 && (int) $scan['start_index'] === 0, $scan);
+analyze();
+check('par_produit', 'le poste 7-Zip 16.04 remonte sur la vieille faille', (activeItem('VW-PC-OLD7Z', 'CVE-2018-10115')['fstatus'] ?? '') === 'established');
+@unlink('/tmp/vulnwatch_nvd_product_queries');
+$r3 = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(500);
+check('par_produit', 'pas de nouvelle interrogation avant l\'échéance de rafraîchissement', !file_exists('/tmp/vulnwatch_nvd_product_queries'), $r3);
+Config::set(['nvd_product_scan' => '0']);
 
 // ---------------------------------------------------------------------------
 section('Dictionnaire et partage des associations');

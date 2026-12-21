@@ -68,17 +68,33 @@ if (isset($_POST['mapping_action'])) {
             Logger::decision('mapping_add', 'mapping', 0, compact('name', 'manuf', 'vendor', 'product'));
         }
     } else {
-        $id = (int) ($_POST['id'] ?? 0);
-        $row = $DB->request(['FROM' => $T, 'WHERE' => ['id' => $id]])->current();
-        if ($row) {
-            $map = ['validate' => ['validated', 100], 'reject' => ['rejected', 0], 'reset' => ['proposed', 50]];
-            if (isset($map[$action])) {
-                [$st, $conf] = $map[$action];
+        // Une ligne (« validate:12 ») ou en masse (cases cochées + bouton de la barre)
+        $ids = [];
+        if (preg_match('/^(validate|reject|reset):(\d+)$/', $action, $mm)) {
+            $action = $mm[1];
+            $ids = [(int) $mm[2]];
+            $comment = (string) ($_POST['comment'][$mm[2]] ?? '');
+        } else {
+            $ids = array_values(array_unique(array_map('intval', (array) ($_POST['ids'] ?? []))));
+            $comment = (string) ($_POST['bulk_comment'] ?? '');
+        }
+        $map = ['validate' => ['validated', 100], 'reject' => ['rejected', 0], 'reset' => ['proposed', 50]];
+        $n = 0;
+        if (isset($map[$action]) && $ids !== []) {
+            [$st, $conf] = $map[$action];
+            foreach ($DB->request(['FROM' => $T, 'WHERE' => ['id' => array_slice($ids, 0, 1000)]]) as $row) {
+                if ($row['status'] === $st) {
+                    continue;
+                }
                 $DB->update($T, ['status' => $st, 'confidence' => $conf, 'users_id' => Session::getLoginUserID(), 'date_decision' => $now, 'date_mod' => $now,
-                    'comment' => mb_substr((string) ($_POST['comment'] ?? ''), 0, 1000)], ['id' => $id]);
-                Logger::decision('mapping_' . $action, 'mapping', $id, ['from' => $row['status'], 'to' => $st, 'software' => $row['sample_name'], 'cpe' => $row['vendor'] . ':' . $row['product'], 'comment' => $_POST['comment'] ?? '']);
+                    'comment' => mb_substr($comment, 0, 1000)], ['id' => $row['id']]);
+                Logger::decision('mapping_' . $action, 'mapping', (int) $row['id'], ['from' => $row['status'], 'to' => $st, 'software' => $row['sample_name'],
+                    'cpe' => $row['vendor'] . ':' . $row['product'], 'comment' => $comment, 'bulk' => count($ids) > 1]);
+                $n++;
             }
         }
+        Session::addMessageAfterRedirect(htmlescape(sprintf(__('%d décision(s) enregistrée(s). Appliquées à la prochaine analyse.', 'vulnwatch'), $n)), false, $n > 0 ? INFO : WARNING);
+        Html::back();
     }
     Session::addMessageAfterRedirect(__('Décision enregistrée. Elle sera appliquée à la prochaine analyse.', 'vulnwatch'));
     Html::back();
@@ -138,23 +154,70 @@ if ($status === 'exchange') {
     return;
 }
 
-echo "<table class='table table-sm'><thead><tr><th>Logiciel (exemple)</th><th>Éditeur</th><th>Produit CPE</th><th>Confiance</th><th>Raison</th><th>Décision</th>" . ($canUpdate ? '<th></th>' : '') . '</tr></thead><tbody>';
-foreach ($DB->request(['FROM' => $T, 'WHERE' => ['status' => $status], 'ORDER' => 'sample_name', 'LIMIT' => 1000]) as $m) {
-    echo '<tr><td>' . Ui::e($m['sample_name']) . ' <span class="small text-muted">(' . Ui::e($m['name_norm']) . ')</span></td><td>' . Ui::e($m['sample_manufacturer']) . '</td><td><code>'
+// Filtre texte : cibler un lot (ex. « sql server », « microsoft:.net ») puis tout cocher
+$q = trim((string) ($_GET['q'] ?? ''));
+echo "<form method='get' action='" . Ui::e(Menu::url('mapping.php')) . "' class='d-flex gap-2 mb-2'>" . Html::hidden('status', ['value' => $status])
+    . "<input class='form-control form-control-sm' style='max-width:24rem' name='q' value='" . Ui::e($q) . "' placeholder='" . Ui::e(__('Filtrer : logiciel, éditeur ou produit CPE', 'vulnwatch')) . "'>"
+    . "<button class='btn btn-sm btn-outline-secondary'>" . __('Filtrer', 'vulnwatch') . '</button></form>';
+$where = ['status' => $status];
+if ($q !== '') {
+    $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], mb_strtolower($q)) . '%';
+    $or = [['name_norm' => ['LIKE', $like]], ['sample_name' => ['LIKE', $like]], ['sample_manufacturer' => ['LIKE', $like]], ['vendor' => ['LIKE', $like]], ['product' => ['LIKE', $like]]];
+    if (str_contains($q, ':')) {
+        // « microsoft:.net » : éditeur exact + début du produit
+        [$qv, $qp] = explode(':', mb_strtolower($q), 2);
+        $or[] = ['vendor' => $qv, 'product' => ['LIKE', str_replace(['%', '_'], ['\\%', '\\_'], $qp) . '%']];
+    }
+    $where[] = ['OR' => $or];
+}
+$rowsM = iterator_to_array($DB->request(['FROM' => $T, 'WHERE' => $where, 'ORDER' => 'sample_name', 'LIMIT' => 1000]), false);
+if ($canUpdate) {
+    echo "<form method='post' action='" . Ui::e(Menu::url('mapping.php')) . "'>";
+    echo "<div class='d-flex flex-wrap gap-2 align-items-center p-2 mb-2 border rounded bg-light sticky-top'>"
+        . "<strong id='vw-sel'>0</strong>&nbsp;" . __('sélectionnée(s)', 'vulnwatch')
+        . "<input class='form-control form-control-sm' style='max-width:22rem' name='bulk_comment' placeholder='" . Ui::e(__('Motif commun (ex. composant SSRS, pas SharePoint)', 'vulnwatch')) . "'>"
+        . ($status !== 'validated' ? "<button class='btn btn-sm btn-success' name='mapping_action' value='validate' onclick=\"return vwBulk('valider')\">" . __('Valider la sélection', 'vulnwatch') . '</button>' : '')
+        . ($status !== 'rejected' ? "<button class='btn btn-sm btn-danger' name='mapping_action' value='reject' onclick=\"return vwBulk('rejeter')\">" . __('Rejeter la sélection', 'vulnwatch') . '</button>' : '')
+        . (in_array($status, ['validated', 'rejected'], true) ? "<button class='btn btn-sm btn-outline-secondary' name='mapping_action' value='reset' onclick=\"return vwBulk('remettre en proposé')\">" . __('Annuler les décisions', 'vulnwatch') . '</button>' : '')
+        . '</div>';
+}
+echo "<table class='table table-sm'><thead><tr>" . ($canUpdate ? "<th><input type='checkbox' class='form-check-input' id='vw-all' title='" . Ui::e(__('Tout cocher (lignes affichées)', 'vulnwatch')) . "'></th>" : '')
+    . "<th>Logiciel (exemple)</th><th>Éditeur</th><th>Produit CPE</th><th>Confiance</th><th>Raison</th><th>Décision</th>" . ($canUpdate ? '<th></th>' : '') . '</tr></thead><tbody>';
+foreach ($rowsM as $m) {
+    $id = (int) $m['id'];
+    echo '<tr>' . ($canUpdate ? "<td><input type='checkbox' class='form-check-input vw-row' name='ids[]' value='$id'></td>" : '')
+        . '<td>' . Ui::e($m['sample_name']) . ' <span class="small text-muted">(' . Ui::e($m['name_norm']) . ')</span></td><td>' . Ui::e($m['sample_manufacturer']) . '</td><td><code>'
         . Ui::e($m['vendor'] . ':' . $m['product']) . '</code></td><td>' . Ui::confidence((int) $m['confidence']) . '</td><td class="small">' . Ui::e($m['reason']) . '</td><td class="small">'
         . ($m['users_id'] ? Ui::e(getUserName((int) $m['users_id']) . ' — ' . $m['date_decision'] . ($m['comment'] ? ' — ' . $m['comment'] : '')) : '—') . '</td>';
     if ($canUpdate) {
-        echo "<td><form method='post' action='" . Ui::e(Menu::url('mapping.php')) . "' class='d-flex gap-1'>" . Html::hidden('id', ['value' => $m['id']])
-            . "<input class='form-control form-control-sm' name='comment' placeholder='Motif'>"
-            . ($m['status'] !== 'validated' ? "<button class='btn btn-sm btn-outline-success' name='mapping_action' value='validate'>Valider</button>" : '')
-            . ($m['status'] !== 'rejected' ? "<button class='btn btn-sm btn-outline-danger' name='mapping_action' value='reject'>Rejeter</button>" : '')
-            . (in_array($m['status'], ['validated', 'rejected'], true) ? "<button class='btn btn-sm btn-outline-secondary' name='mapping_action' value='reset'>Annuler la décision</button>" : '');
-        Html::closeForm();
-        echo '</td>';
+        echo "<td><div class='d-flex gap-1'><input class='form-control form-control-sm' name='comment[$id]' placeholder='Motif'>"
+            . ($m['status'] !== 'validated' ? "<button class='btn btn-sm btn-outline-success' name='mapping_action' value='validate:$id'>Valider</button>" : '')
+            . ($m['status'] !== 'rejected' ? "<button class='btn btn-sm btn-outline-danger' name='mapping_action' value='reject:$id'>Rejeter</button>" : '')
+            . (in_array($m['status'], ['validated', 'rejected'], true) ? "<button class='btn btn-sm btn-outline-secondary' name='mapping_action' value='reset:$id'>Annuler la décision</button>" : '')
+            . '</div></td>';
     }
     echo '</tr>';
 }
 echo '</tbody></table>';
+if (count($rowsM) === 1000) {
+    echo "<p class='small text-muted'>" . __('1000 premières lignes affichées : utilisez le filtre pour cibler un lot.', 'vulnwatch') . '</p>';
+}
+if ($canUpdate) {
+    Html::closeForm();
+    echo Html::scriptBlock(<<<'JS'
+        (function () {
+            const rows = () => document.querySelectorAll('.vw-row');
+            const count = () => { document.getElementById('vw-sel').textContent = [...rows()].filter(c => c.checked).length; };
+            document.getElementById('vw-all')?.addEventListener('change', e => { rows().forEach(c => { c.checked = e.target.checked; }); count(); });
+            rows().forEach(c => c.addEventListener('change', count));
+            window.vwBulk = (verb) => {
+                const n = [...rows()].filter(c => c.checked).length;
+                if (n === 0) { alert('Cochez au moins une association.'); return false; }
+                return confirm(verb.charAt(0).toUpperCase() + verb.slice(1) + ' ' + n + ' association(s) ? Les résultats changeront à la prochaine analyse.');
+            };
+        })();
+        JS);
+}
 if ($canUpdate) {
     echo '<h3>' . __('Ajouter une association manuelle', 'vulnwatch') . "</h3><form method='post' action='" . Ui::e(Menu::url('mapping.php')) . "' class='d-flex gap-2'>"
         . "<input class='form-control' name='software_name' placeholder='Nom inventorié' required><input class='form-control' name='manufacturer' placeholder='Éditeur inventorié'>"

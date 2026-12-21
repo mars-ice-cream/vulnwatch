@@ -18,7 +18,7 @@ foreach (['active' => 'En cours', 'ended' => 'Échues ou révoquées', 'all' => 
 echo '</div>';
 
 $rows = RiskAcceptance::listVisible($filter);
-echo "<table class='table table-sm table-hover align-middle'><thead><tr><th>CVE</th><th>Actif</th><th>Client</th><th>Logiciel</th><th>Motif</th><th>Échéance</th><th>Validé par</th><th>Saisi par</th><th>État</th><th></th></tr></thead><tbody>";
+echo "<table class='table table-sm table-hover align-middle'><thead><tr><th>CVE</th><th>Actif</th><th>Entité</th><th>Logiciel</th><th>Motif</th><th>Échéance</th><th>Validé par</th><th>Saisi par</th><th>État</th><th></th></tr></thead><tbody>";
 $today = date('Y-m-d');
 foreach ($rows as $e) {
     $state = $e['is_revoked'] ? Ui::badge('Révoquée', 'bg-secondary') : ($e['date_end'] < $today ? Ui::badge('Échue', 'bg-warning text-dark')

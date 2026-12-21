@@ -15,6 +15,21 @@ final class Priority
      */
     public static function compute(array $cve, array $asset = []): array
     {
+        // Le résultat ne dépend que de quelques champs : mémorisé (des dizaines de milliers de lignes sur un gros parc)
+        static $memo = [];
+        $key = implode('|', [$cve['cvss_score'] ?? '', $cve['cvss_version'] ?? '', $cve['severity'] ?? '', empty($cve['is_kev']) ? 0 : 1, $cve['kev_due_date'] ?? '',
+            $cve['epss_score'] ?? '', $cve['epss_percentile'] ?? '', (int) ($asset['criticality'] ?? 0), (int) ($asset['exposure'] ?? 0)]);
+        if (isset($memo[$key])) {
+            return $memo[$key];
+        }
+        if (count($memo) > 50000) {
+            $memo = [];
+        }
+        return $memo[$key] = self::computeUncached($cve, $asset);
+    }
+
+    private static function computeUncached(array $cve, array $asset): array
+    {
         $f = [];
         if ($cve['cvss_score'] !== null && $cve['cvss_score'] !== '') {
             $f[] = [sprintf('CVSS %s %.1f (%s)', $cve['cvss_version'] ?? '', $cve['cvss_score'], Cve::severityLabel($cve['severity'] ?? null)), (int) round(((float) $cve['cvss_score']) * 5), 'CVSS ' . $cve['cvss_score']];

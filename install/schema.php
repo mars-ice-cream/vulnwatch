@@ -362,10 +362,25 @@ return [
         `fixed_build` varchar(32) NOT NULL,
         `kb` varchar(16) DEFAULT NULL,
         `url` varchar(512) DEFAULT NULL,
+        `branch` varchar(16) NOT NULL DEFAULT 'standard' COMMENT 'standard | hotpatch',
         `date_mod` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`),
         KEY `cve` (`plugin_vulnwatch_cves_id`),
         KEY `lookup` (`family`, `base_build`, `arch`)
+    ) $opts",
+
+    // Mode « par produit du parc » : avancement des interrogations NVD par produit
+    'glpi_plugin_vulnwatch_productscans' => "CREATE TABLE IF NOT EXISTS `glpi_plugin_vulnwatch_productscans` (
+        `id` int unsigned NOT NULL AUTO_INCREMENT,
+        `vendor` varchar(255) NOT NULL,
+        `product` varchar(255) NOT NULL,
+        `status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'running|ok|error',
+        `start_index` int unsigned NOT NULL DEFAULT '0',
+        `cve_count` int unsigned NOT NULL DEFAULT '0',
+        `error` varchar(512) DEFAULT NULL,
+        `date_scan` timestamp NULL DEFAULT NULL,
+        PRIMARY KEY (`id`),
+        UNIQUE KEY `product` (`vendor`(150), `product`(150))
     ) $opts",
 
     // Alertes à notifier (nouvelle P1, entrée KEV, régression, risque accepté expiré)

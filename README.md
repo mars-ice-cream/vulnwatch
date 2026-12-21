@@ -4,7 +4,7 @@ VulnWatch croise l'inventaire déjà remonté par GLPI Agent avec des sources de
 
 Il répond à quatre questions, dans les fiches GLPI :
 
-1. **Qui est concerné ?** La vue principale est organisée **par CVE** : une entrée par CVE, triée par priorité, et dedans tous les actifs concernés (client, dernier inventaire, version, statut, raison). Il existe aussi une vue par logiciel et un onglet *Vulnérabilités* sur chaque ordinateur, téléphone, matériel réseau ou imprimante.
+1. **Qui est concerné ?** La vue principale est organisée **par CVE** : une entrée par CVE, triée par priorité, et dedans tous les actifs concernés (entité, dernier inventaire, version, statut, raison). Il existe aussi une vue par logiciel et un onglet *Vulnérabilités* sur chaque ordinateur, téléphone, matériel réseau ou imprimante.
 2. **Pourquoi ?** Chaque résultat affiche la source, le produit CPE retenu, la version relevée, la règle appliquée (bornes incluses ou exclues), la date d'inventaire, le niveau de confiance et la liste des raisons.
 3. **Quoi traiter d'abord ?** La priorité combine gravité CVSS, exploitation connue (KEV), probabilité d'exploitation à 30 jours (EPSS), criticité et exposition de l'actif ; ses critères sont visibles. La confiance (fiabilité de la détection) est affichée séparément.
 4. **La correction est-elle appliquée ?** Le statut *Corrigé* n'est posé que si un inventaire plus récent et non ancien montre que la condition n'est plus remplie (logiciel mis à jour ou retiré). Si la version vulnérable revient, une régression est signalée.
@@ -32,7 +32,7 @@ Le paquet se télécharge sur la page [Releases](https://github.com/mars-ice-cre
 
 ```bash
 cd /var/www/glpi/plugins
-tar xjf glpi-vulnwatch-1.2.0.tar.bz2          # crée plugins/vulnwatch
+tar xjf glpi-vulnwatch-1.3.0.tar.bz2          # crée plugins/vulnwatch
 php bin/console plugin:install vulnwatch -u <admin>
 php bin/console plugin:activate vulnwatch
 ```
@@ -44,7 +44,7 @@ L'installation crée 16 tables `glpi_plugin_vulnwatch_*`, deux droits de profil,
 ### Droits (Administration > Profils > onglet Vulnérabilités)
 
 - `plugin_vulnwatch` : **Lire** (consulter, indicateurs, export), **Modifier** (traiter la veille, criticité/exposition d'un actif, accepter ou révoquer un risque), **Créer** (tickets de campagne ; le droit natif de création de ticket est aussi exigé).
-- `plugin_vulnwatch_config` : **Lire**, **Modifier** (associations logiciel → produit, import/export des associations, flux, versions cibles, paramètres). Les associations valent pour toutes les entités : seul ce droit d'administration permet de les voir et de les changer, pour qu'un technicien d'un client ne puisse pas masquer une détection chez les autres.
+- `plugin_vulnwatch_config` : **Lire**, **Modifier** (associations logiciel → produit, import/export des associations, flux, versions cibles, paramètres). Les associations valent pour toutes les entités : seul ce droit d'administration permet de les voir et de les changer, pour qu'un technicien d'une entité ne puisse pas masquer une détection dans les autres.
 
 À l'installation, les profils qui ont le droit de modifier la configuration GLPI reçoivent tous les droits du plugin.
 
@@ -77,7 +77,8 @@ Pour vérifier un autre correctif de GLPI : `php tests/load_classes.php /chemin/
 
 - **NVD** : clé d'API facultative (augmente le débit autorisé). Deux modes :
   - *CVE citées* (par défaut) : seules les CVE citées par les flux ou ajoutées à la main sont demandées, une par une ;
-  - *incrémental* : toutes les CVE modifiées depuis la dernière synchronisation.
+  - *incrémental* : toutes les CVE modifiées depuis la dernière synchronisation (il part de 7 jours en arrière et ne rattrape pas l'historique).
+  En complément, l'option **Toutes les CVE des produits du parc** (désactivée par défaut) part du parc au lieu de l'actualité : pour chaque produit reconnu (association automatique ou validée), VulnWatch demande à la NVD toutes ses CVE, puis les rafraîchit tous les 7 jours. Une vieille faille WinRAR ou 7-Zip que personne ne cite plus remonte ainsi quand même. **Contrepartie : la NVD reçoit la liste des produits reconnus** (`rarlab:winrar`, `mozilla:firefox`…), sans version, machine ni entité ; les associations seulement proposées ne partent pas. Une clé d'API est vivement conseillée (0,7 s entre deux requêtes au lieu de 6 s). L'avancement est mémorisé produit par produit et page par page.
   L'URL de l'API peut pointer vers un miroir interne.
 - **CISA KEV** : met à jour les CVE déjà suivies. L'option « suivre toutes » importe tout le catalogue.
 - **Inventaire ancien** : 30 jours par défaut.
@@ -114,7 +115,7 @@ Les noms inventoriés sont normalisés (version, architecture, langue et suffixe
 - **auto** : dictionnaire livré avec le plugin, ou nom ET éditeur concordants avec un seul candidat ;
 - **proposée** : même nom mais éditeur différent, inclusion, ou plusieurs candidats. Les résultats correspondants restent *À vérifier*.
 
-Valider ou rejeter une association est une décision tracée, réutilisée par toutes les analyses suivantes. On peut aussi saisir une association à la main.
+Valider ou rejeter une association est une décision tracée, réutilisée par toutes les analyses suivantes. On peut le faire ligne par ligne ou **en masse** : filtrer (par exemple `sql server` ou `microsoft:.net`), cocher les lignes ou tout cocher, puis valider, rejeter ou annuler la sélection avec un motif commun. Chaque décision reste tracée individuellement. On peut aussi saisir une association à la main.
 
 **Dictionnaire livré** (`data/dictionary.json`) : 95 logiciels courants en France (navigateurs, PDF, archiveurs, prise en main à distance, VPN, sauvegarde, antivirus, outils Dell / HP / Intel, serveurs, .NET, VMware, AutoCAD…) avec les variantes de noms remontées par GLPI Agent. Chaque produit CPE a été contrôlé dans les données de la NVD. Si l'éditeur inventorié ne correspond pas (« Chrome » publié par un inconnu), l'association n'est que *proposée*. Le dictionnaire classe aussi ce qui n'a pas de données publiques (pilotes, runtimes Visual C++, correctifs KB, systèmes d'exploitation, logiciels de gestion comme Sage ou EBP) : ces logiciels sont comptés à part dans la couverture au lieu de gonfler les « non reconnus ».
 
@@ -126,7 +127,7 @@ Valider ou rejeter une association est une décision tracée, réutilisée par t
 
 | Source | Apport | Quand elle est interrogée |
 |---|---|---|
-| NVD | critères CPE et plages de versions, CVSS | CVE citées par les flux (ou toutes les CVE modifiées en mode incrémental) |
+| NVD | critères CPE et plages de versions, CVSS | CVE citées par les flux (ou toutes les CVE modifiées en mode incrémental, et toutes les CVE des produits du parc si l'option est activée) |
 | CVE.org (CVE 5) | critères de l'éditeur (CNA) et de la CISA (*Vulnrichment*, ADP), CVSS, description | seulement pour les CVE que la NVD n'a pas encore analysées ; les critères NVD remplacent ceux de CVE.org dès qu'ils arrivent |
 | Avis Debian / Ubuntu (OSV) et Red Hat (Security Data API) | version corrigée **par la distribution**, rétroportages compris, paquets binaires | seulement pour les distributions présentes dans l'inventaire ; Rocky, Alma, Oracle Linux et CentOS Stream utilisent les avis Red Hat avec une confiance réduite |
 | Bulletins Microsoft (avis CSAF du MSRC) | pour chaque version de Windows, build qui corrige et KB | seulement pour les CVE Windows, et seulement si des postes Windows sont inventoriés |
@@ -137,11 +138,14 @@ Valider ou rejeter une association est une décision tracée, réutilisée par t
 **Paquets Linux.** Un serveur Ubuntu en `openssh-server 1:9.6p1-3ubuntu13.5` n'est plus « À vérifier » : l'avis Ubuntu indique un correctif en `1:9.6p1-3ubuntu13.3`, la version installée est supérieure (rétroportage), donc aucune alerte. En `1:9.6p1-3ubuntu13`, l'alerte est établie avec la version corrigée de la distribution. L'avis porte sur le paquet source (`openssh`) ; le plugin rattache les paquets binaires (`openssh-server`) grâce à la liste fournie par la distribution. La source de chaque décision est affichée (*avis distrib.*, *CVE.org*).
 
 **Windows.** GLPI Agent (≥ 1.5) remonte le build complet de Windows : noyau `10.0.22631` plus révision `22631.4602` dans le champ *service pack*. Le plugin le compare au build qui corrige, publié par Microsoft pour cette version précise (Windows 10 22H2, Windows 11 23H2, Server 2022…, client ou serveur, x64 ou ARM64) :
-- build inférieur → alerte établie, avec la KB à installer ;
-- build égal ou supérieur → non affecté (les mises à jour cumulatives suivantes contiennent le correctif) ;
-- révision inconnue (agent plus ancien) → si la KB du correctif figure dans les correctifs inventoriés, non affecté ; sinon *À vérifier*, jamais établi.
+- build égal ou supérieur au build correctif → non affecté : les mises à jour sont cumulatives, **seul le build compte**, la KB n'est qu'un repère ;
+- build inférieur → alerte établie (« build installé 10.0.22631.3880 < build correctif 10.0.22631.4037 : mise à jour de sécurité manquante, KB5041585 ou ultérieure ») ;
+- **filière hotpatch** (Windows 11 24H2/25H2 Enterprise, Server 2025 avec Autopatch) : Microsoft publie pour le même mois un build hotpatch, plus bas que le build standard. Le plugin garde les deux. Un poste au build hotpatch ou au-delà, avec la KB hotpatch inventoriée → non affecté ; sans la KB → *À vérifier* (corrigé s'il est bien en filière hotpatch), jamais établi ;
+- révision inconnue (agent plus ancien) → non affecté si la KB du bulletin est inventoriée, **ou une KB cumulative plus récente** dont le build est connu par un autre bulletin ; sinon *À vérifier*, jamais établi.
 
-Une mise à jour de Windows constatée par un inventaire récent fait passer l'alerte à *Corrigé* (« build 10.0.22631.3880 → 10.0.22631.4602 »). Les tickets de campagne Windows sont regroupés par client et par version de Windows.
+Une mise à jour de Windows constatée par un inventaire récent fait passer l'alerte à *Corrigé* (« build 10.0.22631.3880 → 10.0.22631.4602 »), et un suivi privé « corrigé le … — exposé N j » s'ajoute au ticket de campagne. Les tickets de campagne Windows sont regroupés par entité et par version de Windows.
+
+**Inventaire ancien.** Au-delà du seuil (30 jours par défaut, soit un cycle de Patch Tuesday), le constat est affiché « À confirmer : inventaire de 53 j » : le poste a pu être mis à jour depuis. Ces actifs sont laissés de côté à la création d'un ticket de campagne (sauf case à cocher) et le bouton **Demander un inventaire** de la vue par CVE les fait remonter tout de suite (même appel et mêmes garde-fous que la vérification à la résolution). Le tableau de bord indique la part du parc à l'inventaire ancien.
 
 **EPSS dans la priorité** : +20 points à partir de 50 % de probabilité, +10 à partir de 10 %, +3 à partir de 1 %. Le score et le centile sont affichés sur chaque CVE.
 
@@ -164,23 +168,23 @@ Dans la vue par CVE, on coche des actifs puis **Accepter le risque…** : motif 
 | Régression | une version vulnérable réapparaît après correction |
 | Acceptation de risque échue | l'échéance est dépassée et la vulnérabilité est toujours présente |
 
-Les alertes sont regroupées par client et par type, puis envoyées par les notifications GLPI (courriel et/ou notification dans GLPI). Destinataires par défaut : administrateur GLPI, administrateur de l'entité et profils qui configurent VulnWatch ; ils se modifient dans *Configuration > Notifications* (notifications « VulnWatch : … », modèle « VulnWatch – alertes »). Les notifications GLPI doivent être activées. Une même alerte n'est jamais envoyée deux fois, et les risques acceptés n'en déclenchent pas.
+Les alertes sont regroupées par entité et par type, puis envoyées par les notifications GLPI (courriel et/ou notification dans GLPI). Destinataires par défaut : administrateur GLPI, administrateur de l'entité et profils qui configurent VulnWatch ; ils se modifient dans *Configuration > Notifications* (notifications « VulnWatch : … », modèle « VulnWatch – alertes »). Les notifications GLPI doivent être activées. Une même alerte n'est jamais envoyée deux fois, et les risques acceptés n'en déclenchent pas.
 
-## Indicateurs et export par client
+## Indicateurs et export par entité
 
 La page **Indicateurs** donne, sur le périmètre de l'utilisateur :
 
 - le délai moyen et médian de correction par priorité (12 derniers mois, corrections observées dans l'inventaire) ;
-- par client : alertes ouvertes, P1 ouvertes, P1 ouvertes depuis plus de N jours (N réglable), ancienneté de la plus vieille P1, risques acceptés, corrections sur 12 mois ;
+- par entité : alertes ouvertes, P1 ouvertes, P1 ouvertes depuis plus de N jours (N réglable), ancienneté de la plus vieille P1, risques acceptés, corrections sur 12 mois ;
 - l'évolution mois par mois : nouvelles détections, corrections, stock ouvert en fin de mois et P1.
 
-L'**export CSV** par client (séparateur point-virgule, UTF-8, s'ouvre dans Excel ou LibreOffice) contient les alertes ouvertes ou tout l'historique, sous-entités en option : CVE, priorité, CVSS, EPSS, KEV, actif, logiciel, version, version corrigée, statut, confiance, source, suivi, dates, acceptation de risque et ticket. Il respecte le périmètre d'entités de l'utilisateur.
+L'**export CSV** par entité (séparateur point-virgule, UTF-8, s'ouvre dans Excel ou LibreOffice) contient les alertes ouvertes ou tout l'historique, sous-entités en option : CVE, priorité, CVSS, EPSS, KEV, actif, logiciel, version, version corrigée, statut, confiance, source, suivi, dates, acceptation de risque et ticket. Il respecte le périmètre d'entités de l'utilisateur.
 
 ## Tickets de campagne (manuels uniquement)
 
 Dans la vue par CVE (ou sur la fiche d'une CVE, ou dans l'onglet d'un actif), on coche des actifs — une case permet de cocher tous les actifs d'une CVE — puis on clique **Créer ou compléter le ticket de campagne**. Aucun ticket n'est jamais créé automatiquement, pour ne pas polluer la file de tickets.
 
-- Il y a un ticket par **client (entité) × logiciel × version cible**, pas un par machine ni par CVE.
+- Il y a un ticket par **entité × logiciel × version cible**, pas un par machine ni par CVE.
 - Les actifs sont liés au ticket (lien natif), avec les CVE, la version relevée, la version corrigée et la raison de l'alerte.
 - Si un ticket ouvert existe déjà, le plugin ajoute un suivi qui ne liste que les nouveaux éléments, et le titre est mis à jour avec le nombre réel d'actifs. Les alertes déjà rattachées ne créent jamais de doublon.
 - Un ticket résolu ou clos ouvre une nouvelle campagne au besoin.
@@ -224,6 +228,7 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 | Flux | `GET` de l'URL du flux (en-têtes If-None-Match / If-Modified-Since) |
 | NVD, mode par défaut | `GET …/cves/2.0?cveId=CVE-AAAA-NNNN` + en-tête `apiKey` si configurée |
 | NVD, mode incrémental | `GET …/cves/2.0?lastModStartDate=…&lastModEndDate=…&startIndex=…` |
+| NVD, option « produits du parc » | `GET …/cves/2.0?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=…` : **liste des produits reconnus dans le parc**, sans version, machine ni entité |
 | KEV | `GET` du catalogue JSON complet, sans paramètre |
 | CVE.org | `GET …/api/cve/CVE-AAAA-NNNN`, seulement pour les CVE sans critères NVD |
 | Avis Debian / Ubuntu | `GET https://api.osv.dev/v1/vulns/DEBIAN-CVE-…` ou `UBUNTU-CVE-…`, seulement pour les distributions présentes dans le parc |
@@ -231,7 +236,7 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 | EPSS | `GET https://api.first.org/data/v1/epss?cve=CVE-…,CVE-…` (100 identifiants par requête) |
 | Bulletins Microsoft | `GET https://msrc.microsoft.com/csaf/advisories/AAAA/msrc_cve-aaaa-nnnn.json`, seulement pour les CVE Windows |
 
-Toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la source Debian, Ubuntu ou Red Hat révèle seulement qu'au moins une machine de cette famille existe. Chaque source se désactive et son URL se remplace (miroir interne) dans la configuration.
+Hors option « produits du parc », toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la source Debian, Ubuntu ou Red Hat révèle seulement qu'au moins une machine de cette famille existe. Chaque source se désactive et son URL se remplace (miroir interne) dans la configuration.
 
 ## Sécurité
 
@@ -246,7 +251,7 @@ Toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la
 
 ## Couverture actuelle (V1) et suite
 
-**Évalué** : logiciels inventoriés sur ordinateurs et téléphones, comparés à la NVD et à CVE.org (CPE et plages de versions), paquets Debian, Ubuntu et Red Hat (et dérivées) comparés aux avis de leur distribution, Windows comparé aux bulletins Microsoft (build et KB), enrichis par KEV, EPSS et les flux, avec cibles et fin de support.
+**Évalué** : logiciels inventoriés sur ordinateurs et téléphones, comparés à la NVD et à CVE.org (CPE et plages de versions), paquets Debian, Ubuntu et Red Hat (et dérivées) comparés aux avis de leur distribution, Windows comparé aux bulletins Microsoft (build, filières standard et hotpatch, KB cumulatives), enrichis par KEV, EPSS et les flux, avec cibles et fin de support.
 
 **Modélisé et affiché, mais « Non évalué »** :
 - Microsoft Office : ses versions (16.0.x) ne se comparent pas aux produits CPE de la NVD ; classé « sans données comparables » ;
@@ -267,7 +272,7 @@ echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de t
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.2.0) : 148 tests unitaires et 188 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.1.1 → 1.2.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
+Résultats actuels (1.3.0) : 157 tests unitaires et 207 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.2.0 → 1.3.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

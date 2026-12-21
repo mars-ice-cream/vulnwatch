@@ -103,9 +103,12 @@ final class Ui
         if ($lastInventory === null || $lastInventory === '') {
             return self::badge('Jamais inventorié par agent', 'bg-warning text-dark');
         }
+        $days = (int) floor((time() - strtotime($lastInventory)) / 86400);
+        $age = $days <= 0 ? 'inventaire du jour' : sprintf('inventaire de %d j', $days);
+        // Au-delà du seuil, le verdict n'est qu'à confirmer : le poste a pu être mis à jour depuis
         return Inventory::isStale($lastInventory)
-            ? self::badge('Inventaire ancien : ' . substr($lastInventory, 0, 10), 'bg-warning text-dark')
-            : "<span class='small text-muted'>" . self::e(substr($lastInventory, 0, 16)) . '</span>';
+            ? self::badge('À confirmer : ' . $age, 'bg-warning text-dark') . "<div class='small text-muted'>" . self::e(substr($lastInventory, 0, 10)) . '</div>'
+            : "<span class='small text-muted'>" . self::e(substr($lastInventory, 0, 16)) . '</span><div class=\'small text-muted\'>' . self::e($age) . '</div>';
     }
 
     public static function card(string $title, string $value, string $sub = '', string $class = ''): string
@@ -163,5 +166,28 @@ final class Ui
             echo "<li class='nav-item'><a class='" . $cls . "' href='" . self::e(Menu::url($page)) . "'><i class='" . self::e($icon) . " me-1'></i>" . self::e($title) . '</a></li>';
         }
         echo '</ul>';
+    }
+
+    /**
+     * Regroupe les lignes par actif (un actif peut avoir plusieurs logiciels concernés par la même CVE),
+     * actifs triés par leur ligne la plus prioritaire, ordre d'origine conservé à l'intérieur.
+     * @param list<array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    public static function groupByAsset(array $rows): array
+    {
+        $groups = [];
+        foreach (array_values($rows) as $n => $r) {
+            $groups[$r['itemtype'] . '|' . $r['items_id']][] = $r + ['_n' => $n];
+        }
+        $score = static fn(array $g) => max(array_map(static fn($r) => (int) ($r['priority']['score'] ?? 0), $g));
+        uasort($groups, static fn($a, $b) => [$score($b), $a[0]['_n']] <=> [$score($a), $b[0]['_n']]);
+        return array_merge(...array_values($groups));
+    }
+
+    /** @param list<array<string,mixed>> $rows */
+    public static function assetCount(array $rows): int
+    {
+        return count(array_unique(array_map(static fn($r) => $r['itemtype'] . '|' . $r['items_id'], $rows)));
     }
 }

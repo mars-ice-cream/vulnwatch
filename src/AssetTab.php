@@ -109,14 +109,30 @@ final class AssetTab extends Compat\PluginRightItem
         }
         echo '<th>CVE</th><th>' . __('Logiciel / version relevée', 'vulnwatch') . '</th><th>' . __('Statut', 'vulnwatch') . '</th><th>' . __('Priorité', 'vulnwatch')
             . '</th><th>' . __('Confiance', 'vulnwatch') . '</th><th>' . __('Corrigé en', 'vulnwatch') . '</th><th>' . __('Pourquoi', 'vulnwatch') . '</th><th>' . __('Suivi', 'vulnwatch') . '</th></tr></thead><tbody>';
+        // Vue d'une CVE : une ligne par actif, ses logiciels concernés regroupés dedans
+        $span = [];
+        if ($assetColumn) {
+            $rows = Ui::groupByAsset($rows);
+            foreach ($rows as $r) {
+                $k = $r['itemtype'] . '|' . $r['items_id'];
+                $span[$k] = ($span[$k] ?? 0) + 1;
+            }
+        }
+        $prev = null;
         foreach ($rows as $r) {
-            echo '<tr>';
+            $k = $r['itemtype'] . '|' . $r['items_id'];
+            $first = $k !== $prev;
+            $prev = $k;
+            echo '<tr' . ($assetColumn && $first ? " style='border-top:2px solid var(--tblr-border-color-dark, #ccc)'" : '') . '>';
             if ($withCheckbox) {
                 $ok = $r['state'] === 'active' && in_array($r['fstatus'], ['established', 'to_check'], true);
                 echo '<td>' . ($ok ? "<input type='checkbox' class='form-check-input' name='finding_items[]' value='" . (int) $r['id'] . "'>" : '') . '</td>';
             }
-            if ($assetColumn) {
-                echo '<td>' . Ui::itemLink($r['itemtype'], (int) $r['items_id']) . '</td><td>' . Ui::staleBadge(Inventory::assetState($r['itemtype'], (int) $r['items_id'])['last_inventory_update']) . '</td>';
+            if ($assetColumn && $first) {
+                $rs = $span[$k] > 1 ? " rowspan='" . $span[$k] . "'" : '';
+                echo "<td$rs>" . Ui::itemLink($r['itemtype'], (int) $r['items_id'])
+                    . ($span[$k] > 1 ? "<div class='small text-muted'>" . Ui::e(sprintf('%d logiciels concernés', $span[$k])) . '</div>' : '') . '</td>'
+                    . "<td$rs>" . Ui::staleBadge(Inventory::assetState($r['itemtype'], (int) $r['items_id'])['last_inventory_update']) . '</td>';
             }
             echo '<td>' . Ui::cveLink($r['cve_id'], (int) $r['plugin_vulnwatch_cves_id']) . ($r['is_kev'] ? ' ' . Ui::badge('KEV', 'bg-dark') : '') . '</td>';
             echo '<td>' . Ui::e($r['software']) . ' <code>' . Ui::e($r['version_found']) . '</code>'
@@ -178,7 +194,18 @@ final class AssetTab extends Compat\PluginRightItem
         $pc = Inventory::platformContext($itemtype, $id);
         $os = $pc['os'] === [] ? 'aucune donnée' : implode(' ; ', array_map(static fn($o) => trim(implode(' ', array_filter([$o['os'], $o['version'], $o['edition'], $o['arch'], $o['servicepack'] ? 'SP ' . $o['servicepack'] : '', $o['kernel'] ? 'noyau/build ' . $o['kernel'] : '']))), $pc['os']));
         $fw = $pc['firmwares'] === [] ? 'aucune donnée' : implode(' ; ', array_map(static fn($f) => trim($f['manufacturer'] . ' ' . $f['designation'] . ' ' . $f['version']), $pc['firmwares']));
-        echo "<ul class='small'><li><strong>Système :</strong> " . Ui::e($os) . ' — ' . Ui::badge('Non évalué', 'bg-secondary') . ' ' . Ui::e('builds et correctifs OS : prévu en phase 2 (aucun champ « niveau de correctif » fiable dans l\'inventaire GLPI)') . '</li>';
+        $osVerdict = Ui::badge('Non évalué', 'bg-secondary') . ' ' . Ui::e('système non pris en charge (hors Windows, Debian, Ubuntu et Red Hat)');
+        foreach ($pc['os'] as $o) {
+            $w = \GlpiPlugin\Vulnwatch\Matching\WindowsBuild::fromInventory($o['os'], $o['kernel'], $o['servicepack'], $o['arch'], $o['version']);
+            if ($w !== null) {
+                $osVerdict = $w['build'] !== null
+                    ? Ui::badge('Évalué', 'bg-success') . ' ' . Ui::e('CVE Windows comparées aux bulletins Microsoft à partir du build ' . $w['build'] . ' (mises à jour cumulatives, filières standard et hotpatch)')
+                    : Ui::badge('Partiel', 'bg-warning text-dark') . ' ' . Ui::e('révision du build inconnue (GLPI Agent 1.5+ la remonte) : évaluation par les KB inventoriées, alertes « à vérifier » au mieux');
+            } elseif (preg_match('/debian|ubuntu|red ?hat|rhel|rocky|alma|centos|oracle linux/i', (string) $o['os'])) {
+                $osVerdict = Ui::badge('Évalué', 'bg-success') . ' ' . Ui::e('paquets comparés aux avis de la distribution');
+            }
+        }
+        echo "<ul class='small'><li><strong>Système :</strong> " . Ui::e($os) . ' — ' . $osVerdict . '</li>';
         echo '<li><strong>BIOS / firmware :</strong> ' . Ui::e($fw) . ' — ' . Ui::badge('Non évalué', 'bg-secondary') . ' ' . Ui::e('prévu en phase 2 (donnée dépendante de l\'agent ou de la collecte SNMP)') . '</li></ul>';
     }
 

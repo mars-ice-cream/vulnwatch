@@ -32,7 +32,7 @@ $cell = static function (mixed $v): string {
     // Pas d'interprétation de formule à l'ouverture dans un tableur
     return preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
 };
-fputcsv($out, ['Client', 'CVE', 'Priorité', 'Score', 'CVSS', 'Gravité', 'EPSS (%)', 'Exploitée (KEV)', 'Actif', 'Type', 'Logiciel', 'Version', 'Version corrigée',
+fputcsv($out, ['Entité', 'CVE', 'Priorité', 'Score', 'CVSS', 'Gravité', 'EPSS (%)', 'Exploitée (KEV)', 'Actif', 'Type', 'Logiciel', 'Version', 'Version corrigée',
     'Statut détection', 'Confiance (%)', 'Source', 'Suivi', 'Première détection', 'Correction observée', 'Risque accepté jusqu\'au', 'Motif acceptation', 'Ticket'], ';', '"', '');
 $status = ['established' => 'Établie', 'to_check' => 'À vérifier'];
 $state = ['active' => 'Ouverte', 'fixed' => 'Corrigée', 'unverified' => 'Disparition non confirmée', 'out_of_scope' => 'Hors périmètre', 'closed' => 'Close'];

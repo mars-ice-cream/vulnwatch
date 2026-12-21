@@ -166,6 +166,19 @@ final class Verification
     }
 
     /**
+     * Demande d'inventaire immédiate pour un actif (bouton de la vue par CVE), mêmes garde-fous.
+     * @return array{0:string, 1:string} [requested|refused|unreachable|blocked|no_agent, détail]
+     */
+    public static function requestInventoryFor(string $itemtype, int $id): array
+    {
+        $agent = new Agent();
+        if (!$agent->getFromDBByCrit(['itemtype' => $itemtype, 'items_id' => $id])) {
+            return ['no_agent', 'Aucun agent GLPI rattaché à cet actif'];
+        }
+        return self::askInventory($agent);
+    }
+
+    /**
      * Même appel que le bouton « Forcer l'inventaire » de GLPI (GET /now sur l'agent), mais l'adresse et le
      * port venant de l'inventaire (donc du poste lui-même), ils sont contrôlés avant tout appel :
      * port dans la liste autorisée, IP résolue dans un réseau autorisé, IP épinglée (pas de DNS rebinding),

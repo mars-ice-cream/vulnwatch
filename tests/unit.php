@@ -253,9 +253,9 @@ check('comparaison de builds', WindowsBuild::compare('10.0.22631.4037', '10.0.22
 $fx = MsrcConnector::parseCsaf(json_decode(file_get_contents(__DIR__ . '/fixtures/msrc/2024/msrc_cve-2024-38063.json'), true));
 $byKey = [];
 foreach ($fx as $f) {
-    $byKey[WindowsBuild::key($f['family'], $f['base_build'], $f['arch'])] = $f;
+    $byKey[WindowsBuild::key($f['family'], $f['base_build'], $f['arch']) . ($f['branch'] === 'hotpatch' ? '|hp' : '')] = $f;
 }
-check('avis CSAF : 4 versions de Windows (Server Core fusionné, Office ignoré)', count($fx) === 4, json_encode(array_keys($byKey)));
+check('avis CSAF : 5 versions de Windows dont 24H2 en 2 filières (Server Core fusionné, Office ignoré)', count($fx) === 6, json_encode(array_keys($byKey)));
 check('Windows 11 23H2 x64 : build 10.0.22631.4037, KB5041585', ($byKey['client|22631|x64']['fixed_build'] ?? '') === '10.0.22631.4037' && $byKey['client|22631|x64']['kb'] === '5041585');
 check('Server 2022 : KB5041160', ($byKey['server|20348|x64']['kb'] ?? '') === '5041160');
 
@@ -268,6 +268,44 @@ $r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' =>
 check('build inconnu, KB présente → non affecté', $r['status'] === 'not_affected' && $r['confidence'] === 80);
 $r = WindowsAnalyzer::decide(['family' => 'client', 'base' => '22631', 'arch' => 'x64', 'build' => null, 'label' => ''], $f, []);
 check('build inconnu, KB absente → à vérifier (jamais établi)', $r['status'] === 'to_check' && $r['confidence'] <= 40);
+
+// Filière hotpatch et KB cumulatives (cas réel : poste hotpatch, KB du bulletin absente, build plus élevé)
+$csaf = ['product_tree' => ['branches' => [['category' => 'vendor', 'name' => 'Microsoft', 'branches' => [
+    ['category' => 'product_name', 'name' => 'Windows 11 Version 24H2 for x64-based Systems', 'branches' => [
+        ['category' => 'product_version_range', 'name' => '<10.0.26100.6584', 'product' => ['product_id' => '1']]]]]]]],
+    'vulnerabilities' => [['product_status' => ['known_affected' => ['1']], 'remediations' => [
+        ['category' => 'vendor_fix', 'details' => '10.0.26100.6584:Security Update:https://support.microsoft.com/help/5065426', 'url' => 'https://support.microsoft.com/help/5065426', 'product_ids' => ['1']],
+        ['category' => 'vendor_fix', 'details' => '10.0.26100.6508:Security Hotpatch Update:https://support.microsoft.com/help/5065474', 'url' => 'https://support.microsoft.com/help/5065474', 'product_ids' => ['1']],
+    ]]]];
+$hp = MsrcConnector::parseCsaf($csaf);
+$byBranch = array_column($hp, null, 'branch');
+check('bulletin 24H2 : une ligne par filière', count($hp) === 2 && $byBranch['standard']['fixed_build'] === '10.0.26100.6584'
+    && $byBranch['hotpatch']['fixed_build'] === '10.0.26100.6508' && $byBranch['hotpatch']['kb'] === '5065474', json_encode($hp));
+$rows = array_map(static fn($r) => $r + ['cve_id' => 'CVE-2025-TEST'], $hp);
+$w24 = static fn(?string $b) => ['family' => 'client', 'base' => '26100', 'arch' => 'x64', 'build' => $b, 'label' => ''];
+$r = WindowsAnalyzer::decide($w24('10.0.26100.6600'), $rows, []);
+check('build ≥ build standard → non affecté, sans parler de KB, résultat partagé', $r['status'] === 'not_affected' && !$r['per_asset'] && !str_contains(implode(' ', $r['reasons']), 'non installée'), json_encode($r, JSON_UNESCAPED_UNICODE));
+$r = WindowsAnalyzer::decide($w24('10.0.26100.6508'), $rows, ['5065474' => true]);
+check('filière hotpatch : build hotpatch + KB hotpatch → non affecté, résultat propre à l\'actif', $r['status'] === 'not_affected' && $r['confidence'] === 90 && $r['per_asset'], json_encode($r, JSON_UNESCAPED_UNICODE));
+$r = WindowsAnalyzer::decide($w24('10.0.26100.6510'), $rows, []);
+check('entre build hotpatch et build standard, sans KB → à vérifier, jamais établi', $r['status'] === 'to_check', json_encode($r, JSON_UNESCAPED_UNICODE));
+$r = WindowsAnalyzer::decide($w24('10.0.26100.4946'), $rows, ['5065474' => true]);
+check('build antérieur aux deux filières → établi', $r['status'] === 'established' && str_contains($r['rule_text'], 'hotpatch'), json_encode($r, JSON_UNESCAPED_UNICODE));
+$idx = ['5072001' => ['build' => '10.0.26100.7171', 'branch' => 'standard']];
+$r = WindowsAnalyzer::decide($w24(null), $rows, ['5072001' => true], $idx);
+check('build inconnu, KB cumulative plus récente connue → non affecté', $r['status'] === 'not_affected' && $r['confidence'] === 75 && str_contains($r['reasons'][0], 'KB5072001'), json_encode($r, JSON_UNESCAPED_UNICODE));
+$r = WindowsAnalyzer::decide($w24(null), $rows, ['5041585' => true], ['5041585' => ['build' => '10.0.26100.1000', 'branch' => 'standard']]);
+check('build inconnu, KB connue mais plus ancienne → à vérifier', $r['status'] === 'to_check', json_encode($r, JSON_UNESCAPED_UNICODE));
+
+// Vue d'une CVE : regroupement par actif
+$g = \GlpiPlugin\Vulnwatch\Ui::groupByAsset([
+    ['itemtype' => 'Computer', 'items_id' => 1, 'priority' => ['score' => 40], 'id' => 'a1'],
+    ['itemtype' => 'Computer', 'items_id' => 2, 'priority' => ['score' => 94], 'id' => 'b1'],
+    ['itemtype' => 'Computer', 'items_id' => 1, 'priority' => ['score' => 30], 'id' => 'a2'],
+    ['itemtype' => 'Computer', 'items_id' => 2, 'priority' => ['score' => 94], 'id' => 'b2'],
+]);
+check('regroupement par actif : lignes d\'un même actif contiguës, actif le plus prioritaire d\'abord', array_column($g, 'id') === ['b1', 'b2', 'a1', 'a2'], json_encode(array_column($g, 'id')));
+check('nombre d\'actifs distincts', \GlpiPlugin\Vulnwatch\Ui::assetCount($g) === 2);
 
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);
