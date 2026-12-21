@@ -60,8 +60,9 @@ final class WindowsAnalyzer
             foreach ($fixes[$key] ?? [] as $cvePk => $branches) {
                 $r = self::decide($w, $branches, $kbs[$assetKey] ?? [], $kbBuilds[$key] ?? []);
                 $this->stats[$r['status']]++;
-                // Sans build complet, le verdict dépend des KB de l'actif : un résultat par actif
-                $osKey = 'win|' . $key . '|' . ($w['build'] ?? ('asset:' . $assetKey));
+                // Verdict qui dépend des KB de l'actif (build incomplet, ou build entre hotpatch et standard) :
+                // un résultat par actif, sinon deux postes au même build s'écraseraient
+                $osKey = 'win|' . $key . '|' . ($r['per_asset'] ? ($w['build'] ?? '') . '|asset:' . $assetKey : $w['build']);
                 $fid = $this->upsertFinding($cvePk, $osKey, $w, $r);
                 $touched[$fid] = true;
                 if (in_array($r['status'], ['established', 'to_check'], true)) {
@@ -82,7 +83,7 @@ final class WindowsAnalyzer
      * @param array<string,mixed>|list<array<string,mixed>> $branches lignes de msrcfixes d'une CVE pour ce Windows (une par filière)
      * @param array<string,bool> $assetKbs KB inventoriées sur l'actif
      * @param array<string, array{build:string, branch:string}> $kbBuilds KB connues → build qu'elles apportent
-     * @return array{status:string, confidence:int, rule_text:string, reasons:list<string>, fixed_version:string}
+     * @return array{status:string, confidence:int, rule_text:string, reasons:list<string>, fixed_version:string, per_asset:bool}
      */
     public static function decide(array $w, array $branches, array $assetKbs, array $kbBuilds = []): array
     {
@@ -107,8 +108,8 @@ final class WindowsAnalyzer
                 $rule .= sprintf(' ; filière hotpatch : %s (%s)', $h['fixed_build'], $kbTxt($h));
             }
         }
-        $out = static fn(string $status, int $conf, array $reasons) => ['status' => $status, 'confidence' => $conf, 'rule_text' => $rule,
-            'fixed_version' => $fixed, 'reasons' => $reasons];
+        $out = static fn(string $status, int $conf, array $reasons, bool $perAsset = false) => ['status' => $status, 'confidence' => $conf, 'rule_text' => $rule,
+            'fixed_version' => $fixed, 'reasons' => $reasons, 'per_asset' => $perAsset || $w['build'] === null];
 
         if ($w['build'] !== null) {
             if (WindowsBuild::compare($w['build'], $fixed) >= 0) {
@@ -119,13 +120,13 @@ final class WindowsAnalyzer
                     continue;
                 }
                 if ($h['kb'] && isset($assetKbs[(string) $h['kb']])) {
-                    return $out('not_affected', 90, [sprintf('Filière hotpatch : build %s ≥ %s et %s présente', $w['build'], $h['fixed_build'], $kbTxt($h))]);
+                    return $out('not_affected', 90, [sprintf('Filière hotpatch : build %s ≥ %s et %s présente', $w['build'], $h['fixed_build'], $kbTxt($h))], true);
                 }
                 // Entre le build hotpatch et le build standard : corrigé seulement si le poste est en filière hotpatch
                 return $out('to_check', 60, [
                     sprintf('Build %s ≥ build hotpatch %s mais < build standard %s', $w['build'], $h['fixed_build'], $fixed),
                     'Corrigé si le poste reçoit les hotpatchs (Windows Autopatch) ; sinon il manque la mise à jour du mois',
-                ]);
+                ], true);
             }
             return $out('established', 95, [sprintf('Build installé %s < build correctif %s : mise à jour de sécurité manquante (%s ou ultérieure)', $w['build'], $fixed, $kbTxt($std))]);
         }

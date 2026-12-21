@@ -656,6 +656,17 @@ check('windows_hotpatch', 'bulletin : builds standard et hotpatch conservés', (
 check('windows_hotpatch', 'build hotpatch sans KB : « à vérifier », jamais établi ni « KB non installée »', ($hp['fstatus'] ?? '') === 'to_check'
     && str_contains((string) $hp['reasons'], 'hotpatch') && !str_contains((string) $hp['reasons'], 'non installée'), $hp);
 check('windows_hotpatch', 'inventaire de 53 j affiché « À confirmer »', str_contains(\GlpiPlugin\Vulnwatch\Ui::staleBadge(Inventory::assetState('Computer', computerId('VW-WIN-HP'))['last_inventory_update']), 'À confirmer : inventaire de 53 j'));
+// Deux postes au même build hotpatch, un seul avec la KB hotpatch : verdicts distincts, pas d'écrasement
+// Le poste sans KB d'abord : c'est le dernier traité (avec la KB) qui écrasait le résultat partagé
+foreach (['VW-WIN-HP4' => [], 'VW-WIN-HP5' => [['KB5065474', null, null]]] as $n => $sw) {
+    inventory($glpiUrl, pc($n, 'windows', $sw, '24H2', '10.0.26100', '26100.6508'));
+    moveToEntity($n, $entA);
+}
+analyze();
+check('windows_hotpatch', 'même build, KB hotpatch sur un seul poste : celui-ci non affecté, l\'autre à vérifier', itemsFor('VW-WIN-HP5', 'CVE-2024-38063') === []
+    && (activeItem('VW-WIN-HP4', 'CVE-2024-38063')['fstatus'] ?? '') === 'to_check', [itemsFor('VW-WIN-HP5', 'CVE-2024-38063'), activeItem('VW-WIN-HP4', 'CVE-2024-38063')]);
+analyze();
+check('windows_hotpatch', 'stable d\'une analyse à l\'autre', itemsFor('VW-WIN-HP5', 'CVE-2024-38063') === [] && (activeItem('VW-WIN-HP4', 'CVE-2024-38063')['fstatus'] ?? '') === 'to_check');
 $c1 = Campaign::addFindingItems([(int) $hp['id']]);
 check('windows_hotpatch', 'campagne : inventaire trop ancien laissé de côté', $c1['items_added'] === 0 && $c1['stale'] === ['VW-WIN-HP'], $c1);
 $c2 = Campaign::addFindingItems([(int) $hp['id']], true);

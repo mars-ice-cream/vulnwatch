@@ -284,9 +284,9 @@ check('bulletin 24H2 : une ligne par filière', count($hp) === 2 && $byBranch['s
 $rows = array_map(static fn($r) => $r + ['cve_id' => 'CVE-2025-TEST'], $hp);
 $w24 = static fn(?string $b) => ['family' => 'client', 'base' => '26100', 'arch' => 'x64', 'build' => $b, 'label' => ''];
 $r = WindowsAnalyzer::decide($w24('10.0.26100.6600'), $rows, []);
-check('build ≥ build standard → non affecté, sans parler de KB', $r['status'] === 'not_affected' && !str_contains(implode(' ', $r['reasons']), 'non installée'), json_encode($r, JSON_UNESCAPED_UNICODE));
+check('build ≥ build standard → non affecté, sans parler de KB, résultat partagé', $r['status'] === 'not_affected' && !$r['per_asset'] && !str_contains(implode(' ', $r['reasons']), 'non installée'), json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = WindowsAnalyzer::decide($w24('10.0.26100.6508'), $rows, ['5065474' => true]);
-check('filière hotpatch : build hotpatch + KB hotpatch → non affecté', $r['status'] === 'not_affected' && $r['confidence'] === 90, json_encode($r, JSON_UNESCAPED_UNICODE));
+check('filière hotpatch : build hotpatch + KB hotpatch → non affecté, résultat propre à l\'actif', $r['status'] === 'not_affected' && $r['confidence'] === 90 && $r['per_asset'], json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = WindowsAnalyzer::decide($w24('10.0.26100.6510'), $rows, []);
 check('entre build hotpatch et build standard, sans KB → à vérifier, jamais établi', $r['status'] === 'to_check', json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = WindowsAnalyzer::decide($w24('10.0.26100.4946'), $rows, ['5065474' => true]);
