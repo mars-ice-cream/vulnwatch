@@ -121,6 +121,8 @@ Valider ou rejeter une association est une décision tracée, réutilisée par t
 
 **Non reconnus** : un onglet liste les logiciels installés sans produit reconnu, du plus répandu au moins répandu, avec un formulaire pour les associer directement.
 
+**Avis de l'IA** (1.4, avec le plugin [GLPI MCP](https://github.com/mars-ice-cream/glpimcp) 1.12 ou plus) : un assistant IA peut relire les non reconnus et les associations proposées, vérifier un produit dans les CVE déjà collectées, et donner un **avis argumenté** (« d'accord », ou « rejet suggéré : composant SSRS, pas SharePoint Server »). Un avis n'est jamais une décision : il s'affiche dans la colonne *Avis de l'IA* et l'onglet du même nom, et seule une personne valide ou rejette. Une association nouvelle proposée par l'assistant entre au statut *proposée* (résultats *À vérifier* seulement). Une décision humaine n'est jamais modifiée. L'assistant ne supprime rien et ne touche pas aux règles de calcul. Droits : ceux de cette page (configuration VulnWatch en lecture, en modification pour donner un avis) ; côté GLPI MCP, le type d'action « Relecture des associations VulnWatch » est désactivé par défaut.
+
 **Import / export** : les décisions (validées, rejetées, et en option les automatiques) s'exportent en JSON et s'importent sur une autre instance GLPI. Le fichier ne contient que des noms de logiciels et des produits CPE, ni machine, ni entité, ni personne. À l'import, les noms sont renormalisés localement, les lignes invalides refusées, et une décision locale contraire est conservée sauf si l'on coche « Remplacer ». Chaque import est inscrit au journal des décisions.
 
 ## Sources de vulnérabilités
@@ -235,6 +237,8 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 | Avis Red Hat | `GET https://access.redhat.com/hydra/rest/securitydata/cve/CVE-….json`, si RHEL ou une dérivée est présente |
 | EPSS | `GET https://api.first.org/data/v1/epss?cve=CVE-…,CVE-…` (100 identifiants par requête) |
 | Bulletins Microsoft | `GET https://msrc.microsoft.com/csaf/advisories/AAAA/msrc_cve-aaaa-nnnn.json`, seulement pour les CVE Windows |
+
+**Relecture par un assistant IA** (GLPI MCP, désactivée par défaut) : quand un administrateur l'active, les **noms de logiciels, éditeurs et versions inventoriés** (et le nombre d'actifs) sont lus par l'assistant IA, donc envoyés au fournisseur de l'IA utilisée. Jamais les noms de machines, les entités ni les personnes. C'est un flux distinct de celui des sources ci-dessus, à valider selon votre politique.
 
 Hors option « produits du parc », toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la source Debian, Ubuntu ou Red Hat révèle seulement qu'au moins une machine de cette famille existe. Chaque source se désactive et son URL se remplace (miroir interne) dans la configuration.
 

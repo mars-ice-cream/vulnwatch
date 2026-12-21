@@ -96,6 +96,12 @@ function plugin_vulnwatch_added_fields(): array
         [$c, 'msrc_fetched_at', 'timestamp NULL DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_findings', 'os_key', "varchar(128) NOT NULL DEFAULT ''"],
         ['glpi_plugin_vulnwatch_findings', 'product_label', "varchar(255) NOT NULL DEFAULT ''"],
+        // 1.4.0 : avis de l'assistant IA sur les associations (le statut reste une décision humaine)
+        ['glpi_plugin_vulnwatch_mappings', 'ai_verdict', "varchar(16) NOT NULL DEFAULT ''"],
+        ['glpi_plugin_vulnwatch_mappings', 'ai_reason', "varchar(1000) NOT NULL DEFAULT ''"],
+        ['glpi_plugin_vulnwatch_mappings', 'ai_users_id', "int unsigned NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_mappings', 'ai_client', "varchar(255) NOT NULL DEFAULT ''"],
+        ['glpi_plugin_vulnwatch_mappings', 'ai_date', 'timestamp NULL DEFAULT NULL'],
     ];
 }
 

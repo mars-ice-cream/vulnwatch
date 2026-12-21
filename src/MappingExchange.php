@@ -112,7 +112,8 @@ final class MappingExchange
         }
         $out = [];
         foreach ($DB->request([
-            'SELECT' => ['glpi_softwares.name', 'glpi_manufacturers.name AS manufacturer', new \Glpi\DBAL\QueryExpression('COUNT(DISTINCT ' . $DB->quoteName('glpi_items_softwareversions.items_id') . ') AS ' . $DB->quoteName('assets'))],
+            'SELECT' => ['glpi_softwares.name', 'glpi_manufacturers.name AS manufacturer', new \Glpi\DBAL\QueryExpression('COUNT(DISTINCT ' . $DB->quoteName('glpi_items_softwareversions.items_id') . ') AS ' . $DB->quoteName('assets')),
+                new \Glpi\DBAL\QueryExpression('GROUP_CONCAT(DISTINCT ' . $DB->quoteName('glpi_softwareversions.name') . " SEPARATOR '\\n') AS " . $DB->quoteName('versions'))],
             'FROM' => 'glpi_items_softwareversions',
             'INNER JOIN' => [
                 'glpi_softwareversions' => ['ON' => ['glpi_items_softwareversions' => 'softwareversions_id', 'glpi_softwareversions' => 'id']],
@@ -127,10 +128,19 @@ final class MappingExchange
             if ($n === '' || isset($mapped[$k]) || Dictionary::knownWithoutData($n) !== null) {
                 continue;
             }
-            $out[$k] ??= ['name' => (string) $r['name'], 'manufacturer' => (string) $r['manufacturer'], 'name_norm' => $n, 'assets' => 0];
+            $out[$k] ??= ['name' => (string) $r['name'], 'manufacturer' => (string) $r['manufacturer'], 'name_norm' => $n, 'assets' => 0, 'versions' => []];
             $out[$k]['assets'] += (int) $r['assets'];
+            foreach (explode("\n", (string) ($r['versions'] ?? '')) as $v) {
+                if (($v = trim($v)) !== '' && count($out[$k]['versions']) < 20) {
+                    $out[$k]['versions'][$v] = $v;
+                }
+            }
         }
-        $out = array_values($out);
+        $out = array_values(array_map(static function (array $u): array {
+            $u['versions'] = array_values($u['versions']);
+            usort($u['versions'], 'version_compare');
+            return $u;
+        }, $out));
         usort($out, static fn($a, $b) => [$b['assets'], $a['name']] <=> [$a['assets'], $b['name']]);
         return array_slice($out, 0, $limit);
     }
