@@ -4,7 +4,7 @@ VulnWatch croise l'inventaire déjà remonté par GLPI Agent avec des sources de
 
 Il répond à quatre questions, dans les fiches GLPI :
 
-1. **Qui est concerné ?** La vue principale est organisée **par CVE** : une entrée par CVE, triée par priorité, et dedans tous les actifs concernés (client, dernier inventaire, version, statut, raison). Il existe aussi une vue par logiciel et un onglet *Vulnérabilités* sur chaque ordinateur, téléphone, matériel réseau ou imprimante.
+1. **Qui est concerné ?** La vue principale est organisée **par CVE** : une entrée par CVE, triée par priorité, et dedans tous les actifs concernés (entité, dernier inventaire, version, statut, raison). Il existe aussi une vue par logiciel et un onglet *Vulnérabilités* sur chaque ordinateur, téléphone, matériel réseau ou imprimante.
 2. **Pourquoi ?** Chaque résultat affiche la source, le produit CPE retenu, la version relevée, la règle appliquée (bornes incluses ou exclues), la date d'inventaire, le niveau de confiance et la liste des raisons.
 3. **Quoi traiter d'abord ?** La priorité combine gravité CVSS, exploitation connue (KEV), probabilité d'exploitation à 30 jours (EPSS), criticité et exposition de l'actif ; ses critères sont visibles. La confiance (fiabilité de la détection) est affichée séparément.
 4. **La correction est-elle appliquée ?** Le statut *Corrigé* n'est posé que si un inventaire plus récent et non ancien montre que la condition n'est plus remplie (logiciel mis à jour ou retiré). Si la version vulnérable revient, une régression est signalée.
@@ -44,7 +44,7 @@ L'installation crée 16 tables `glpi_plugin_vulnwatch_*`, deux droits de profil,
 ### Droits (Administration > Profils > onglet Vulnérabilités)
 
 - `plugin_vulnwatch` : **Lire** (consulter, indicateurs, export), **Modifier** (traiter la veille, criticité/exposition d'un actif, accepter ou révoquer un risque), **Créer** (tickets de campagne ; le droit natif de création de ticket est aussi exigé).
-- `plugin_vulnwatch_config` : **Lire**, **Modifier** (associations logiciel → produit, import/export des associations, flux, versions cibles, paramètres). Les associations valent pour toutes les entités : seul ce droit d'administration permet de les voir et de les changer, pour qu'un technicien d'un client ne puisse pas masquer une détection chez les autres.
+- `plugin_vulnwatch_config` : **Lire**, **Modifier** (associations logiciel → produit, import/export des associations, flux, versions cibles, paramètres). Les associations valent pour toutes les entités : seul ce droit d'administration permet de les voir et de les changer, pour qu'un technicien d'une entité ne puisse pas masquer une détection dans les autres.
 
 À l'installation, les profils qui ont le droit de modifier la configuration GLPI reçoivent tous les droits du plugin.
 
@@ -183,7 +183,7 @@ L'**export CSV** par entité (séparateur point-virgule, UTF-8, s'ouvre dans Exc
 
 Dans la vue par CVE (ou sur la fiche d'une CVE, ou dans l'onglet d'un actif), on coche des actifs — une case permet de cocher tous les actifs d'une CVE — puis on clique **Créer ou compléter le ticket de campagne**. Aucun ticket n'est jamais créé automatiquement, pour ne pas polluer la file de tickets.
 
-- Il y a un ticket par **client (entité) × logiciel × version cible**, pas un par machine ni par CVE.
+- Il y a un ticket par **entité × logiciel × version cible**, pas un par machine ni par CVE.
 - Les actifs sont liés au ticket (lien natif), avec les CVE, la version relevée, la version corrigée et la raison de l'alerte.
 - Si un ticket ouvert existe déjà, le plugin ajoute un suivi qui ne liste que les nouveaux éléments, et le titre est mis à jour avec le nombre réel d'actifs. Les alertes déjà rattachées ne créent jamais de doublon.
 - Un ticket résolu ou clos ouvre une nouvelle campagne au besoin.
