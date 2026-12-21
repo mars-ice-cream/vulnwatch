@@ -77,7 +77,8 @@ Pour vérifier un autre correctif de GLPI : `php tests/load_classes.php /chemin/
 
 - **NVD** : clé d'API facultative (augmente le débit autorisé). Deux modes :
   - *CVE citées* (par défaut) : seules les CVE citées par les flux ou ajoutées à la main sont demandées, une par une ;
-  - *incrémental* : toutes les CVE modifiées depuis la dernière synchronisation.
+  - *incrémental* : toutes les CVE modifiées depuis la dernière synchronisation (il part de 7 jours en arrière et ne rattrape pas l'historique).
+  En complément, l'option **Toutes les CVE des produits du parc** (désactivée par défaut) part du parc au lieu de l'actualité : pour chaque produit reconnu (association automatique ou validée), VulnWatch demande à la NVD toutes ses CVE, puis les rafraîchit tous les 7 jours. Une vieille faille WinRAR ou 7-Zip que personne ne cite plus remonte ainsi quand même. **Contrepartie : la NVD reçoit la liste des produits reconnus** (`rarlab:winrar`, `mozilla:firefox`…), sans version, machine ni entité ; les associations seulement proposées ne partent pas. Une clé d'API est vivement conseillée (0,7 s entre deux requêtes au lieu de 6 s). L'avancement est mémorisé produit par produit et page par page.
   L'URL de l'API peut pointer vers un miroir interne.
 - **CISA KEV** : met à jour les CVE déjà suivies. L'option « suivre toutes » importe tout le catalogue.
 - **Inventaire ancien** : 30 jours par défaut.
@@ -126,7 +127,7 @@ Valider ou rejeter une association est une décision tracée, réutilisée par t
 
 | Source | Apport | Quand elle est interrogée |
 |---|---|---|
-| NVD | critères CPE et plages de versions, CVSS | CVE citées par les flux (ou toutes les CVE modifiées en mode incrémental) |
+| NVD | critères CPE et plages de versions, CVSS | CVE citées par les flux (ou toutes les CVE modifiées en mode incrémental, et toutes les CVE des produits du parc si l'option est activée) |
 | CVE.org (CVE 5) | critères de l'éditeur (CNA) et de la CISA (*Vulnrichment*, ADP), CVSS, description | seulement pour les CVE que la NVD n'a pas encore analysées ; les critères NVD remplacent ceux de CVE.org dès qu'ils arrivent |
 | Avis Debian / Ubuntu (OSV) et Red Hat (Security Data API) | version corrigée **par la distribution**, rétroportages compris, paquets binaires | seulement pour les distributions présentes dans l'inventaire ; Rocky, Alma, Oracle Linux et CentOS Stream utilisent les avis Red Hat avec une confiance réduite |
 | Bulletins Microsoft (avis CSAF du MSRC) | pour chaque version de Windows, build qui corrige et KB | seulement pour les CVE Windows, et seulement si des postes Windows sont inventoriés |
@@ -227,6 +228,7 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 | Flux | `GET` de l'URL du flux (en-têtes If-None-Match / If-Modified-Since) |
 | NVD, mode par défaut | `GET …/cves/2.0?cveId=CVE-AAAA-NNNN` + en-tête `apiKey` si configurée |
 | NVD, mode incrémental | `GET …/cves/2.0?lastModStartDate=…&lastModEndDate=…&startIndex=…` |
+| NVD, option « produits du parc » | `GET …/cves/2.0?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=…` : **liste des produits reconnus dans le parc**, sans version, machine ni entité |
 | KEV | `GET` du catalogue JSON complet, sans paramètre |
 | CVE.org | `GET …/api/cve/CVE-AAAA-NNNN`, seulement pour les CVE sans critères NVD |
 | Avis Debian / Ubuntu | `GET https://api.osv.dev/v1/vulns/DEBIAN-CVE-…` ou `UBUNTU-CVE-…`, seulement pour les distributions présentes dans le parc |
@@ -234,7 +236,7 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 | EPSS | `GET https://api.first.org/data/v1/epss?cve=CVE-…,CVE-…` (100 identifiants par requête) |
 | Bulletins Microsoft | `GET https://msrc.microsoft.com/csaf/advisories/AAAA/msrc_cve-aaaa-nnnn.json`, seulement pour les CVE Windows |
 
-Toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la source Debian, Ubuntu ou Red Hat révèle seulement qu'au moins une machine de cette famille existe. Chaque source se désactive et son URL se remplace (miroir interne) dans la configuration.
+Hors option « produits du parc », toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la source Debian, Ubuntu ou Red Hat révèle seulement qu'au moins une machine de cette famille existe. Chaque source se désactive et son URL se remplace (miroir interne) dans la configuration.
 
 ## Sécurité
 
@@ -270,7 +272,7 @@ echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de t
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.3.0) : 157 tests unitaires et 198 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.2.0 → 1.3.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
+Résultats actuels (1.3.0) : 157 tests unitaires et 207 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.2.0 → 1.3.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

@@ -23,6 +23,8 @@ final class Config
         'nvd_incr_index'       => '0',
         'kev_enabled'          => '1',
         'kev_track_all'        => '0',
+        'nvd_product_scan'     => '0',  // option : toutes les CVE des produits reconnus dans le parc (envoie éditeur:produit à la NVD)
+        'nvd_product_refresh_days' => '7',
         'kev_url'              => 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
         'kev_last_sync'        => '',
         'kev_last_error'       => '',

@@ -17,7 +17,7 @@ if (!empty($_POST)) {
         $in = array_intersect_key($_POST, Config::DEFAULTS);
         unset($in['official_feeds_seeded'], $in['nvd_last_sync'], $in['nvd_incr_window_end'], $in['nvd_incr_index'], $in['kev_last_sync'], $in['kev_last_error'],
             $in['epss_last_error'], $in['alerts_initialized'], $in['secrets_encrypted']);
-        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled', 'attest_require_validation'] as $b) {
+        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'nvd_product_scan', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled', 'attest_require_validation'] as $b) {
             $in[$b] = !empty($_POST[$b]) ? '1' : '0';
         }
         foreach (Config::SECRETS as $secret) {
@@ -27,6 +27,7 @@ if (!empty($_POST)) {
         }
         $in['nvd_mode'] = in_array($in['nvd_mode'] ?? '', ['referenced', 'incremental'], true) ? $in['nvd_mode'] : 'referenced';
         $in['stale_days'] = (string) max(1, min(365, (int) ($in['stale_days'] ?? 30)));
+        $in['nvd_product_refresh_days'] = (string) max(1, min(90, (int) ($in['nvd_product_refresh_days'] ?? 7)));
         $in['verify_timeout'] = (string) max(5, min(1440, (int) ($in['verify_timeout'] ?? 120)));
         $in['attest_max_days'] = (string) max(1, min(365, (int) ($in['attest_max_days'] ?? 90)));
         $in['verify_agent_ports'] = implode(',', array_unique(array_filter(array_map('intval', preg_split('/[\s,;]+/', (string) ($in['verify_agent_ports'] ?? '62354')) ?: []), static fn($p) => $p > 0 && $p < 65536))) ?: '62354';
@@ -71,6 +72,11 @@ echo "<tr><td>URL de l'API NVD (miroir interne possible)</td><td><input class='f
 echo "<tr><td>Lot NVD par exécution</td><td><input class='form-control' type='number' name='nvd_batch_size' value='{$v('nvd_batch_size')}'></td></tr>";
 echo "<tr><td>CISA KEV activé</td><td><input type='checkbox' class='form-check-input' name='kev_enabled' value='1'{$chk('kev_enabled')}> <span class='small'>dernière synchro : {$v('kev_last_sync')} {$v('kev_last_error')}</span></td></tr>";
 echo "<tr><td>Suivre toutes les CVE KEV (pas seulement celles déjà connues)</td><td><input type='checkbox' class='form-check-input' name='kev_track_all' value='1'{$chk('kev_track_all')}></td></tr>";
+$nProducts = count(\GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products());
+echo "<tr><td><strong>Toutes les CVE des produits du parc</strong><br><span class='small text-muted'>Part du parc plutôt que de l'actualité : une vieille faille que personne ne cite remonte quand même. "
+    . "<strong>La NVD reçoit alors la liste des produits reconnus</strong> (" . (int) $nProducts . " aujourd'hui, ex. <code>rarlab:winrar</code>), sans version, machine ni entité ; les associations seulement proposées ne partent pas. "
+    . "Une clé d'API NVD est vivement conseillée.</span></td><td><input type='checkbox' class='form-check-input' name='nvd_product_scan' value='1'{$chk('nvd_product_scan')}></td></tr>";
+echo "<tr><td>Rafraîchissement par produit (jours)</td><td><input class='form-control' type='number' name='nvd_product_refresh_days' value='{$v('nvd_product_refresh_days')}'></td></tr>";
 echo "<tr><td>URL du catalogue KEV</td><td><input class='form-control' name='kev_url' value='{$v('kev_url')}'></td></tr>";
 echo "<tr><td>EPSS (FIRST) : probabilité d'exploitation</td><td><input type='checkbox' class='form-check-input' name='epss_enabled' value='1'{$chk('epss_enabled')}> <span class='small text-danger'>{$v('epss_last_error')}</span></td></tr>";
 echo "<tr><td>URL de l'API EPSS</td><td><input class='form-control' name='epss_url' value='{$v('epss_url')}'></td></tr>";

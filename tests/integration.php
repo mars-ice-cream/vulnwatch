@@ -684,6 +684,40 @@ check('windows_hotpatch', 'suivi privé « corrigé le … » avec durée d\'exp
 check('windows_hotpatch', 'pas de second suivi pour la même correction', Campaign::notifyFixed(date('Y-m-d H:i:s', time() + 1)) === 0);
 
 // ---------------------------------------------------------------------------
+section('Mode « par produit du parc »');
+// Une vieille faille 7-Zip que ni les flux ni KEV ne citent
+inventory($glpiUrl, pc('VW-PC-OLD7Z', 'windows', [['7-Zip 16.04 (x64)', '16.04', 'Igor Pavlov']]));
+moveToEntity('VW-PC-OLD7Z', $entA);
+analyze();
+check('par_produit', 'sans le mode : la vieille CVE 7-Zip est inconnue', !$DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2018-10115']])->current());
+$prods = \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products();
+$vps = array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], $prods);
+$proposedOnly = array_column(iterator_to_array($DB->request(['SELECT' => ['vendor', 'product'], 'FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['status' => 'proposed']]), false), 'product', 'vendor');
+check('par_produit', 'produits envoyés : associations automatiques ou validées seulement', in_array('7-zip:7-zip', $vps, true)
+    && array_filter($proposedOnly, static fn($prod, $ven) => in_array($ven . ':' . $prod, $vps, true) && !$DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['vendor' => $ven, 'product' => $prod, 'status' => ['auto', 'validated']]])->current()['c'], ARRAY_FILTER_USE_BOTH) === [], $vps);
+$off = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(50);
+check('par_produit', 'désactivé par défaut', $off['message'] === 'désactivé');
+@unlink('/tmp/vulnwatch_nvd_product_queries');
+Config::set(['nvd_product_scan' => '1']);
+$r1 = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(2);
+$q = (string) @file_get_contents('/tmp/vulnwatch_nvd_product_queries');
+check('par_produit', 'budget respecté (2 requêtes), avancement mémorisé', substr_count($q, "\n") === 2, [$r1, $q]);
+$r2 = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(500);
+$q = (string) @file_get_contents('/tmp/vulnwatch_nvd_product_queries');
+check('par_produit', 'requêtes : uniquement éditeur:produit, ni version ni machine ni entité', str_contains($q, 'virtualMatchString=cpe%3A2.3%3A%2A%3A7-zip%3A7-zip')
+    && !str_contains($q, '16.04') && !str_contains($q, 'VW-') && !str_contains($q, 'Client'), $q);
+$c7 = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2018-10115']])->current();
+check('par_produit', 'vieille CVE 7-Zip importée depuis le produit', $c7 && $c7['origin'] === 'nvd_product', $c7);
+$scan = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_productscans', 'WHERE' => ['vendor' => '7-zip', 'product' => '7-zip']])->current();
+check('par_produit', 'produit marqué à jour, CVE comptées', ($scan['status'] ?? '') === 'ok' && (int) $scan['cve_count'] === 2 && (int) $scan['start_index'] === 0, $scan);
+analyze();
+check('par_produit', 'le poste 7-Zip 16.04 remonte sur la vieille faille', (activeItem('VW-PC-OLD7Z', 'CVE-2018-10115')['fstatus'] ?? '') === 'established');
+@unlink('/tmp/vulnwatch_nvd_product_queries');
+$r3 = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(500);
+check('par_produit', 'pas de nouvelle interrogation avant l\'échéance de rafraîchissement', !file_exists('/tmp/vulnwatch_nvd_product_queries'), $r3);
+Config::set(['nvd_product_scan' => '0']);
+
+// ---------------------------------------------------------------------------
 section('Dictionnaire et partage des associations');
 $cov = Report::coverage();
 check('dictionnaire', 'couverture : pilotes et correctifs KB comptés « sans données publiques », pas « non reconnus »', $cov['without_data'] >= 3, $cov);

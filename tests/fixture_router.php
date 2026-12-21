@@ -13,6 +13,22 @@ switch (true) {
         $vulns = isset($ids[$i]) ? json_decode(file_get_contents("$base/nvd/{$ids[$i]}.json"), true)['vulnerabilities'] : [];
         echo json_encode(['resultsPerPage' => count($vulns), 'startIndex' => $i, 'totalResults' => count($ids), 'vulnerabilities' => $vulns]);
         break;
+    case $path === '/nvd' && isset($_GET['virtualMatchString']):
+        // Mode par produit : toutes les CVE de jeu de test dont un critère porte sur éditeur:produit, une par page
+        file_put_contents('/tmp/vulnwatch_nvd_product_queries', $_SERVER['REQUEST_URI'] . "\n", FILE_APPEND);
+        $vp = substr((string) $_GET['virtualMatchString'], strlen('cpe:2.3:*:'));
+        $ids = [];
+        foreach (glob("$base/nvd/*.json") as $f) {
+            if (str_contains(file_get_contents($f), ':' . $vp . ':')) {
+                $ids[] = basename($f, '.json');
+            }
+        }
+        sort($ids);
+        $i = (int) ($_GET['startIndex'] ?? 0);
+        header('Content-Type: application/json');
+        $vulns = isset($ids[$i]) ? json_decode(file_get_contents("$base/nvd/{$ids[$i]}.json"), true)['vulnerabilities'] : [];
+        echo json_encode(['resultsPerPage' => count($vulns), 'startIndex' => $i, 'totalResults' => count($ids), 'vulnerabilities' => $vulns]);
+        break;
     case $path === '/nvd':
         $id = preg_replace('/[^A-Z0-9-]/', '', strtoupper($_GET['cveId'] ?? ''));
         header('Content-Type: application/json');
