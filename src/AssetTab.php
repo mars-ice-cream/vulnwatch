@@ -178,7 +178,18 @@ final class AssetTab extends Compat\PluginRightItem
         $pc = Inventory::platformContext($itemtype, $id);
         $os = $pc['os'] === [] ? 'aucune donnée' : implode(' ; ', array_map(static fn($o) => trim(implode(' ', array_filter([$o['os'], $o['version'], $o['edition'], $o['arch'], $o['servicepack'] ? 'SP ' . $o['servicepack'] : '', $o['kernel'] ? 'noyau/build ' . $o['kernel'] : '']))), $pc['os']));
         $fw = $pc['firmwares'] === [] ? 'aucune donnée' : implode(' ; ', array_map(static fn($f) => trim($f['manufacturer'] . ' ' . $f['designation'] . ' ' . $f['version']), $pc['firmwares']));
-        echo "<ul class='small'><li><strong>Système :</strong> " . Ui::e($os) . ' — ' . Ui::badge('Non évalué', 'bg-secondary') . ' ' . Ui::e('builds et correctifs OS : prévu en phase 2 (aucun champ « niveau de correctif » fiable dans l\'inventaire GLPI)') . '</li>';
+        $osVerdict = Ui::badge('Non évalué', 'bg-secondary') . ' ' . Ui::e('système non pris en charge (hors Windows, Debian, Ubuntu et Red Hat)');
+        foreach ($pc['os'] as $o) {
+            $w = \GlpiPlugin\Vulnwatch\Matching\WindowsBuild::fromInventory($o['os'], $o['kernel'], $o['servicepack'], $o['arch'], $o['version']);
+            if ($w !== null) {
+                $osVerdict = $w['build'] !== null
+                    ? Ui::badge('Évalué', 'bg-success') . ' ' . Ui::e('CVE Windows comparées aux bulletins Microsoft à partir du build ' . $w['build'] . ' (mises à jour cumulatives, filières standard et hotpatch)')
+                    : Ui::badge('Partiel', 'bg-warning text-dark') . ' ' . Ui::e('révision du build inconnue (GLPI Agent 1.5+ la remonte) : évaluation par les KB inventoriées, alertes « à vérifier » au mieux');
+            } elseif (preg_match('/debian|ubuntu|red ?hat|rhel|rocky|alma|centos|oracle linux/i', (string) $o['os'])) {
+                $osVerdict = Ui::badge('Évalué', 'bg-success') . ' ' . Ui::e('paquets comparés aux avis de la distribution');
+            }
+        }
+        echo "<ul class='small'><li><strong>Système :</strong> " . Ui::e($os) . ' — ' . $osVerdict . '</li>';
         echo '<li><strong>BIOS / firmware :</strong> ' . Ui::e($fw) . ' — ' . Ui::badge('Non évalué', 'bg-secondary') . ' ' . Ui::e('prévu en phase 2 (donnée dépendante de l\'agent ou de la collecte SNMP)') . '</li></ul>';
     }
 

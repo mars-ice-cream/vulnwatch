@@ -138,7 +138,7 @@ final class MsrcConnector implements SourceConnectorInterface
 
     /**
      * Avis CSAF du MSRC → correctifs Windows par produit.
-     * @return list<array{product:string, family:string, arch:string, base_build:string, fixed_build:string, kb:?string, url:?string}>
+     * @return list<array{product:string, family:string, arch:string, base_build:string, fixed_build:string, kb:?string, url:?string, branch:string}>
      */
     public static function parseCsaf(array $doc): array
     {
@@ -172,8 +172,10 @@ final class MsrcConnector implements SourceConnectorInterface
                 $build = preg_match('/^(\d+\.\d+\.\d+\.\d+):/', $details, $m) ? $m[1] : null;
                 $url = (string) ($rem['url'] ?? '');
                 $kb = preg_match('~/help/(\d{6,8})\b~', $url, $m) || preg_match('/\bKB(\d{6,8})\b/i', $details, $m) ? $m[1] : null;
+                // Filière : mise à jour standard (redémarrage) ou hotpatch (builds différents, même mois)
+                $branch = preg_match('/hotpatch/i', $details) ? 'hotpatch' : 'standard';
                 foreach ($rem['product_ids'] ?? [] as $pid) {
-                    $fixes[(string) $pid] = ['build' => $build, 'kb' => $kb, 'url' => $url !== '' ? $url : null];
+                    $fixes[(string) $pid][] = ['build' => $build, 'kb' => $kb, 'url' => $url !== '' ? $url : null, 'branch' => $branch];
                 }
             }
             foreach ($ranges as $pid => [$product, $bound]) {
@@ -184,16 +186,20 @@ final class MsrcConnector implements SourceConnectorInterface
                 if ($w === null) {
                     continue;
                 }
-                $fixed = $fixes[$pid]['build'] ?? $bound;
-                $base = WindowsBuild::base($fixed);
-                if ($base === null) {
-                    continue;
+                $productBranch = preg_match('/hotpatch/i', $product) ? 'hotpatch' : null;
+                foreach ($fixes[$pid] ?? [['build' => null, 'kb' => null, 'url' => null, 'branch' => 'standard']] as $fix) {
+                    $fixed = $fix['build'] ?? $bound;
+                    $base = WindowsBuild::base($fixed);
+                    if ($base === null) {
+                        continue;
+                    }
+                    $branch = $productBranch ?? $fix['branch'];
+                    $k = WindowsBuild::key($w['family'], $base, $w['arch']) . '|' . $branch;
+                    // Server Core et installation complète partagent le même build : une seule ligne par filière
+                    $out[$k] ??= ['product' => mb_substr(trim(preg_replace('/\s*\((Server Core installation|Hotpatch)\)/i', '', $product) ?? $product), 0, 255),
+                        'family' => $w['family'], 'arch' => $w['arch'], 'base_build' => $base, 'fixed_build' => $fixed,
+                        'kb' => $fix['kb'], 'url' => $fix['url'], 'branch' => $branch];
                 }
-                $k = WindowsBuild::key($w['family'], $base, $w['arch']);
-                // Server Core et installation complète partagent le même build : une seule ligne
-                $out[$k] ??= ['product' => mb_substr(preg_replace('/\s*\(Server Core installation\)/i', '', $product) ?? $product, 0, 255),
-                    'family' => $w['family'], 'arch' => $w['arch'], 'base_build' => $base, 'fixed_build' => $fixed,
-                    'kb' => $fixes[$pid]['kb'] ?? null, 'url' => $fixes[$pid]['url'] ?? null];
             }
         }
         return array_values($out);

@@ -362,6 +362,7 @@ return [
         `fixed_build` varchar(32) NOT NULL,
         `kb` varchar(16) DEFAULT NULL,
         `url` varchar(512) DEFAULT NULL,
+        `branch` varchar(16) NOT NULL DEFAULT 'standard' COMMENT 'standard | hotpatch',
         `date_mod` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`),
         KEY `cve` (`plugin_vulnwatch_cves_id`),

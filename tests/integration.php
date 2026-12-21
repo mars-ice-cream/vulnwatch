@@ -616,7 +616,7 @@ $sp = $DB->request(['SELECT' => ['sp.name'], 'FROM' => 'glpi_items_operatingsyst
 check('windows', 'GLPI conserve la révision du build (champ service pack)', ($sp['name'] ?? '') === '22631.3880', $sp);
 $r = (new \GlpiPlugin\Vulnwatch\Source\MsrcConnector())->run(50);
 $ms = iterator_to_array($DB->request(['FROM' => 'glpi_plugin_vulnwatch_msrcfixes', 'WHERE' => ['plugin_vulnwatch_cves_id' => $wpk]]), false);
-check('windows', 'bulletin Microsoft lu (CVE Windows sans critère NVD, repérée par sa description)', count($ms) === 4, [$r, count($ms)]);
+check('windows', 'bulletin Microsoft lu (CVE Windows sans critère NVD, repérée par sa description)', count($ms) === 6, [$r, count($ms)]);
 $st = $DB->request(['SELECT' => ['cve_id', 'msrc_status'], 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['msrc_status' => ['ok', 'not_found']]]);
 check('windows', 'CVE non Windows jamais envoyées au MSRC', !in_array('CVE-2024-9680', array_column(iterator_to_array($st, false), 'cve_id'), true));
 $s = analyze();
@@ -645,6 +645,32 @@ $DB->update('glpi_plugin_vulnwatch_msrcfixes', ['fixed_build' => '10.0.20348.200
 analyze();
 $x = itemsFor('VW-SRV-W1', 'CVE-2024-38063')[0] ?? [];
 check('windows', 'disparition sans inventaire récent : jamais « Corrigé »', ($x['state'] ?? '') === 'unverified', $x);
+
+// Cas réel : poste en filière hotpatch, inventaire ancien, KB du bulletin absente mais build plus élevé
+inventory($glpiUrl, pc('VW-WIN-HP', 'windows', [['Logiciel Inconnu XYZ', '1.0', 'Éditeur XYZ']], '24H2', '10.0.26100', '26100.6508'));
+moveToEntity('VW-WIN-HP', $entA);
+$DB->update('glpi_computers', ['last_inventory_update' => date('Y-m-d H:i:s', time() - 53 * 86400)], ['id' => computerId('VW-WIN-HP')]);
+analyze();
+$hp = activeItem('VW-WIN-HP', 'CVE-2024-38063');
+check('windows_hotpatch', 'bulletin : builds standard et hotpatch conservés', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_msrcfixes', 'WHERE' => ['plugin_vulnwatch_cves_id' => $wpk, 'base_build' => '26100']])->current()['c'] === 2);
+check('windows_hotpatch', 'build hotpatch sans KB : « à vérifier », jamais établi ni « KB non installée »', ($hp['fstatus'] ?? '') === 'to_check'
+    && str_contains((string) $hp['reasons'], 'hotpatch') && !str_contains((string) $hp['reasons'], 'non installée'), $hp);
+check('windows_hotpatch', 'inventaire de 53 j affiché « À confirmer »', str_contains(\GlpiPlugin\Vulnwatch\Ui::staleBadge(Inventory::assetState('Computer', computerId('VW-WIN-HP'))['last_inventory_update']), 'À confirmer : inventaire de 53 j'));
+$c1 = Campaign::addFindingItems([(int) $hp['id']]);
+check('windows_hotpatch', 'campagne : inventaire trop ancien laissé de côté', $c1['items_added'] === 0 && $c1['stale'] === ['VW-WIN-HP'], $c1);
+$c2 = Campaign::addFindingItems([(int) $hp['id']], true);
+check('windows_hotpatch', 'campagne : inclus si on le demande explicitement', $c2['items_added'] === 1, $c2);
+$hpTicket = (int) $DB->request(['FROM' => 'glpi_plugin_vulnwatch_campaigns', 'WHERE' => ['product_key' => 'windows:client-26100']])->current()['tickets_id'];
+sleep(1);
+$since = date('Y-m-d H:i:s');
+inventory($glpiUrl, pc('VW-WIN-HP', 'windows', [['Logiciel Inconnu XYZ', '1.0', 'Éditeur XYZ']], '24H2', '10.0.26100', '26100.6600'));
+analyze();
+$fixedHp = itemsFor('VW-WIN-HP', 'CVE-2024-38063');
+check('windows_hotpatch', 'nouvel inventaire, build ≥ build standard : Corrigé', ($fixedHp[0]['state'] ?? '') === 'fixed', $fixedHp);
+$nf = Campaign::notifyFixed($since);
+$fuHp = (string) ($DB->request(['FROM' => 'glpi_itilfollowups', 'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $hpTicket], 'ORDER' => 'id DESC', 'LIMIT' => 1])->current()['content'] ?? '');
+check('windows_hotpatch', 'suivi privé « corrigé le … » avec durée d\'exposition dans le ticket de campagne', $nf === 1 && str_contains($fuHp, 'VW-WIN-HP') && str_contains($fuHp, 'corrigé le') && str_contains($fuHp, 'exposé'), [$nf, $fuHp]);
+check('windows_hotpatch', 'pas de second suivi pour la même correction', Campaign::notifyFixed(date('Y-m-d H:i:s', time() + 1)) === 0);
 
 // ---------------------------------------------------------------------------
 section('Dictionnaire et partage des associations');

@@ -24,6 +24,10 @@ function plugin_vulnwatch_install(): bool
             if ($field === 'kev_alerted') {
                 $DB->update($table, ['kev_alerted' => 1], ['is_kev' => 1]);
             }
+            if ($field === 'branch') {
+                // 1.3.0 : relire les bulletins Microsoft pour récupérer les builds hotpatch
+                $DB->update('glpi_plugin_vulnwatch_cves', ['msrc_status' => 'pending'], ['msrc_status' => 'ok']);
+            }
         }
     }
     // 1.1.0 : l'analyse Windows ajoute os_key à la clé d'unicité des résultats
@@ -84,6 +88,7 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_findings_items', 'attest_date', 'timestamp NULL DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_version', 'varchar(255) DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_inventory_date', 'timestamp NULL DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_msrcfixes', 'branch', "varchar(16) NOT NULL DEFAULT 'standard'"],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_validator_id', "int unsigned NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_validation_date', 'timestamp NULL DEFAULT NULL'],
         [$c, 'msrc_status', "varchar(16) NOT NULL DEFAULT 'pending'"],

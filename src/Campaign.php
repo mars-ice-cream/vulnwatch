@@ -22,11 +22,11 @@ final class Campaign
      * @param list<int> $findingItemIds lignes de glpi_plugin_vulnwatch_findings_items
      * @return array{tickets_created:int, tickets_updated:int, items_added:int, skipped:int, tickets:list<int>, errors:list<string>}
      */
-    public static function addFindingItems(array $findingItemIds): array
+    public static function addFindingItems(array $findingItemIds, bool $includeStale = false): array
     {
         /** @var \DBmysql $DB */
         global $DB;
-        $report = ['tickets_created' => 0, 'tickets_updated' => 0, 'items_added' => 0, 'skipped' => 0, 'tickets' => [], 'errors' => []];
+        $report = ['tickets_created' => 0, 'tickets_updated' => 0, 'items_added' => 0, 'skipped' => 0, 'stale' => [], 'tickets' => [], 'errors' => []];
         if ($findingItemIds === []) {
             return $report;
         }
@@ -55,6 +55,12 @@ final class Campaign
             if (!Session::haveAccessToEntity((int) $r['entities_id'])) {
                 $report['skipped']++;
                 continue; // isolation des entités, même si l'identifiant est forgé
+            }
+            // Inventaire ancien : le constat est peut-être déjà faux, on ne mobilise pas un technicien dessus
+            $asset = Inventory::assetState((string) $r['itemtype'], (int) $r['items_id']);
+            if (!$includeStale && Inventory::isStale($asset['last_inventory_update'])) {
+                $report['stale'][$r['itemtype'] . '|' . $r['items_id']] = $asset['name'];
+                continue;
             }
             $r['software'] = (string) ($r['sname'] ?? '') !== '' ? $r['sname'] : $r['product_label'];
             $productKey = match (true) {
@@ -103,6 +109,7 @@ final class Campaign
             }
         }
         $report['tickets'] = array_values(array_unique($report['tickets']));
+        $report['stale'] = array_values($report['stale']);
         return $report;
     }
 
@@ -229,5 +236,47 @@ final class Campaign
     public static function normalizeKey(string $software): string
     {
         return Normalizer::softwareName($software);
+    }
+
+    /**
+     * Suivi privé dans chaque ticket de campagne encore ouvert pour les postes corrigés depuis $since :
+     * date de correction et durée d'exposition (première détection → correction).
+     * @return int nombre de suivis ajoutés
+     */
+    public static function notifyFixed(string $since): int
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $byCampaign = [];
+        foreach ($DB->request(['SELECT' => ['i.*', 'c.cve_id', 'p.tickets_id'], 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
+            'INNER JOIN' => [
+                'glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['i' => 'plugin_vulnwatch_cves_id', 'c' => 'id']],
+                self::TABLE . ' AS p' => ['ON' => ['i' => 'plugin_vulnwatch_campaigns_id', 'p' => 'id']],
+            ],
+            'WHERE' => ['i.state' => 'fixed', 'i.date_fixed' => ['>=', $since], 'p.is_open' => 1],
+            'ORDER' => ['i.itemtype', 'i.items_id']]) as $r) {
+            $byCampaign[(int) $r['tickets_id']][$r['itemtype'] . '|' . $r['items_id']][] = $r;
+        }
+        $n = 0;
+        foreach ($byCampaign as $ticketId => $assets) {
+            $t = new Ticket();
+            if (!$t->getFromDB($ticketId) || $t->fields['is_deleted'] || in_array((int) $t->fields['status'], [Ticket::CLOSED], true)) {
+                continue;
+            }
+            $html = '<p><strong>VulnWatch — corrigé depuis la dernière analyse :</strong></p><ul>';
+            foreach ($assets as $rows) {
+                $first = $rows[0];
+                $start = min(array_map(static fn($r) => strtotime((string) ($r['date_first_seen'] ?: $r['date_fixed'])), $rows));
+                $days = max(0, (int) round((strtotime((string) $first['date_fixed']) - $start) / 86400));
+                $html .= '<li><strong>' . htmlspecialchars(self::assetName($first['itemtype'], (int) $first['items_id']), ENT_QUOTES) . '</strong> — '
+                    . htmlspecialchars(implode(', ', array_unique(array_column($rows, 'cve_id'))), ENT_QUOTES) . ' — corrigé le '
+                    . htmlspecialchars(date('d/m/Y', strtotime((string) $first['date_fixed'])), ENT_QUOTES) . ' (' . htmlspecialchars((string) $first['fix_detail'], ENT_QUOTES)
+                    . ') — exposé ' . $days . ' j</li>';
+            }
+            $html .= '</ul>';
+            (new ITILFollowup())->add(['itemtype' => Ticket::class, 'items_id' => $ticketId, 'is_private' => 1, 'users_id' => 0, 'content' => $html, '_no_reopen' => 1]);
+            $n++;
+        }
+        return $n;
     }
 }

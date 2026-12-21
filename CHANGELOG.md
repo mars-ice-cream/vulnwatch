@@ -2,6 +2,19 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions testées sur GLPI 11 et GLPI 12.
 
+## [1.3.0] – 2026-12-21
+
+### Corrigé
+- **Faux positifs Windows** : les mises à jour sont traitées comme cumulatives, seul le build compte. Le message ne dit plus « KB… non installée » mais « build installé < build correctif (KB… ou ultérieure) ».
+- **Filière hotpatch** : les builds hotpatch des bulletins Microsoft sont conservés à côté du build standard. Un poste hotpatch n'est plus déclaré vulnérable à tort ; sans preuve de la filière, il est « À vérifier », jamais établi. Les bulletins déjà lus sont relus automatiquement après la mise à jour.
+- **Build incomplet** : une KB cumulative plus récente que celle du bulletin est reconnue (build connu par un autre bulletin).
+
+### Ajouté
+- **Inventaire ancien** : âge affiché en clair (« À confirmer : inventaire de 53 j ») ; ces actifs sont écartés des tickets de campagne sauf demande explicite ; bouton « Demander un inventaire » dans la vue par CVE.
+- **Suivi de correction** : quand un poste d'une campagne est corrigé, suivi privé « corrigé le … — exposé N j » dans le ticket.
+- Couverture d'un actif : le système Windows est indiqué comme évalué à partir du build (ou partiellement sans révision) au lieu de « non évalué ».
+- Tableau de bord : part du parc à l'inventaire ancien.
+
 ## [1.2.0] – 2026-12-20
 
 ### Ajouté

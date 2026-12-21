@@ -103,9 +103,12 @@ final class Ui
         if ($lastInventory === null || $lastInventory === '') {
             return self::badge('Jamais inventorié par agent', 'bg-warning text-dark');
         }
+        $days = (int) floor((time() - strtotime($lastInventory)) / 86400);
+        $age = $days <= 0 ? 'inventaire du jour' : sprintf('inventaire de %d j', $days);
+        // Au-delà du seuil, le verdict n'est qu'à confirmer : le poste a pu être mis à jour depuis
         return Inventory::isStale($lastInventory)
-            ? self::badge('Inventaire ancien : ' . substr($lastInventory, 0, 10), 'bg-warning text-dark')
-            : "<span class='small text-muted'>" . self::e(substr($lastInventory, 0, 16)) . '</span>';
+            ? self::badge('À confirmer : ' . $age, 'bg-warning text-dark') . "<div class='small text-muted'>" . self::e(substr($lastInventory, 0, 10)) . '</div>'
+            : "<span class='small text-muted'>" . self::e(substr($lastInventory, 0, 16)) . '</span><div class=\'small text-muted\'>' . self::e($age) . '</div>';
     }
 
     public static function card(string $title, string $value, string $sub = '', string $class = ''): string

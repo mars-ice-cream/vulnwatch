@@ -70,8 +70,10 @@ final class Cron extends \CommonGLPI
 
     public static function cronVulnwatchAnalyze(?CronTask $task = null): int
     {
+        $since = date('Y-m-d H:i:s');
         $stats = (new Analyzer())->run();
         $stats['attestations_cleared'] = Verification::revalidateAttestations();
+        $stats['campaign_followups'] = Campaign::notifyFixed($since);
         // Alertes (nouvelle P1, entrée KEV, régression, acceptation échue) : notifications GLPI, jamais de ticket
         $stats['alerts'] = Alert::detect();
         $stats['notified'] = Alert::notifyPending();

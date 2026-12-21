@@ -32,7 +32,7 @@ Le paquet se télécharge sur la page [Releases](https://github.com/mars-ice-cre
 
 ```bash
 cd /var/www/glpi/plugins
-tar xjf glpi-vulnwatch-1.2.0.tar.bz2          # crée plugins/vulnwatch
+tar xjf glpi-vulnwatch-1.3.0.tar.bz2          # crée plugins/vulnwatch
 php bin/console plugin:install vulnwatch -u <admin>
 php bin/console plugin:activate vulnwatch
 ```
@@ -137,11 +137,14 @@ Valider ou rejeter une association est une décision tracée, réutilisée par t
 **Paquets Linux.** Un serveur Ubuntu en `openssh-server 1:9.6p1-3ubuntu13.5` n'est plus « À vérifier » : l'avis Ubuntu indique un correctif en `1:9.6p1-3ubuntu13.3`, la version installée est supérieure (rétroportage), donc aucune alerte. En `1:9.6p1-3ubuntu13`, l'alerte est établie avec la version corrigée de la distribution. L'avis porte sur le paquet source (`openssh`) ; le plugin rattache les paquets binaires (`openssh-server`) grâce à la liste fournie par la distribution. La source de chaque décision est affichée (*avis distrib.*, *CVE.org*).
 
 **Windows.** GLPI Agent (≥ 1.5) remonte le build complet de Windows : noyau `10.0.22631` plus révision `22631.4602` dans le champ *service pack*. Le plugin le compare au build qui corrige, publié par Microsoft pour cette version précise (Windows 10 22H2, Windows 11 23H2, Server 2022…, client ou serveur, x64 ou ARM64) :
-- build inférieur → alerte établie, avec la KB à installer ;
-- build égal ou supérieur → non affecté (les mises à jour cumulatives suivantes contiennent le correctif) ;
-- révision inconnue (agent plus ancien) → si la KB du correctif figure dans les correctifs inventoriés, non affecté ; sinon *À vérifier*, jamais établi.
+- build égal ou supérieur au build correctif → non affecté : les mises à jour sont cumulatives, **seul le build compte**, la KB n'est qu'un repère ;
+- build inférieur → alerte établie (« build installé 10.0.22631.3880 < build correctif 10.0.22631.4037 : mise à jour de sécurité manquante, KB5041585 ou ultérieure ») ;
+- **filière hotpatch** (Windows 11 24H2/25H2 Enterprise, Server 2025 avec Autopatch) : Microsoft publie pour le même mois un build hotpatch, plus bas que le build standard. Le plugin garde les deux. Un poste au build hotpatch ou au-delà, avec la KB hotpatch inventoriée → non affecté ; sans la KB → *À vérifier* (corrigé s'il est bien en filière hotpatch), jamais établi ;
+- révision inconnue (agent plus ancien) → non affecté si la KB du bulletin est inventoriée, **ou une KB cumulative plus récente** dont le build est connu par un autre bulletin ; sinon *À vérifier*, jamais établi.
 
-Une mise à jour de Windows constatée par un inventaire récent fait passer l'alerte à *Corrigé* (« build 10.0.22631.3880 → 10.0.22631.4602 »). Les tickets de campagne Windows sont regroupés par client et par version de Windows.
+Une mise à jour de Windows constatée par un inventaire récent fait passer l'alerte à *Corrigé* (« build 10.0.22631.3880 → 10.0.22631.4602 »), et un suivi privé « corrigé le … — exposé N j » s'ajoute au ticket de campagne. Les tickets de campagne Windows sont regroupés par client et par version de Windows.
+
+**Inventaire ancien.** Au-delà du seuil (30 jours par défaut, soit un cycle de Patch Tuesday), le constat est affiché « À confirmer : inventaire de 53 j » : le poste a pu être mis à jour depuis. Ces actifs sont laissés de côté à la création d'un ticket de campagne (sauf case à cocher) et le bouton **Demander un inventaire** de la vue par CVE les fait remonter tout de suite (même appel et mêmes garde-fous que la vérification à la résolution). Le tableau de bord indique la part du parc à l'inventaire ancien.
 
 **EPSS dans la priorité** : +20 points à partir de 50 % de probabilité, +10 à partir de 10 %, +3 à partir de 1 %. Le score et le centile sont affichés sur chaque CVE.
 
@@ -246,7 +249,7 @@ Toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la
 
 ## Couverture actuelle (V1) et suite
 
-**Évalué** : logiciels inventoriés sur ordinateurs et téléphones, comparés à la NVD et à CVE.org (CPE et plages de versions), paquets Debian, Ubuntu et Red Hat (et dérivées) comparés aux avis de leur distribution, Windows comparé aux bulletins Microsoft (build et KB), enrichis par KEV, EPSS et les flux, avec cibles et fin de support.
+**Évalué** : logiciels inventoriés sur ordinateurs et téléphones, comparés à la NVD et à CVE.org (CPE et plages de versions), paquets Debian, Ubuntu et Red Hat (et dérivées) comparés aux avis de leur distribution, Windows comparé aux bulletins Microsoft (build, filières standard et hotpatch, KB cumulatives), enrichis par KEV, EPSS et les flux, avec cibles et fin de support.
 
 **Modélisé et affiché, mais « Non évalué »** :
 - Microsoft Office : ses versions (16.0.x) ne se comparent pas aux produits CPE de la NVD ; classé « sans données comparables » ;
@@ -267,7 +270,7 @@ echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de t
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.2.0) : 148 tests unitaires et 188 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.1.1 → 1.2.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
+Résultats actuels (1.3.0) : 155 tests unitaires et 196 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.2.0 → 1.3.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

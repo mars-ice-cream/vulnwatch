@@ -154,7 +154,7 @@ echo "<div class='d-flex justify-content-between small'><span>" . __('Couverture
     . "<div class='small text-muted mb-2'>" . Ui::e(sprintf('%d reconnus sur %d évaluables', $cov['mapped'], $evaluable))
  . ($cov['unmapped'] > 0 && Session::haveRight('plugin_vulnwatch_config', READ) ? " · <a href='" . Ui::e(Menu::url('mapping.php', ['status' => 'unmapped'])) . "'>" . Ui::e(sprintf('%d non reconnu(s)', $cov['unmapped'])) . '</a>' : '') . '</div>';
 echo "<div class='small'>" . $dot($problems === 0) . ' ' . ($problems === 0 ? __('Sources à jour', 'vulnwatch') : Ui::e(sprintf(__('%d source(s) en erreur', 'vulnwatch'), $problems))) . '</div>';
-echo "<div class='small'>" . $dot($cov['stale_assets'] === 0, true) . ' ' . Ui::e(sprintf(__('%1$d actif(s) à l\'inventaire ancien (plus de %2$d j)', 'vulnwatch'), $cov['stale_assets'], Config::getInt('stale_days'))) . '</div>';
+echo "<div class='small'>" . $dot($cov['stale_assets'] === 0, true) . ' ' . Ui::e(sprintf(__('%1$d actif(s) sur %2$d à l\'inventaire ancien (plus de %3$d j, %4$d %%) : autant d\'angles morts', 'vulnwatch'), $cov['stale_assets'], $cov['assets'], Config::getInt('stale_days'), $cov['assets'] > 0 ? (int) round(100 * $cov['stale_assets'] / $cov['assets']) : 0)) . '</div>';
 echo "<div class='small'>" . $dot($toReview === 0, true) . " <a href='" . Ui::e(Menu::url('review.php')) . "'>" . Ui::e(sprintf(__('%d bulletin(s) de veille à relire', 'vulnwatch'), $toReview)) . '</a></div>';
 if ($problems > 0) {
     echo "<details class='mt-2'><summary class='small text-danger'>" . __('Voir les erreurs', 'vulnwatch') . " ▾</summary><ul class='small mt-1 mb-0 ps-3'>";

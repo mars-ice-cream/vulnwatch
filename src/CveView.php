@@ -49,7 +49,13 @@ final class CveView
             echo "<div class='sticky-bottom bg-body py-2 border-top'>";
             if ($canTicket) {
                 echo Html::submit(__('Créer ou compléter le ticket de campagne pour les actifs cochés', 'vulnwatch'), ['name' => 'add_to_campaign', 'class' => 'btn btn-primary'])
+                    . " <label class='small me-2'><input type='checkbox' class='form-check-input me-1' name='include_stale' value='1'>" . Ui::e(sprintf(__('inclure les inventaires de plus de %d j', 'vulnwatch'), Config::getInt('stale_days'))) . '</label>'
                     . " <span class='small text-muted me-3'>" . __('Un ticket par client et par logiciel ; jamais de ticket créé automatiquement.', 'vulnwatch') . '</span>';
+            }
+            if (\Session::haveRight(Menu::$rightname, UPDATE)) {
+                echo "<button type='submit' name='request_inventory' value='1' class='btn btn-outline-primary me-2' formaction='" . Ui::e(Menu::url('campaign.form.php')) . "' title='"
+                    . Ui::e(__('Même appel que « Forcer l\'inventaire » de GLPI, pour vérifier un constat avant d\'ouvrir un ticket', 'vulnwatch')) . "'><i class='ti ti-refresh me-1'></i>"
+                    . __('Demander un inventaire', 'vulnwatch') . '</button>';
             }
             if ($canAccept) {
                 self::acceptForm();
