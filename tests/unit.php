@@ -312,5 +312,18 @@ check('CPE : « & » échappé, le reste inchangé', \GlpiPlugin\Vulnwatch\Sourc
     && \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('7-zip') === '7-zip' && \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('node.js') === 'node.js',
     \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('driver_&_support_assistant'));
 
+// Fins de vie : choix de la version de Windows dans les données endoflife.date
+$eolRel = static function (string $slug): array {
+    return \GlpiPlugin\Vulnwatch\Eol::parseProduct(file_get_contents(__DIR__ . '/fixtures/eol/' . $slug . '.json'))['releases'];
+};
+$wr = \GlpiPlugin\Vulnwatch\Eol::windowsRelease($eolRel('windows'), 'client', '19044', 'Windows 10 Entreprise LTSC 2021');
+check('LTSC Entreprise 21H2 : branche -e-lts, pas IoT', ($wr['name'] ?? '') === '10-21h2-e-lts', json_encode($wr));
+$wr = \GlpiPlugin\Vulnwatch\Eol::windowsRelease($eolRel('windows'), 'client', '19044', 'Windows 10 IoT Entreprise LTSC 2021');
+check('LTSC IoT 21H2 : branche -iot-lts', ($wr['name'] ?? '') === '10-21h2-iot-lts', json_encode($wr));
+$wr = \GlpiPlugin\Vulnwatch\Eol::windowsRelease($eolRel('windows-server'), 'server', '9600', 'Microsoft Windows Server 2012 R2 Standard');
+check('Windows Server 2012 R2 (build 6.3.9600) reconnu', ($wr['name'] ?? '') === '2012-r2', json_encode($wr));
+$wr = \GlpiPlugin\Vulnwatch\Eol::windowsRelease($eolRel('windows-server'), 'server', '20348', 'Microsoft Windows Server 2022 Standard');
+check('Windows Server 2022 toujours reconnu', ($wr['name'] ?? '') === '2022', json_encode($wr));
+
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);

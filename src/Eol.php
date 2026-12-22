@@ -94,14 +94,19 @@ final class Eol
     {
         $enterprise = (bool) preg_match('/entreprise|enterprise|éducation|education|iot/i', $osName);
         $ltsc = (bool) preg_match('/ltsc|ltsb/i', $osName);
+        $iot = (bool) preg_match('/iot/i', $osName);
         $candidates = [];
         foreach ($releases as $r) {
-            if (!preg_match('/^10\.0\.(\d{4,5})/', (string) $r['latest'], $m) || $m[1] !== $base) {
+            if (!preg_match('/^\d+\.\d+\.(\d{4,5})/', (string) $r['latest'], $m) || $m[1] !== $base) {
                 continue;
             }
             if ($family === 'client') {
                 $n = strtolower($r['name']);
                 if (str_contains($n, 'lts') !== $ltsc) {
+                    continue;
+                }
+                // LTSC Entreprise (-e-lts) et LTSC IoT (-iot-lts) partagent le build mais pas la date de fin
+                if ($ltsc && str_contains($n, 'iot') !== $iot) {
                     continue;
                 }
                 if (!$ltsc && preg_match('/-(e|w)$/', $n, $mm) && ($mm[1] === 'e') !== $enterprise) {
