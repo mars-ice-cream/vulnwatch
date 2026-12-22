@@ -11,6 +11,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 - Régression : détectée quand une version de nouveau vulnérable reprend une CVE déjà corrigée sur le poste, ou le même logiciel, même si GLPI a recréé le logiciel sous un autre identifiant.
 - Export CSV : colonnes « Version cible », « Nombre de CVE » et « Autres CVE de la version ».
 
+- **Indices par le nom (CISA KEV sans versions)** : marqués « Indice », plafonnés en priorité P4 et comptés à part sur le tableau de bord, pour ne plus noyer les vraies failles. Dans une ligne, une faille rapprochée par les versions passe toujours devant un indice. Nouveau réglage pour les masquer complètement.
+- Les indices par le nom ne s'appliquent plus aux composants de Windows (Internet Explorer, DirectX, Lecteur Windows Media, .NET Framework intégré…), couverts par les bulletins Microsoft, ni aux paquets d'une distribution Linux identifiée, couverts par les avis de la distribution. (Rappel 1.5 : seulement pour une faille de moins de 2 ans déjà consultée sans résultat à la NVD et à CVE.org.)
+- Ligne de commande : `--budget=N` fixe le nombre de CVE interrogées par source pour ce passage ; sans l'option, le réglage « Lot NVD par exécution » s'applique (au lieu de 20 en dur).
+
 ### Mise à jour depuis 1.5
 - Les lignes existantes sont fusionnées automatiquement à l'installation (une par poste et par version) : la ligne gardée est l'active, sinon celle qui porte une acceptation de risque, une campagne ou une déclaration ; acceptations et alertes sont rattachées à la ligne gardée. Les colonnes de la nouvelle ligne (liste des CVE, version cible) sont remplies à la prochaine analyse.
 

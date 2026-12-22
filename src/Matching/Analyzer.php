@@ -194,7 +194,9 @@ final class Analyzer
                         $this->stats['distro']++;
                     }
                 }
-                foreach ($kevForGroup as $cvePk => $hint) {
+                // Paquet d'une distribution Linux identifiée : ses avis font foi, pas de rapprochement par le nom
+                $isDistroPackage = array_filter($ctx, static fn($d) => $d !== null) !== [];
+                foreach ($isDistroPackage ? [] : $kevForGroup as $cvePk => $hint) {
                     if (!isset($decided[$cvePk]) && !(($cveMeta[$cvePk] ?? 0) & self::CVE_REJECTED)) {
                         $decided[$cvePk] = $hint + ['mapping_id' => (int) ($mappings[0]['id'] ?? 0)];
                         $this->stats['kev_name'] = ($this->stats['kev_name'] ?? 0) + 1;
@@ -241,8 +243,10 @@ final class Analyzer
         $status = array_search($top, $rank, true) ?: 'not_evaluated';
         // CVE listées : celles du statut le plus grave et les « à vérifier » ; les « non évalué » seulement s'il n'y a rien d'autre
         $kept = array_values(array_filter($fs, static fn($f) => $top === 1 ? true : in_array($f['status'], ['established', 'to_check'], true)));
-        usort($kept, static fn($a, $b) => [$rank[$b['status']], (int) $b['is_kev'], (float) $b['cvss_score'], (float) $b['epss_score'], (string) $b['cve_id']]
-            <=> [$rank[$a['status']], (int) $a['is_kev'], (float) $a['cvss_score'], (float) $a['epss_score'], (string) $a['cve_id']]);
+        // Un indice (nom du produit dans CISA KEV, sans versions) passe après toute faille rapprochée par les versions
+        $real = static fn($f) => ($f['source'] ?? '') === 'kev_name' ? 0 : 1;
+        usort($kept, static fn($a, $b) => [$rank[$b['status']], $real($b), (int) $b['is_kev'], (float) $b['cvss_score'], (float) $b['epss_score'], (string) $b['cve_id']]
+            <=> [$rank[$a['status']], $real($a), (int) $a['is_kev'], (float) $a['cvss_score'], (float) $a['epss_score'], (string) $a['cve_id']]);
         $ids = array_values(array_unique(array_map(static fn($f) => (int) $f['plugin_vulnwatch_cves_id'], $kept)));
         // Version cible : la plus haute version corrigée, de préférence sur la branche installée (même majeure)
         $fixed = array_values(array_unique(array_filter(array_map(static fn($f) => trim((string) ($f['fixed_version'] ?? '')), $kept), static fn($v) => $v !== '')));
@@ -256,7 +260,7 @@ final class Analyzer
                 $target = $v;
             }
         }
-        return ['status' => $status, 'lead' => $kept[0], 'cve_list' => implode(',', $ids), 'cve_count' => count($ids),
+        return ['status' => $status, 'lead' => $kept[0], 'is_hint' => ($kept[0]['source'] ?? '') === 'kev_name' ? 1 : 0, 'cve_list' => implode(',', $ids), 'cve_count' => count($ids),
             'kev_count' => count(array_unique(array_map(static fn($f) => (int) $f['plugin_vulnwatch_cves_id'], array_filter($kept, static fn($f) => (int) $f['is_kev'] === 1)))),
             'target_version' => $target !== null ? mb_substr($target, 0, 255) : null];
     }
@@ -264,8 +268,8 @@ final class Analyzer
     /** La ligne de suivi a-t-elle déjà ces valeurs ? (évite une écriture inutile) */
     private static function sameRow(array $row, array $data): bool
     {
-        foreach (['entities_id', 'plugin_vulnwatch_findings_id', 'plugin_vulnwatch_cves_id', 'cve_count', 'kev_count', 'softwareversions_id'] as $k) {
-            if ((int) $row[$k] !== (int) $data[$k]) {
+        foreach (['entities_id', 'plugin_vulnwatch_findings_id', 'plugin_vulnwatch_cves_id', 'cve_count', 'kev_count', 'softwareversions_id', 'is_hint'] as $k) {
+            if ((int) ($row[$k] ?? 0) !== (int) ($data[$k] ?? 0)) {
                 return false;
             }
         }
@@ -557,7 +561,7 @@ final class Analyzer
                 $row = $existing[$l['itemtype'] . '|' . $l['items_id']] ?? null;
                 $data = ['entities_id' => $l['entities_id'], 'inventory_date' => $l['last_inventory_update'], 'softwareversions_id' => $svid,
                     'plugin_vulnwatch_findings_id' => $agg['lead']['id'], 'plugin_vulnwatch_cves_id' => $agg['lead']['plugin_vulnwatch_cves_id'],
-                    'cve_list' => $agg['cve_list'], 'cve_count' => $agg['cve_count'], 'kev_count' => $agg['kev_count'], 'target_version' => $agg['target_version']];
+                    'cve_list' => $agg['cve_list'], 'cve_count' => $agg['cve_count'], 'kev_count' => $agg['kev_count'], 'target_version' => $agg['target_version'], 'is_hint' => $agg['is_hint']];
                 if (!$row) {
                     // Même logiciel déjà corrigé sur cet actif puis de nouveau vulnérable (autre version) : régression
                     $wasFixed = $agg['status'] !== 'not_evaluated'
@@ -596,7 +600,7 @@ final class Analyzer
         $cur = null;
         $fs = [];
         do {
-            $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found',
+            $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found', 'f.source',
                 'c.is_kev', 'c.cvss_score', 'c.epss_score', 'c.cve_id'],
                 'FROM' => self::T_FINDINGS . ' AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
                 'WHERE' => ['f.softwareversions_id' => ['>', $last], 'f.status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['f.source' => 'msrc']],
@@ -608,7 +612,7 @@ final class Analyzer
                 $page = array_values(array_filter($page, static fn($f) => (int) $f['softwareversions_id'] !== $lastSv));
                 if ($page === []) {
                     // une seule version remplit la page : tout lire pour elle
-                    $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found',
+                    $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found', 'f.source',
                         'c.is_kev', 'c.cvss_score', 'c.epss_score', 'c.cve_id'],
                         'FROM' => self::T_FINDINGS . ' AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
                         'WHERE' => ['f.softwareversions_id' => $lastSv, 'f.status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['f.source' => 'msrc']]]), false);
@@ -872,8 +876,20 @@ final class Analyzer
         return $out;
     }
 
+    /** Produit Microsoft livré avec Windows et corrigé par ses mises à jour mensuelles. */
+    public static function isWindowsComponent(string $vendor, string $product): bool
+    {
+        if (!str_contains(mb_strtolower($vendor), 'microsoft')) {
+            return false;
+        }
+        return (bool) preg_match('/^(windows|win32k|internet explorer|ie\b|directx|direct ?x|media player|windows media|\.?net framework|mshtml|jscript|vbscript|scripting engine|smb|kernel|graphics component|common log file|print spooler|mshta|msxml|wordpad|xps)/i', trim($product));
+    }
+
     private function kevHints(): array
     {
+        if (Config::get('kev_name_hints') === 'hide') {
+            return []; // réglage : pas d'indices par le nom
+        }
         /** @var \DBmysql $DB */
         global $DB;
         $out = [];
@@ -897,6 +913,11 @@ final class Analyzer
             $prod = Normalizer::softwareName((string) $r['kev_product']);
             if (mb_strlen($prod) < 3) {
                 continue; // nom trop court pour être fiable
+            }
+            // Composants de Windows (Internet Explorer, DirectX, Lecteur Windows Media, .NET Framework intégré…) :
+            // ils relèvent des bulletins Microsoft, pas d'un rapprochement par le nom
+            if (self::isWindowsComponent((string) $r['kev_vendor'], (string) $r['kev_product'])) {
+                continue;
             }
             $out[$prod][] = $r + ['vendor_norm' => Normalizer::manufacturer((string) $r['kev_vendor']), 'product_norm' => $prod];
         }

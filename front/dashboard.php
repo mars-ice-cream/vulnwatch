@@ -51,7 +51,8 @@ $kpi = static function (string $label, int $n, string $sub, string $color, strin
 echo "<div class='row mt-2'>";
 echo $kpi(__('Priorité P1', 'vulnwatch'), $d['p1'], Ui::e(sprintf(__('%d actif(s) à corriger en premier', 'vulnwatch'), $d['p1_assets'])), '#d63939', 'ti ti-flame', Menu::url('cve.php', ['level' => 'P1']));
 echo $kpi(__('Exploitées', 'vulnwatch'), $d['kev_cves'], Ui::e(__('CVE du catalogue CISA KEV sur votre parc', 'vulnwatch')), '#1d273b', 'ti ti-skull', Menu::url('cve.php', ['kev' => 1]));
-echo $kpi(__('À vérifier', 'vulnwatch'), $d['to_check'], Ui::e(__('détection incertaine, à confirmer', 'vulnwatch')), '#f59f00', 'ti ti-help-circle', Menu::url('cve.php', ['st' => 'to_check']));
+echo $kpi(__('À vérifier', 'vulnwatch'), $d['to_check'], Ui::e(__('détection incertaine, à confirmer', 'vulnwatch'))
+    . ($d['hints'] > 0 ? '<br>' . Ui::e(sprintf(__('+ %d indice(s) par le nom (CISA KEV), en P4', 'vulnwatch'), $d['hints'])) : ''), '#f59f00', 'ti ti-help-circle', Menu::url('cve.php', ['st' => 'to_check']));
 echo $kpi(__('Régressions', 'vulnwatch'), $d['regressions'], Ui::e(__('vulnérabilité revenue après correction', 'vulnwatch')), '#ae3ec9', 'ti ti-arrow-back-up', Menu::url('cve.php', ['reg' => 1]));
 echo '</div>';
 $eolAssets = \GlpiPlugin\Vulnwatch\Eol::eolAssetCount();

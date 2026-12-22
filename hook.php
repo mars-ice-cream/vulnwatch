@@ -113,6 +113,7 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_findings_items', 'cve_count', "int unsigned NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_findings_items', 'kev_count', "int unsigned NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_findings_items', 'target_version', 'varchar(255) DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_findings_items', 'is_hint', "tinyint NOT NULL DEFAULT '0'"],
     ];
 }
 

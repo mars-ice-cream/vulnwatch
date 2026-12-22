@@ -216,7 +216,7 @@ final class WindowsAnalyzer
         $key = ['itemtype' => $a['itemtype'], 'items_id' => (int) $a['items_id'], 'track_key' => 'win'];
         $data = ['entities_id' => (int) $a['entities_id'], 'inventory_date' => $a['last_inventory_update'], 'softwareversions_id' => 0,
             'plugin_vulnwatch_findings_id' => (int) $agg['lead']['id'], 'plugin_vulnwatch_cves_id' => (int) $agg['lead']['plugin_vulnwatch_cves_id'],
-            'cve_list' => $agg['cve_list'], 'cve_count' => $agg['cve_count'], 'kev_count' => $agg['kev_count'], 'target_version' => $agg['target_version']];
+            'cve_list' => $agg['cve_list'], 'cve_count' => $agg['cve_count'], 'kev_count' => $agg['kev_count'], 'target_version' => $agg['target_version'], 'is_hint' => 0];
         $row = $DB->request(['FROM' => self::T_ITEMS, 'WHERE' => $key])->current();
         if (!$row) {
             $DB->insert(self::T_ITEMS, $key + $data + ['state' => 'active', 'date_first_seen' => $this->now, 'date_last_seen' => $this->now]);

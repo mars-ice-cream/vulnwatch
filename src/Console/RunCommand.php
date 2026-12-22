@@ -17,6 +17,7 @@ final class RunCommand extends AbstractCommand
         $this->setName('plugins:vulnwatch:run');
         $this->setDescription('VulnWatch : exécute la collecte et/ou l\'analyse');
         $this->addOption('optimize', null, InputOption::VALUE_NONE, 'avec --step=purge : rend ensuite l\'espace disque libéré (OPTIMIZE TABLE, la table est bloquée en écriture pendant l\'opération)');
+        $this->addOption('budget', 'b', InputOption::VALUE_REQUIRED, 'avec --step=collect|all : nombre de CVE à interroger par source pendant ce passage (par défaut : réglage « Lot NVD par exécution »)');
         $this->addOption('step', 's', InputOption::VALUE_REQUIRED, 'collect, analyze, all, maintenance (entretien complet de la base, comme l\'action automatique hebdomadaire) ou purge (résultats inutiles seulement)', 'all');
     }
 
@@ -51,7 +52,11 @@ final class RunCommand extends AbstractCommand
         }
         if (in_array($step, ['collect', 'all'], true)) {
             $output->writeln('Collecte…');
-            Cron::cronVulnwatchCollect();
+            $explicit = $input->getOption('budget') !== null;
+            $budget = $explicit ? max(1, (int) $input->getOption('budget')) : max(1, \GlpiPlugin\Vulnwatch\Config::getInt('nvd_batch_size'));
+            Cron::$explicitBudget = $explicit ? $budget : null;
+            $output->writeln(sprintf('Budget : %d CVE par source', $budget));
+            Cron::cronVulnwatchCollect(null, $budget);
         }
         if (in_array($step, ['analyze', 'all'], true)) {
             $output->writeln('Analyse…');

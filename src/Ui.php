@@ -208,6 +208,7 @@ final class Ui
         $more = max(0, (int) ($r['cve_count'] ?? 1) - 1);
         $kev = (int) ($r['kev_count'] ?? 0);
         return self::cveLink((string) $r['cve_id'], (int) $r['plugin_vulnwatch_cves_id']) . (!empty($r['is_kev']) ? ' ' . self::badge(__('KEV', 'vulnwatch'), 'bg-dark') : '')
+            . (!empty($r['is_hint']) ? ' ' . self::badge(__('Indice', 'vulnwatch'), 'bg-secondary') : '')
             . ($more > 0 ? "<div class='small text-muted'>" . self::e(sprintf(_n('+ %d autre CVE', '+ %d autres CVE', $more, 'vulnwatch'), $more))
                 . ($kev > (!empty($r['is_kev']) ? 1 : 0) ? ' — ' . self::e(sprintf(__('%d exploitée(s)', 'vulnwatch'), $kev)) : '') . '</div>' : '');
     }

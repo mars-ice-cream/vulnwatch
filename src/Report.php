@@ -172,8 +172,8 @@ final class Report
             'WHERE' => ['i.state' => 'active', 'f.status' => ['established', 'to_check'], 'i.plugin_vulnwatch_exceptions_id' => 0, Ui::entityCriteria('i')],
         ];
         $cols = ['i.plugin_vulnwatch_cves_id', 'f.status', 'i.is_regression', 'i.entities_id', 'ctx.criticality', 'ctx.exposure',
-            'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile'];
-        $out = ['p1' => 0, 'p1_assets' => 0, 'kev_cves' => 0, 'to_check' => 0, 'regressions' => 0, 'by_entity' => [], 'groups' => [], 'total_groups' => 0];
+            'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile', 'i.is_hint'];
+        $out = ['p1' => 0, 'p1_assets' => 0, 'kev_cves' => 0, 'to_check' => 0, 'hints' => 0, 'regressions' => 0, 'by_entity' => [], 'groups' => [], 'total_groups' => 0];
         $cves = [];
         $p1Cves = [];
         foreach ($DB->request($base + ['SELECT' => array_merge($cols, ['COUNT' => 'i.id AS n']), 'GROUPBY' => $cols]) as $r) {
@@ -188,7 +188,9 @@ final class Report
                 $out['by_entity'][$e]['p1'] += $n;
                 $p1Cves[(int) $r['plugin_vulnwatch_cves_id']] = true;
             }
-            if ($r['status'] === 'to_check') {
+            if (!empty($r['is_hint'])) {
+                $out['hints'] += $n; // indices : comptés à part, pas dans « à vérifier »
+            } elseif ($r['status'] === 'to_check') {
                 $out['to_check'] += $n;
             }
             if ($r['is_regression']) {

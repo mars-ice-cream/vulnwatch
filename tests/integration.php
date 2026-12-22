@@ -777,6 +777,20 @@ check('kev_nom', 'indice « à vérifier » : aucune notification KEV envoyée',
 $withData = $DB->request(['SELECT' => ['f.source'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
     'WHERE' => ['c.cve_id' => 'CVE-2024-11477']])->current();
 check('kev_nom', 'CVE avec plages de versions : le calcul normal s\'applique, pas l\'indice', ($withData['source'] ?? '') !== 'kev_name', $withData);
+$leadCve = $DB->request(['SELECT' => 'cve_id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['id' => (int) ($hint['plugin_vulnwatch_cves_id'] ?? 0)]])->current()['cve_id'] ?? '';
+check('kev_nom', 'une faille rapprochée par les versions passe en tête devant l\'indice', $leadCve !== 'CVE-2099-7777' && (int) ($hint['is_hint'] ?? 1) === 0, [$leadCve, $hint['is_hint'] ?? null]);
+$onlyHint = Analyzer::aggregate([['id' => 9, 'plugin_vulnwatch_cves_id' => 90, 'softwares_id' => 1, 'status' => 'to_check', 'source' => 'kev_name', 'fixed_version' => null, 'version_found' => '1.0', 'is_kev' => 1, 'cvss_score' => 9.8, 'epss_score' => 0.9, 'cve_id' => 'CVE-2099-1']]);
+$p = \GlpiPlugin\Vulnwatch\Priority::compute(['cvss_score' => 9.8, 'cvss_version' => '3.1', 'severity' => 'CRITICAL', 'is_kev' => 1, 'epss_score' => 0.9, 'is_hint' => $onlyHint['is_hint']], ['criticality' => 3, 'exposure' => 2]);
+check('kev_nom', 'ligne faite seulement d\'indices : marquée « indice » et plafonnée en P4', $onlyHint['is_hint'] === 1 && $p['level'] === 'P4', $p);
+check('kev_nom', 'composants de Windows exclus du rapprochement par le nom', Analyzer::isWindowsComponent('Microsoft', 'Internet Explorer') && Analyzer::isWindowsComponent('Microsoft', 'DirectX')
+    && Analyzer::isWindowsComponent('Microsoft', 'Windows Media Player') && Analyzer::isWindowsComponent('Microsoft', '.NET Framework') && !Analyzer::isWindowsComponent('Microsoft', 'Office')
+    && !Analyzer::isWindowsComponent('7-Zip', 'Windows Installer'));
+Config::set(['kev_name_hints' => 'hide']);
+analyze();
+check('kev_nom', 'réglage « masqués » : l\'indice disparaît', activeItem('VW-PC-OLD7Z', 'CVE-2099-7777') === null);
+Config::set(['kev_name_hints' => 'show']);
+analyze();
+check('kev_nom', 'réglage « affichés » : l\'indice revient', activeItem('VW-PC-OLD7Z', 'CVE-2099-7777') !== null);
 
 // ---------------------------------------------------------------------------
 section('Fins de vie (endoflife.date)');
