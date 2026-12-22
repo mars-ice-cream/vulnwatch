@@ -94,9 +94,12 @@ final class Cron extends \CommonGLPI
         return [new FeedConnector(), new NvdConnector(), new NvdProductConnector(), new EolConnector(), new Cve5Connector(), new DistroConnector(), new MsrcConnector(), new KevConnector(), new EpssConnector()];
     }
 
-    public static function cronVulnwatchCollect(?CronTask $task = null): int
+    /** Budget donné explicitement (ligne de commande --budget) : prime sur le lot NVD de la configuration. */
+    public static ?int $explicitBudget = null;
+
+    public static function cronVulnwatchCollect(?CronTask $task = null, ?int $budget = null): int
     {
-        $budget = $task ? max(1, (int) $task->fields['param']) : 20;
+        $budget ??= $task ? max(1, (int) $task->fields['param']) : 20;
         $any = false;
         foreach (self::connectors() as $c) {
             try {

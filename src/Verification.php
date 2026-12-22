@@ -502,7 +502,7 @@ final class Verification
                 'glpi_softwares AS s' => ['ON' => ['f' => 'softwares_id', 's' => 'id']],
                 'glpi_plugin_vulnwatch_mappings AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']],
             ],
-            'WHERE' => ['i.plugin_vulnwatch_campaigns_id' => $campaignIds, 'i.state' => self::OPEN_STATES, 'i.plugin_vulnwatch_exceptions_id' => 0],
+            'WHERE' => [Campaign::memberCriteria($campaignIds), 'i.state' => self::OPEN_STATES, 'i.plugin_vulnwatch_exceptions_id' => 0],
             'ORDER' => ['i.itemtype', 'i.items_id', 'c.cve_id'],
         ]), false);
     }
@@ -515,7 +515,7 @@ final class Verification
         $s = ['total' => 0, 'fixed' => 0, 'accepted' => 0, 'open' => 0, 'declared' => 0];
         $seen = [];
         foreach ($DB->request(['SELECT' => ['itemtype', 'items_id', 'state', 'plugin_vulnwatch_exceptions_id', 'attest_kind', 'attest_validator_id'], 'FROM' => self::ITEMS,
-            'WHERE' => ['plugin_vulnwatch_campaigns_id' => $campaignIds ?: [0]]]) as $r) {
+            'WHERE' => [Campaign::memberCriteria($campaignIds, '')]]) as $r) {
             $key = $r['itemtype'] . '|' . $r['items_id'];
             $rank = (int) $r['plugin_vulnwatch_exceptions_id'] > 0 ? 1 : (in_array($r['state'], self::OPEN_STATES, true) ? (self::isEffective($r) ? 2 : 3) : 0);
             $seen[$key] = max($seen[$key] ?? 0, $rank); // l'état le plus défavorable de l'actif l'emporte

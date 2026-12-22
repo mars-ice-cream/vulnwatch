@@ -110,15 +110,34 @@ function moveToEntity(string $name, int $entityId): void
     $DB->update('glpi_items_operatingsystems', ['entities_id' => $entityId], ['itemtype' => 'Computer', 'items_id' => $id]);
 }
 
-/** Rattachements d'un actif pour une CVE. @return list<array<string,mixed>> */
+/**
+ * Lignes de suivi d'un actif qui portent une CVE (en tête ou dans la liste de la version), complétées par le
+ * résultat de cette CVE pour la version (statut, confiance, raisons). @return list<array<string,mixed>>
+ */
 function itemsFor(string $computer, string $cve): array
 {
     global $DB;
-    return iterator_to_array($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.confidence', 'f.version_found', 'f.reasons', 'f.rule_text'],
-        'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
-        'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
-            'glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['i' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
-        'WHERE' => ['i.itemtype' => 'Computer', 'i.items_id' => computerId($computer), 'c.cve_id' => $cve], 'ORDER' => 'i.id']), false);
+    $pk = (int) ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => $cve]])->current()['id'] ?? 0);
+    if ($pk === 0) {
+        return [];
+    }
+    $out = [];
+    foreach ($DB->request(['SELECT' => ['i.*', 'lf.os_key AS lead_os_key'], 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
+        'LEFT JOIN' => ['glpi_plugin_vulnwatch_findings AS lf' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'lf' => 'id']]],
+        'WHERE' => ['i.itemtype' => 'Computer', 'i.items_id' => computerId($computer),
+            'OR' => [['i.plugin_vulnwatch_cves_id' => $pk], [new \Glpi\DBAL\QueryExpression('FIND_IN_SET(' . $pk . ', ' . $DB->quoteName('i.cve_list') . ')')]]], 'ORDER' => 'i.id']) as $i) {
+        $w = ['plugin_vulnwatch_cves_id' => $pk];
+        if ($i['track_key'] === 'win') {
+            $w['source'] = 'msrc';
+            $w[] = ['OR' => [['os_key' => (string) $i['lead_os_key']], ['os_key' => ['LIKE', '%asset:Computer|' . (int) $i['items_id']]]]];
+        } else {
+            $w['softwareversions_id'] = (int) $i['softwareversions_id'];
+        }
+        $f = $DB->request(['SELECT' => ['status', 'confidence', 'version_found', 'reasons', 'rule_text', 'source'], 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => $w, 'ORDER' => 'id DESC', 'LIMIT' => 1])->current();
+        $out[] = $i + ['fstatus' => $f['status'] ?? null, 'confidence' => $f['confidence'] ?? null, 'version_found' => $f['version_found'] ?? null,
+            'reasons' => $f['reasons'] ?? null, 'rule_text' => $f['rule_text'] ?? null, 'fsource' => $f['source'] ?? null];
+    }
+    return $out;
 }
 
 function activeItem(string $computer, string $cve): ?array
@@ -481,7 +500,7 @@ check('cve5', 'critères : ADP pour 0101, CNA pour 0102, aucun pour la CVE rejet
 analyze();
 $i = activeItem('VW-PC-A1', 'CVE-2025-0101');
 check('cve5', 'Firefox 130.0 rapproché via CVE.org : établi, origine affichée', ($i['fstatus'] ?? '') === 'established' && str_contains($i['rule_text'], 'CISA Vulnrichment') && str_contains((string) $i['reasons'], 'NVD n\'a pas encore'), $i);
-$src = $DB->request(['SELECT' => 'source', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $i['plugin_vulnwatch_findings_id'] ?? 0]])->current()['source'] ?? '';
+$src = $i['fsource'] ?? '';
 check('cve5', 'résultat marqué source cve5', $src === 'cve5', $src);
 check('cve5', 'Firefox 131.0.3 non concerné', itemsFor('VW-PC-A2', 'CVE-2025-0101') === []);
 
@@ -758,6 +777,20 @@ check('kev_nom', 'indice « à vérifier » : aucune notification KEV envoyée',
 $withData = $DB->request(['SELECT' => ['f.source'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
     'WHERE' => ['c.cve_id' => 'CVE-2024-11477']])->current();
 check('kev_nom', 'CVE avec plages de versions : le calcul normal s\'applique, pas l\'indice', ($withData['source'] ?? '') !== 'kev_name', $withData);
+$leadCve = $DB->request(['SELECT' => 'cve_id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['id' => (int) ($hint['plugin_vulnwatch_cves_id'] ?? 0)]])->current()['cve_id'] ?? '';
+check('kev_nom', 'une faille rapprochée par les versions passe en tête devant l\'indice', $leadCve !== 'CVE-2099-7777' && (int) ($hint['is_hint'] ?? 1) === 0, [$leadCve, $hint['is_hint'] ?? null]);
+$onlyHint = Analyzer::aggregate([['id' => 9, 'plugin_vulnwatch_cves_id' => 90, 'softwares_id' => 1, 'status' => 'to_check', 'source' => 'kev_name', 'fixed_version' => null, 'version_found' => '1.0', 'is_kev' => 1, 'cvss_score' => 9.8, 'epss_score' => 0.9, 'cve_id' => 'CVE-2099-1']]);
+$p = \GlpiPlugin\Vulnwatch\Priority::compute(['cvss_score' => 9.8, 'cvss_version' => '3.1', 'severity' => 'CRITICAL', 'is_kev' => 1, 'epss_score' => 0.9, 'is_hint' => $onlyHint['is_hint']], ['criticality' => 3, 'exposure' => 2]);
+check('kev_nom', 'ligne faite seulement d\'indices : marquée « indice » et plafonnée en P4', $onlyHint['is_hint'] === 1 && $p['level'] === 'P4', $p);
+check('kev_nom', 'composants de Windows exclus du rapprochement par le nom', Analyzer::isWindowsComponent('Microsoft', 'Internet Explorer') && Analyzer::isWindowsComponent('Microsoft', 'DirectX')
+    && Analyzer::isWindowsComponent('Microsoft', 'Windows Media Player') && Analyzer::isWindowsComponent('Microsoft', '.NET Framework') && !Analyzer::isWindowsComponent('Microsoft', 'Office')
+    && !Analyzer::isWindowsComponent('7-Zip', 'Windows Installer'));
+Config::set(['kev_name_hints' => 'hide']);
+analyze();
+check('kev_nom', 'réglage « masqués » : l\'indice disparaît', activeItem('VW-PC-OLD7Z', 'CVE-2099-7777') === null);
+Config::set(['kev_name_hints' => 'show']);
+analyze();
+check('kev_nom', 'réglage « affichés » : l\'indice revient', activeItem('VW-PC-OLD7Z', 'CVE-2099-7777') !== null);
 
 // ---------------------------------------------------------------------------
 section('Fins de vie (endoflife.date)');
@@ -1166,6 +1199,64 @@ $DB->update('glpi_computers', ['last_inventory_update' => date('Y-m-d H:i:s')], 
 analyze();
 check('exclude', 'option désactivée : alertes revenues', $activeOn() === $n0, [$n0, $activeOn()]);
 $DB->delete('glpi_states', ['id' => $stArch]);
+
+// Ancienne installation restée dans l'inventaire à côté d'une plus récente : seule la plus récente est suivie
+inventory($glpiUrl, pc('VW-PC-DOUBLE', 'windows', [['Mozilla Firefox (x64 fr)', '128.0', 'Mozilla'], ['Mozilla Firefox (x64 fr)', '133.0', 'Mozilla']]));
+analyze();
+$dbl = array_filter(itemsFor('VW-PC-DOUBLE', 'CVE-2024-9680'), static fn($i) => $i['state'] === 'active');
+check('derniere_version', 'Firefox 128.0 et 133.0 sur le même poste : 128.0 n\'est pas suivie (133.0 est corrigée)', $dbl === [], $dbl);
+Config::set(['latest_version_only' => '0']);
+analyze();
+check('derniere_version', 'option décochée : toutes les versions installées sont suivies', activeItem('VW-PC-DOUBLE', 'CVE-2024-9680') !== null);
+Config::set(['latest_version_only' => '1']);
+$s = analyze();
+$old = itemsFor('VW-PC-DOUBLE', 'CVE-2024-9680')[0] ?? [];
+check('derniere_version', 'option recochée : l\'ancienne version est close avec la raison', ($old['state'] ?? '') === 'closed' && ($old['fix_kind'] ?? '') === 'superseded' && str_contains((string) $old['fix_detail'], '133.0'), [$old['state'] ?? null, $old['fix_detail'] ?? null, $s['superseded'] ?? null]);
+$sv = static fn(string $n, string $v) => ['name' => $n, 'manufacturer' => 'Oracle', 'version' => $v];
+[$kept, $drop] = \GlpiPlugin\Vulnwatch\Inventory::dropSuperseded([
+    ['softwareversions_id' => 1, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 2, 'itemtype' => 'Computer', 'items_id' => 1],
+    ['softwareversions_id' => 3, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 4, 'itemtype' => 'Computer', 'items_id' => 2],
+], [1 => $sv('Java 8 Update 401', '8.0.4010.10'), 2 => $sv('Java 8 Update 201', '8.0.2010.9'), 3 => $sv('Java(TM) SE Development Kit 17', '17.0.12'), 4 => $sv('Java 8 Update 201', '8.0.2010.9')]);
+check('derniere_version', 'logiciels côte à côte : Java 8 et Java 17 gardés, l\'ancien Java 8 écarté, autre poste intact', array_column($kept, 'softwareversions_id') === [1, 3, 4] && array_keys($drop) === ['Computer|1|2'], [$kept, $drop]);
+[$keptPy] = \GlpiPlugin\Vulnwatch\Inventory::dropSuperseded([['softwareversions_id' => 5, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 6, 'itemtype' => 'Computer', 'items_id' => 1]],
+    [5 => ['name' => 'Python 3.10.11 (64-bit)', 'manufacturer' => 'Python Software Foundation', 'version' => '3.10.11150.0'], 6 => ['name' => 'Python 3.12.4 (64-bit)', 'manufacturer' => 'Python Software Foundation', 'version' => '3.12.4150.0']]);
+check('derniere_version', 'Python 3.10 et 3.12 côte à côte : les deux gardés', count($keptPy) === 2, $keptPy);
+
+// Une ligne par actif et par version de logiciel (1.6)
+$dup = (int) $DB->doQuery('SELECT COUNT(*) FROM (SELECT 1 FROM glpi_plugin_vulnwatch_findings_items GROUP BY itemtype, items_id, track_key HAVING COUNT(*) > 1) d')->fetch_row()[0];
+check('par_logiciel', 'jamais deux lignes pour la même version de logiciel sur un actif', $dup === 0, $dup);
+$multi = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['state' => 'active', 'cve_count' => ['>', 1], 'track_key' => ['LIKE', 'sv:%']], 'LIMIT' => 1])->current();
+check('par_logiciel', 'plusieurs CVE de la même version : une seule ligne, CVE comptées', $multi !== null && count(explode(',', (string) $multi['cve_list'])) === (int) $multi['cve_count'], $multi);
+$lead = (int) ($multi['plugin_vulnwatch_cves_id'] ?? 0);
+$other = (int) (array_values(array_diff(explode(',', (string) ($multi['cve_list'] ?? '')), [(string) $lead]))[0] ?? 0);
+$viaOther = array_column(Report::items(Report::cveCriteria($other), 5000, false), 'id');
+check('par_logiciel', 'vue par CVE : la ligne apparaît aussi pour une CVE qui n\'est pas en tête', $other > 0 && in_array((int) $multi['id'], array_map('intval', $viaOther), true), [$other, $viaOther]);
+check('par_logiciel', 'version cible renseignée (couvre toutes les CVE de la version)', ($multi['target_version'] ?? '') !== '', $multi);
+$agg = Analyzer::aggregate([
+    ['id' => 1, 'plugin_vulnwatch_cves_id' => 10, 'softwares_id' => 1, 'status' => 'to_check', 'fixed_version' => '130.0', 'version_found' => '128.0', 'is_kev' => 0, 'cvss_score' => 9.8, 'epss_score' => 0.1, 'cve_id' => 'CVE-2024-1'],
+    ['id' => 2, 'plugin_vulnwatch_cves_id' => 11, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '131.0.2', 'version_found' => '128.0', 'is_kev' => 1, 'cvss_score' => 7.5, 'epss_score' => 0.9, 'cve_id' => 'CVE-2024-2'],
+    ['id' => 3, 'plugin_vulnwatch_cves_id' => 12, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '129.0', 'version_found' => '128.0', 'is_kev' => 0, 'cvss_score' => 8.8, 'epss_score' => 0.2, 'cve_id' => 'CVE-2024-3'],
+]);
+check('par_logiciel', 'CVE de tête : établie et exploitée d\'abord ; version cible = la plus haute', $agg['lead']['id'] === 2 && $agg['status'] === 'established' && $agg['target_version'] === '131.0.2' && $agg['cve_count'] === 3 && $agg['kev_count'] === 1, $agg);
+$agg2 = Analyzer::aggregate([
+    ['id' => 1, 'plugin_vulnwatch_cves_id' => 10, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '1.1', 'version_found' => '1.0', 'is_kev' => 0, 'cvss_score' => 9.8, 'epss_score' => 0.1, 'cve_id' => 'CVE-2024-1'],
+    ['id' => 2, 'plugin_vulnwatch_cves_id' => 11, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '2.0', 'version_found' => '1.0', 'is_kev' => 0, 'cvss_score' => 7.5, 'epss_score' => 0.1, 'cve_id' => 'CVE-2024-2'],
+]);
+check('par_logiciel', 'version cible : couvre toutes les CVE (1.1 et 2.0 → 2.0)', $agg2['target_version'] === '2.0', $agg2);
+// Une CVE qui n'est pas en tête entre au catalogue KEV : l'alerte part quand même
+$estOther = $DB->request(['SELECT' => ['f.plugin_vulnwatch_cves_id'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f',
+    'WHERE' => ['f.softwareversions_id' => (int) $multi['softwareversions_id'], 'f.status' => 'established', 'NOT' => ['f.plugin_vulnwatch_cves_id' => $lead]], 'LIMIT' => 1])->current();
+$kevPk = (int) ($estOther['plugin_vulnwatch_cves_id'] ?? 0);
+$wasKev = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['id' => $kevPk]])->current();
+$DB->update('glpi_plugin_vulnwatch_cves', ['is_kev' => 1, 'kev_alerted' => 0], ['id' => $kevPk]);
+\GlpiPlugin\Vulnwatch\Alert::detect();
+$kevAlert = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_alerts', 'WHERE' => ['type' => 'kev_added', 'plugin_vulnwatch_cves_id' => $kevPk, 'plugin_vulnwatch_findings_items_id' => (int) $multi['id']]])->current()['c'];
+check('par_logiciel', 'CVE hors tête entrée au catalogue KEV : alerte sur la ligne qui la porte', $kevPk > 0 && $kevAlert === 1, [$kevPk, $kevAlert]);
+$DB->update('glpi_plugin_vulnwatch_cves', ['is_kev' => (int) $wasKev['is_kev'], 'kev_alerted' => (int) $wasKev['kev_alerted']], ['id' => $kevPk]);
+// Ligne gardée d'une autre campagne lors de la fusion (mise à jour 1.6) : toujours membre de cette campagne
+$DB->update('glpi_plugin_vulnwatch_findings_items', ['other_campaigns' => '99999'], ['id' => (int) $multi['id']]);
+check('par_logiciel', 'autre campagne gardée à la fusion : la ligne reste à vérifier pour son ticket', in_array((int) $multi['id'], array_map('intval', array_column(Verification::openItems([99999]), 'id')), true));
+$DB->update('glpi_plugin_vulnwatch_findings_items', ['other_campaigns' => null], ['id' => (int) $multi['id']]);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";

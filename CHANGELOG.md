@@ -2,6 +2,24 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions testées sur GLPI 11 et GLPI 12.
 
+## [1.6.0] – 2026-12-22
+
+### Modifié
+- **Une ligne par poste et par version de logiciel** au lieu d'une ligne par CVE. Firefox 128.0 touché par 12 CVE sur un poste donne une seule ligne, portée par la CVE la plus grave (exploitée d'abord, puis CVSS, EPSS, la plus récente), avec « + 11 autres CVE » et la **version cible** : la plus haute version corrigée parmi toutes ces CVE (chaque CVE donne déjà la correction de la branche installée, une ESR reçoit sa version ESR). En dessous de cette version, il y a une mise à jour à faire ; au-dessus, toutes les CVE connues sont corrigées. Même principe pour Windows : une ligne par poste, avec la build cible.
+- Les CVE restent connues une par une : la page d'une CVE liste tous les postes concernés, même quand elle n'est pas en tête de leur ligne, et la recherche par CVE les trouve aussi. Le tableau de bord et la vue par CVE regroupent les lignes par CVE de tête.
+- L'acceptation de risque, la correction déclarée, la campagne et les alertes portent désormais sur la version du logiciel (toutes ses CVE à la fois).
+- Régression : détectée quand une version de nouveau vulnérable reprend une CVE déjà corrigée sur le poste, ou le même logiciel, même si GLPI a recréé le logiciel sous un autre identifiant.
+- Alerte « entrée au catalogue KEV » : envoyée aussi quand la CVE n'est pas en tête de la ligne.
+- Export CSV : colonnes « Version cible », « Nombre de CVE » et « Autres CVE de la version ».
+
+- **Seule la version la plus récente d'un logiciel est suivie sur un poste** (failles et fins de vie) : une ancienne installation restée dans l'inventaire à côté d'une plus récente (Firefox 128 oublié à côté de 133, ancien Java 8 Update 201 à côté de l'Update 401) ne donne plus d'alerte ; sa ligne est close avec la raison et le suivi passe sur la version récente. Les logiciels installés côte à côte par conception (Java, .NET, Python, PHP, Visual C++, Node.js, SQL Server, Visual Studio…) gardent la plus récente de chaque branche. Réglage pour revenir à toutes les versions.
+- **Indices par le nom (CISA KEV sans versions)** : marqués « Indice », plafonnés en priorité P4 et comptés à part sur le tableau de bord, pour ne plus noyer les vraies failles. Dans une ligne, une faille rapprochée par les versions passe toujours devant un indice. Nouveau réglage pour les masquer complètement.
+- Les indices par le nom ne s'appliquent plus aux composants de Windows (Internet Explorer, DirectX, Lecteur Windows Media, .NET Framework intégré…), couverts par les bulletins Microsoft, ni aux paquets d'une distribution Linux identifiée, couverts par les avis de la distribution. (Rappel 1.5 : seulement pour une faille de moins de 2 ans déjà consultée sans résultat à la NVD et à CVE.org.)
+- Ligne de commande : `--budget=N` fixe le nombre de CVE interrogées par source pour ce passage ; sans l'option, le réglage « Lot NVD par exécution » s'applique (au lieu de 20 en dur).
+
+### Mise à jour depuis 1.5
+- Les lignes existantes sont fusionnées automatiquement à l'installation (une par poste et par version) : la ligne gardée est l'active, sinon celle qui porte une acceptation de risque, une campagne ou une déclaration ; acceptations et alertes sont rattachées à la ligne gardée. Si les lignes fusionnées appartenaient à des campagnes différentes, la ligne gardée reste membre de chacune (aucun ticket ne se croit corrigé à tort). Les colonnes de la nouvelle ligne (liste des CVE, version cible) sont remplies à la prochaine analyse.
+
 ## [1.5.0] – 2026-12-22
 
 ### Ajouté

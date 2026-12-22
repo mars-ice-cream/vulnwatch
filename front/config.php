@@ -16,7 +16,7 @@ if (!empty($_POST)) {
         $in = array_intersect_key($_POST, Config::DEFAULTS);
         unset($in['official_feeds_seeded'], $in['nvd_last_sync'], $in['nvd_incr_window_end'], $in['nvd_incr_index'], $in['kev_last_sync'], $in['kev_last_error'],
             $in['epss_last_error'], $in['alerts_initialized'], $in['secrets_encrypted']);
-        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'eol_enabled', 'nvd_product_scan', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled', 'attest_require_validation', 'maintenance_optimize', 'proposed_mappings_alert'] as $b) {
+        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'eol_enabled', 'nvd_product_scan', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled', 'attest_require_validation', 'maintenance_optimize', 'proposed_mappings_alert', 'latest_version_only'] as $b) {
             $in[$b] = !empty($_POST[$b]) ? '1' : '0';
         }
         foreach (Config::SECRETS as $secret) {
@@ -24,6 +24,7 @@ if (!empty($_POST)) {
                 unset($in[$secret]); // inchangé
             }
         }
+        $in['kev_name_hints'] = ($in['kev_name_hints'] ?? '') === 'hide' ? 'hide' : 'show';
         $in['nvd_mode'] = in_array($in['nvd_mode'] ?? '', ['referenced', 'incremental'], true) ? $in['nvd_mode'] : 'referenced';
         $in['stale_days'] = (string) max(1, min(365, (int) ($in['stale_days'] ?? 30)));
         $in['nvd_product_source'] = ($in['nvd_product_source'] ?? '') === 'inventory' ? 'inventory' : 'dictionary';
@@ -112,6 +113,9 @@ echo $row($t('Bulletins Microsoft : correctifs de Windows (build corrigé, KB)')
 echo $row($t('URL des avis CSAF Microsoft'), $txt('msrc_url'));
 echo '</table><h3>' . $t('Analyse') . "</h3><table class='table table-sm w-auto'>";
 echo $row($t('Inventaire considéré comme ancien après (jours)'), $txt('stale_days', 'number'));
+echo $row($t('Plusieurs versions du même logiciel sur un poste : ne suivre que la plus récente'), $box('latest_version_only'), $hint("coché (conseillé) : une ancienne installation restée dans l'inventaire à côté d'une plus récente ne donne ni faille ni fin de vie ; Java, .NET, Python, Visual C++… gardent la plus récente de chaque branche (installées côte à côte)"));
+echo $row($t('Indices par le nom (faille exploitée CISA KEV sans versions publiées)'), "<select class='form-select' name='kev_name_hints'><option value='show'" . (Config::get('kev_name_hints') !== 'hide' ? ' selected' : '') . '>' . $t('Affichés à part, en priorité P4') . "</option><option value='hide'" . (Config::get('kev_name_hints') === 'hide' ? ' selected' : '') . '>' . $t('Masqués (non produits)') . '</option></select>',
+    $hint("seulement pour une faille de moins de 2 ans déjà consultée sans résultat à la NVD et à CVE.org ; jamais pour un composant de Windows ni un paquet d'une distribution Linux"));
 echo $row($t('Associations seulement « proposées » : produire des alertes « à vérifier »'), $box('proposed_mappings_alert'), $hint("décoché (conseillé) : seules les associations automatiques sûres et celles validées par une personne produisent des alertes ; les proposées attendent leur validation dans Associations"));
 echo $row($t('Exclure les actifs sans inventaire depuis (jours, 0 = jamais)'), $txt('exclude_stale_days', 'number'), $hint("postes éteints, sortis du parc ou archivés : ils ne produisent plus d'alerte et sont listés à part ci-dessous"));
 $stOpts = '';

@@ -72,7 +72,8 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
         echo '</tbody></table>';
     }
 
-    $rows = Report::items(['i.plugin_vulnwatch_cves_id' => $id]);
+    // Actifs dont une version de logiciel porte cette CVE (en tête ou parmi les autres CVE de la version)
+    $rows = Report::items(Report::cveCriteria($id));
     $nAssets = Ui::assetCount($rows);
     echo '<h3>' . __('Actifs concernés', 'vulnwatch') . ' (' . $nAssets . ')' . ($nAssets !== count($rows) ? " <span class='fs-5 text-muted'>" . Ui::e(sprintf(__('%d logiciels', 'vulnwatch'), count($rows))) . '</span>' : '') . '</h3>';
     AssetTab::findingsTable($rows, $canTicket, false, true);
@@ -96,7 +97,9 @@ if ($kevOnly) {
     $where['c.is_kev'] = 1;
 }
 if ($q !== '') {
-    $where['c.cve_id'] = ['LIKE', '%' . $q . '%'];
+    // Recherche d'une CVE : la ligne la contient en tête ou parmi les autres CVE de la version
+    $pks = array_column(iterator_to_array($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => ['LIKE', '%' . $q . '%']], 'LIMIT' => 50]), false), 'id');
+    $where[] = $pks === [] ? ['i.id' => 0] : ['OR' => array_map(static fn($pk) => Report::cveCriteria((int) $pk), $pks)];
 }
 // Filtres posés par les tuiles du tableau de bord
 $level = in_array($_GET['level'] ?? '', ['P1', 'P2', 'P3', 'P4'], true) ? $_GET['level'] : '';
@@ -127,9 +130,11 @@ CveView::render($rows, $canTicket, 1);
 
 // CVE suivies (citées par vos flux) sans actif concerné : utile pour la veille
 $affected = [];
-foreach ($DB->request(['SELECT' => ['plugin_vulnwatch_cves_id'], 'DISTINCT' => true, 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
+foreach ($DB->request(['SELECT' => ['cve_list'], 'DISTINCT' => true, 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
     'WHERE' => ['i.state' => ['active', 'unverified'], Ui::entityCriteria('i')]]) as $r) {
-    $affected[(int) $r['plugin_vulnwatch_cves_id']] = true;
+    foreach (explode(',', (string) $r['cve_list']) as $pk) {
+        $affected[(int) $pk] = true;
+    }
 }
 $others = [];
 foreach ($DB->request(['SELECT' => ['c.id', 'c.cve_id', 'c.cvss_score', 'c.severity', 'c.is_kev', 'c.nvd_status'], 'DISTINCT' => true, 'FROM' => 'glpi_plugin_vulnwatch_cves AS c',

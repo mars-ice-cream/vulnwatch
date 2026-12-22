@@ -88,7 +88,7 @@ final class TicketTab extends Compat\PluginRightItem
             $last = Inventory::assetState($r['itemtype'], (int) $r['items_id'])['last_inventory_update'];
             echo '<tr>' . ($canAct ? "<td><input type='checkbox' class='form-check-input' name='finding_items[]' value='" . (int) $r['id'] . "'></td>" : '');
             echo '<td>' . Ui::itemLink($r['itemtype'], (int) $r['items_id']) . '</td><td>' . Ui::staleBadge($last) . '</td>';
-            echo '<td>' . Ui::cveLink($r['cve_id'], (int) $r['plugin_vulnwatch_cves_id']) . '</td>';
+            echo '<td>' . Ui::cveLead($r) . '</td>';
             echo '<td>' . Ui::e($r['software'] ?? $r['product_label']) . ' <code>' . Ui::e($r['version_found']) . '</code>'
                 . ($r['state'] === 'unverified' ? '<div class="small text-muted">' . Ui::e($r['fix_detail']) . '</div>' : '') . '</td>';
             echo '<td>' . Ui::e($r['fixed_version'] ?: '—') . '</td><td>';

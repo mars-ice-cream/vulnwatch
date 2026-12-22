@@ -3,6 +3,7 @@
 namespace GlpiPlugin\Vulnwatch\Source;
 
 use GlpiPlugin\Vulnwatch\Config;
+use GlpiPlugin\Vulnwatch\Cron;
 use GlpiPlugin\Vulnwatch\Cve;
 use GlpiPlugin\Vulnwatch\Http\SafeHttpClient;
 use GlpiPlugin\Vulnwatch\Logger;
@@ -72,7 +73,8 @@ final class NvdConnector implements SourceConnectorInterface
     {
         /** @var \DBmysql $DB */
         global $DB;
-        $limit = min($budget, max(1, Config::getInt('nvd_batch_size')));
+        // Le lot NVD borne chaque passage automatique ; « --budget » en ligne de commande le remplace pour ce passage
+        $limit = Cron::$explicitBudget ?? min($budget, max(1, Config::getInt('nvd_batch_size')));
         // Rafraîchir aussi les CVE en erreur ou anciennes (> 7 jours), par lots
         $rows = $DB->request([
             'SELECT' => ['id', 'cve_id'],

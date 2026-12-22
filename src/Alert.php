@@ -107,7 +107,7 @@ final class Alert extends Compat\PluginRightDbtm
             'SELECT' => ['i.id', 'i.entities_id', 'i.itemtype', 'i.items_id', 'i.is_regression', 'i.date_regression', 'i.inventory_date', 'i.date_first_seen', 'i.plugin_vulnwatch_cves_id',
                 'f.status AS fstatus', 'f.version_found', 's.name AS software', 'f.product_label',
                 'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.kev_alerted', 'c.epss_score', 'c.epss_percentile',
-                'ctx.criticality', 'ctx.exposure'],
+                'ctx.criticality', 'ctx.exposure', 'i.is_hint'],
             'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
             'INNER JOIN' => [
                 'glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
@@ -119,7 +119,6 @@ final class Alert extends Compat\PluginRightDbtm
             ],
             'WHERE' => ['i.state' => 'active', 'i.plugin_vulnwatch_exceptions_id' => 0, 'f.status' => ['established', 'to_check']],
         ];
-        $kevCves = [];
         foreach ($DB->request($base) as $r) {
             $p = Priority::compute($r, ['criticality' => (int) ($r['criticality'] ?? 0), 'exposure' => (int) ($r['exposure'] ?? 0)]);
             $data = ['cves_id' => (int) $r['plugin_vulnwatch_cves_id'], 'findings_items_id' => (int) $r['id'], 'itemtype' => $r['itemtype'],
@@ -132,22 +131,72 @@ final class Alert extends Compat\PluginRightDbtm
                 && self::record('regression', (int) $r['entities_id'], 'reg|' . $r['id'] . '|' . ($r['date_regression'] ?? $r['date_first_seen'] ?? ''), $data + ['summary' => __('version vulnérable réapparue après correction', 'vulnwatch')], $silent)) {
                 $n['regression']++;
             }
-            // Notification KEV : seulement quand la vulnérabilité est établie sur l'actif. Un « à vérifier »
-            // (rapprochement incertain) ne doit pas déclencher d'envoi en masse.
-            if ($r['is_kev'] && !$r['kev_alerted'] && $r['fstatus'] === 'established') {
-                $kevCves[(int) $r['plugin_vulnwatch_cves_id']] = true;
-                if (self::record('kev_added', (int) $r['entities_id'], 'kev|' . $r['plugin_vulnwatch_cves_id'] . '|' . $r['id'],
-                    $data + ['summary' => 'exploitation active confirmée par la CISA' . ($r['kev_due_date'] ? ' (échéance fédérale ' . $r['kev_due_date'] . ')' : '')], $silent)) {
-                    $n['kev_added']++;
-                }
-            }
         }
+        $n['kev_added'] = self::detectKevAdded($silent);
         // Toute CVE KEV est désormais « vue » : une future entrée sur un nouvel actif relève de new_p1
         $DB->update('glpi_plugin_vulnwatch_cves', ['kev_alerted' => 1], ['is_kev' => 1, 'kev_alerted' => 0]);
         if ($silent) {
             Config::set(['alerts_initialized' => '1']);
         }
         return $n;
+    }
+
+    /**
+     * CVE entrées au catalogue KEV depuis la dernière détection : une alerte par ligne qui la porte, même quand
+     * elle n'est pas la CVE de tête de la ligne (une version porte toutes ses CVE). Seulement quand la faille est
+     * établie sur cette version : un « à vérifier » ne doit pas déclencher d'envoi en masse.
+     */
+    private static function detectKevAdded(bool $silent): int
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $new = array_map('intval', array_column(iterator_to_array($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves',
+            'WHERE' => ['is_kev' => 1, 'kev_alerted' => 0]]), false), 'id'));
+        $count = 0;
+        $qn = static fn(string $c) => $DB->quoteName($c);
+        foreach (array_chunk($new, 200) as $chunk) {
+            $rows = [];
+            // Logiciels : résultat de cette CVE sur la version de la ligne
+            foreach ($DB->request([
+                'SELECT' => ['i.id', 'i.entities_id', 'i.itemtype', 'i.items_id', 'f.plugin_vulnwatch_cves_id AS kev_cve', 'c.kev_due_date', 'c.cvss_score', 'c.cvss_version', 'c.severity',
+                    'c.is_kev', 'c.epss_score', 'c.epss_percentile', 'ctx.criticality', 'ctx.exposure', 'i.is_hint'],
+                'FROM' => 'glpi_plugin_vulnwatch_findings AS f',
+                'INNER JOIN' => [
+                    'glpi_plugin_vulnwatch_findings_items AS i' => ['ON' => ['i' => 'softwareversions_id', 'f' => 'softwareversions_id']],
+                    'glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']],
+                ],
+                'LEFT JOIN' => ['glpi_plugin_vulnwatch_assetcontexts AS ctx' => ['ON' => ['ctx' => 'items_id', 'i' => 'items_id', ['AND' => ['ctx.itemtype' => new \Glpi\DBAL\QueryExpression($qn('i.itemtype'))]]]]],
+                'WHERE' => ['f.plugin_vulnwatch_cves_id' => $chunk, 'f.status' => 'established', 'NOT' => ['f.source' => 'msrc'], 'i.track_key' => ['LIKE', 'sv:%'],
+                    'i.state' => 'active', 'i.plugin_vulnwatch_exceptions_id' => 0,
+                    new \Glpi\DBAL\QueryExpression('FIND_IN_SET(' . $qn('f.plugin_vulnwatch_cves_id') . ', ' . $qn('i.cve_list') . ')')],
+            ]) as $r) {
+                $rows[] = $r;
+            }
+            // Windows : une ligne par poste, établie quand la build est connue
+            foreach ($DB->request([
+                'SELECT' => ['i.id', 'i.entities_id', 'i.itemtype', 'i.items_id', 'i.cve_list', 'ctx.criticality', 'ctx.exposure'],
+                'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
+                'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
+                'LEFT JOIN' => ['glpi_plugin_vulnwatch_assetcontexts AS ctx' => ['ON' => ['ctx' => 'items_id', 'i' => 'items_id', ['AND' => ['ctx.itemtype' => new \Glpi\DBAL\QueryExpression($qn('i.itemtype'))]]]]],
+                'WHERE' => ['i.track_key' => 'win', 'f.status' => 'established', 'i.state' => 'active', 'i.plugin_vulnwatch_exceptions_id' => 0,
+                    ['OR' => array_map(static fn($pk) => [new \Glpi\DBAL\QueryExpression('FIND_IN_SET(' . (int) $pk . ', ' . $qn('i.cve_list') . ')')], $chunk)]],
+            ]) as $r) {
+                foreach (array_intersect(array_map('intval', explode(',', (string) $r['cve_list'])), $chunk) as $pk) {
+                    $c = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['id' => $pk]])->current();
+                    $rows[] = $r + ['kev_cve' => $pk, 'kev_due_date' => $c['kev_due_date'], 'cvss_score' => $c['cvss_score'], 'cvss_version' => $c['cvss_version'],
+                        'severity' => $c['severity'], 'is_kev' => 1, 'epss_score' => $c['epss_score'], 'epss_percentile' => $c['epss_percentile'], 'is_hint' => 0];
+                }
+            }
+            foreach ($rows as $r) {
+                $p = Priority::compute($r, ['criticality' => (int) ($r['criticality'] ?? 0), 'exposure' => (int) ($r['exposure'] ?? 0)]);
+                if (self::record('kev_added', (int) $r['entities_id'], 'kev|' . $r['kev_cve'] . '|' . $r['id'],
+                    ['cves_id' => (int) $r['kev_cve'], 'findings_items_id' => (int) $r['id'], 'itemtype' => $r['itemtype'], 'items_id' => (int) $r['items_id'], 'priority' => $p['score'],
+                        'summary' => 'exploitation active confirmée par la CISA' . ($r['kev_due_date'] ? ' (échéance fédérale ' . $r['kev_due_date'] . ')' : '')], $silent)) {
+                    $count++;
+                }
+            }
+        }
+        return $count;
     }
 
     /**

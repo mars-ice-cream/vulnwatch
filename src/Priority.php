@@ -18,7 +18,7 @@ final class Priority
         // Le résultat ne dépend que de quelques champs : mémorisé (des dizaines de milliers de lignes sur un gros parc)
         static $memo = [];
         $key = implode('|', [$cve['cvss_score'] ?? '', $cve['cvss_version'] ?? '', $cve['severity'] ?? '', empty($cve['is_kev']) ? 0 : 1, $cve['kev_due_date'] ?? '',
-            $cve['epss_score'] ?? '', $cve['epss_percentile'] ?? '', (int) ($asset['criticality'] ?? 0), (int) ($asset['exposure'] ?? 0)]);
+            $cve['epss_score'] ?? '', $cve['epss_percentile'] ?? '', (int) ($asset['criticality'] ?? 0), (int) ($asset['exposure'] ?? 0), empty($cve['is_hint']) ? 0 : 1]);
         if (isset($memo[$key])) {
             return $memo[$key];
         }
@@ -57,6 +57,12 @@ final class Priority
             $f[] = ['Actif interne', 0, 'interne'];
         }
         $score = min(100, array_sum(array_column($f, 1)));
+        if (!empty($cve['is_hint'])) {
+            // Indice : produit reconnu par son nom seulement, aucune version publiée. Jamais au-dessus de P4,
+            // pour ne pas noyer les failles rapprochées par les versions.
+            $f[] = [__('Indice seulement : produit reconnu par son nom dans CISA KEV, aucune version publiée', 'vulnwatch'), 0, __('indice', 'vulnwatch')];
+            $score = min($score, 39);
+        }
         $level = match (true) {
             $score >= 80 => 'P1',
             $score >= 60 => 'P2',

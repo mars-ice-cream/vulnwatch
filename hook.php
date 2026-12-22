@@ -36,6 +36,7 @@ function plugin_vulnwatch_install(): bool
     if ($DB->fieldExists($f, 'os_key') && $idx instanceof \mysqli_result && $idx->num_rows === 0) {
         $DB->doQuery("ALTER TABLE `$f` DROP INDEX `unicity`, ADD UNIQUE KEY `unicity` (`plugin_vulnwatch_cves_id`, `softwareversions_id`, `os_key`)");
     }
+    plugin_vulnwatch_migrate_tracks();
     $migration->executeMigration();
 
     Config::encryptLegacySecrets();
@@ -105,6 +106,15 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_mappings', 'ai_client', "varchar(255) NOT NULL DEFAULT ''"],
         ['glpi_plugin_vulnwatch_mappings', 'ai_date', 'timestamp NULL DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_mappings', 'ai_op', "varchar(32) NOT NULL DEFAULT ''"],
+        // 1.6.0 : une ligne de suivi par actif et par version de logiciel
+        ['glpi_plugin_vulnwatch_findings_items', 'track_key', "varchar(48) NOT NULL DEFAULT ''"],
+        ['glpi_plugin_vulnwatch_findings_items', 'softwareversions_id', "int unsigned NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'cve_list', 'mediumtext'],
+        ['glpi_plugin_vulnwatch_findings_items', 'cve_count', "int unsigned NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'kev_count', "int unsigned NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'target_version', 'varchar(255) DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_findings_items', 'is_hint', "tinyint NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'other_campaigns', 'varchar(255) DEFAULT NULL'],
     ];
 }
 
@@ -145,3 +155,64 @@ function plugin_vulnwatch_ticket_update(CommonDBTM $item): void
         \GlpiPlugin\Vulnwatch\Verification::onTicketUpdate($item);
     }
 }
+
+/**
+ * 1.6.0 : passage d'une ligne par actif et par CVE à une ligne par actif et par version de logiciel.
+ * Les lignes d'une même version sont fusionnées : on garde la plus utile (active, puis avec acceptation de
+ * risque, campagne ou correction déclarée), les acceptations et alertes des autres lui sont reportées.
+ * Les compteurs (CVE de tête, liste, version cible) sont recalculés par l'analyse suivante.
+ */
+function plugin_vulnwatch_migrate_tracks(): void
+{
+    /** @var DBmysql $DB */
+    global $DB;
+    $t = 'glpi_plugin_vulnwatch_findings_items';
+    $old = $DB->doQuery("SHOW INDEX FROM `$t` WHERE Key_name = 'unicity'");
+    if (!$DB->fieldExists($t, 'track_key') || !($old instanceof \mysqli_result) || $old->num_rows === 0) {
+        return;
+    }
+    $DB->doQuery("UPDATE `$t` i INNER JOIN `glpi_plugin_vulnwatch_findings` f ON f.id = i.plugin_vulnwatch_findings_id
+        SET i.track_key = IF(f.source = 'msrc', 'win', CONCAT('sv:', f.softwareversions_id)), i.softwareversions_id = f.softwareversions_id,
+        i.cve_list = i.plugin_vulnwatch_cves_id, i.cve_count = 1");
+    $DB->doQuery("DELETE i FROM `$t` i LEFT JOIN `glpi_plugin_vulnwatch_findings` f ON f.id = i.plugin_vulnwatch_findings_id WHERE f.id IS NULL");
+    // Groupes en double, traités par paquets d'actifs
+    $rank = static fn(array $r) => [in_array($r['state'], ['active', 'unverified'], true) ? 1 : 0, (int) $r['plugin_vulnwatch_exceptions_id'] > 0 ? 1 : 0,
+        (int) $r['plugin_vulnwatch_campaigns_id'] > 0 ? 1 : 0, ($r['attest_kind'] ?? '') !== '' ? 1 : 0, (int) $r['id']];
+    do {
+        $groups = iterator_to_array($DB->request(['SELECT' => ['itemtype', 'items_id', 'track_key', new \Glpi\DBAL\QueryExpression('MIN(' . $DB->quoteName('id') . ') AS ' . $DB->quoteName('m'))],
+            'FROM' => $t, 'GROUPBY' => ['itemtype', 'items_id', 'track_key'], 'HAVING' => [new \Glpi\DBAL\QueryExpression('COUNT(*) > 1')], 'ORDER' => 'm', 'LIMIT' => 2000]), false);
+        foreach ($groups as $g) {
+            $rows = iterator_to_array($DB->request(['FROM' => $t, 'WHERE' => ['itemtype' => $g['itemtype'], 'items_id' => $g['items_id'], 'track_key' => $g['track_key']]]), false);
+            usort($rows, static fn($a, $b) => $rank($b) <=> $rank($a));
+            $keep = array_shift($rows);
+            $set = [];
+            foreach ($rows as $r) {
+                if ((int) $keep['plugin_vulnwatch_exceptions_id'] === 0 && (int) $r['plugin_vulnwatch_exceptions_id'] > 0) {
+                    $set['plugin_vulnwatch_exceptions_id'] = $keep['plugin_vulnwatch_exceptions_id'] = (int) $r['plugin_vulnwatch_exceptions_id'];
+                }
+                if ((int) $keep['plugin_vulnwatch_campaigns_id'] === 0 && (int) $r['plugin_vulnwatch_campaigns_id'] > 0) {
+                    $set['plugin_vulnwatch_campaigns_id'] = $keep['plugin_vulnwatch_campaigns_id'] = (int) $r['plugin_vulnwatch_campaigns_id'];
+                } elseif ((int) $r['plugin_vulnwatch_campaigns_id'] > 0 && (int) $r['plugin_vulnwatch_campaigns_id'] !== (int) $keep['plugin_vulnwatch_campaigns_id']) {
+                    // Autre campagne (autre ticket) : la ligne fusionnée en reste membre, sinon sa vérification la croirait corrigée
+                    $others = array_filter(explode(',', (string) ($keep['other_campaigns'] ?? '')));
+                    $others[] = (string) (int) $r['plugin_vulnwatch_campaigns_id'];
+                    $set['other_campaigns'] = $keep['other_campaigns'] = implode(',', array_unique($others));
+                }
+            }
+            // Les CVE des lignes fusionnées restent visibles (page de la CVE) jusqu'à la prochaine analyse
+            $cves = array_values(array_unique(array_map(static fn($r) => (int) $r['plugin_vulnwatch_cves_id'], array_merge([$keep], $rows))));
+            $set['cve_list'] = implode(',', $cves);
+            $set['cve_count'] = count($cves);
+            $ids = array_map(static fn($r) => (int) $r['id'], $rows);
+            if ($set !== []) {
+                $DB->update($t, $set, ['id' => $keep['id']]);
+            }
+            $DB->update('glpi_plugin_vulnwatch_exceptions', ['plugin_vulnwatch_findings_items_id' => $keep['id']], ['plugin_vulnwatch_findings_items_id' => $ids]);
+            $DB->update('glpi_plugin_vulnwatch_alerts', ['plugin_vulnwatch_findings_items_id' => $keep['id']], ['plugin_vulnwatch_findings_items_id' => $ids]);
+            $DB->delete($t, ['id' => $ids]);
+        }
+    } while (count($groups) === 2000);
+    $DB->doQuery("ALTER TABLE `$t` DROP INDEX `unicity`, ADD UNIQUE KEY `track` (`itemtype`, `items_id`, `track_key`),
+        ADD KEY `softwareversions_id` (`softwareversions_id`), ADD KEY `plugin_vulnwatch_findings_id` (`plugin_vulnwatch_findings_id`)");
+}
+

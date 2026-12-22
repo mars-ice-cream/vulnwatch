@@ -32,7 +32,7 @@ final class Campaign
         }
         $rows = $DB->request([
             'SELECT' => ['i.id', 'i.itemtype', 'i.items_id', 'i.entities_id', 'i.state', 'i.plugin_vulnwatch_campaigns_id',
-                'f.status', 'f.confidence', 'f.version_found', 'f.fixed_version', 'f.rule_text', 'f.reasons', 'f.softwares_id',
+                'f.status', 'f.confidence', 'f.version_found', 'f.fixed_version', 'i.target_version', 'i.cve_count', 'f.rule_text', 'f.reasons', 'f.softwares_id',
                 'c.cve_id', 'c.cvss_score', 'c.severity', 'c.is_kev', 'm.vendor', 'm.product', 's.name AS sname', 'f.product_label', 'f.source', 'f.os_key'],
             'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
             'INNER JOIN' => [
@@ -122,7 +122,7 @@ final class Campaign
         }
         $best = '';
         foreach ($list as $r) {
-            $fv = (string) ($r['fixed_version'] ?? '');
+            $fv = (string) ($r['target_version'] ?? '') !== '' ? (string) $r['target_version'] : (string) ($r['fixed_version'] ?? '');
             if ($fv === '' || str_starts_with($fv, '>')) {
                 continue;
             }
@@ -220,8 +220,8 @@ final class Campaign
         foreach ($list as $r) {
             $reasons = json_decode((string) $r['reasons'], true) ?: [];
             $out .= '<tr><td>' . $h($r['itemtype'] . ' #' . $r['items_id'] . ' ' . self::assetName($r['itemtype'], (int) $r['items_id'])) . '</td>'
-                . '<td>' . $h($r['cve_id']) . (!empty($r['is_kev']) ? ' (KEV)' : '') . '</td><td>' . $h($r['version_found']) . '</td>'
-                . '<td>' . $h($r['fixed_version'] ?? '?') . '</td><td>' . $h(($r['status'] === 'established' ? 'Correspondance établie' : 'À vérifier') . ' / ' . $r['confidence'] . ' %') . '</td>'
+                . '<td>' . $h($r['cve_id']) . (!empty($r['is_kev']) ? ' (KEV)' : '') . ((int) ($r['cve_count'] ?? 1) > 1 ? $h(sprintf(' + %d autre(s)', (int) $r['cve_count'] - 1)) : '') . '</td><td>' . $h($r['version_found']) . '</td>'
+                . '<td>' . $h(($r['target_version'] ?? '') !== '' ? $r['target_version'] : ($r['fixed_version'] ?? '?')) . '</td><td>' . $h(($r['status'] === 'established' ? 'Correspondance établie' : 'À vérifier') . ' / ' . $r['confidence'] . ' %') . '</td>'
                 . '<td>' . $h($r['rule_text'] . ' — ' . implode(' ; ', $reasons)) . '</td></tr>';
         }
         return $out . '</table>';
@@ -243,6 +243,26 @@ final class Campaign
      * date de correction et durée d'exposition (première détection → correction).
      * @return int nombre de suivis ajoutés
      */
+    /**
+     * Lignes membres de ces campagnes : campagne principale de la ligne, ou une des autres campagnes
+     * qu'elle a gardées lors de la fusion des lignes (mise à jour 1.6).
+     * @param list<int> $campaignIds
+     */
+    public static function memberCriteria(array $campaignIds, string $alias = 'i'): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $p = $alias !== '' ? $alias . '.' : '';
+        $ids = array_values(array_unique(array_map('intval', $campaignIds))) ?: [0];
+        $or = [[$p . 'plugin_vulnwatch_campaigns_id' => $ids]];
+        foreach ($ids as $id) {
+            if ($id > 0) {
+                $or[] = [new \Glpi\DBAL\QueryExpression('FIND_IN_SET(' . $id . ', ' . $DB->quoteName($p . 'other_campaigns') . ')')];
+            }
+        }
+        return ['OR' => $or];
+    }
+
     public static function notifyFixed(string $since): int
     {
         /** @var \DBmysql $DB */

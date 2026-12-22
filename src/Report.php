@@ -43,11 +43,23 @@ final class Report
             if (($r['software'] ?? null) === null && ($r['product_label'] ?? '') !== '') {
                 $r['software'] = $r['product_label']; // résultat Windows (bulletin Microsoft) : pas de logiciel GLPI
             }
+            // Une ligne = une version de logiciel sur un actif : la version à atteindre couvre toutes ses CVE
+            if (!empty($r['target_version'])) {
+                $r['fixed_version'] = $r['target_version'];
+            }
             $r['priority'] = Priority::compute($r, ['criticality' => (int) ($r['criticality'] ?? 0), 'exposure' => (int) ($r['exposure'] ?? 0)]);
             $out[] = $r;
         }
         usort($out, static fn($a, $b) => [$b['priority']['score'], $b['confidence']] <=> [$a['priority']['score'], $a['confidence']]);
         return $out;
+    }
+
+    /** Critère « la ligne concerne cette CVE » (CVE de tête ou une des autres CVE de la version). */
+    public static function cveCriteria(int $cvePk): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        return [new \Glpi\DBAL\QueryExpression('FIND_IN_SET(' . (int) $cvePk . ', ' . $DB->quoteName('i.cve_list') . ')')];
     }
 
     /** Compteurs par entité visible. @return array<int,array<string,int>> */
@@ -160,8 +172,8 @@ final class Report
             'WHERE' => ['i.state' => 'active', 'f.status' => ['established', 'to_check'], 'i.plugin_vulnwatch_exceptions_id' => 0, Ui::entityCriteria('i')],
         ];
         $cols = ['i.plugin_vulnwatch_cves_id', 'f.status', 'i.is_regression', 'i.entities_id', 'ctx.criticality', 'ctx.exposure',
-            'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile'];
-        $out = ['p1' => 0, 'p1_assets' => 0, 'kev_cves' => 0, 'to_check' => 0, 'regressions' => 0, 'by_entity' => [], 'groups' => [], 'total_groups' => 0];
+            'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile', 'i.is_hint'];
+        $out = ['p1' => 0, 'p1_assets' => 0, 'kev_cves' => 0, 'to_check' => 0, 'hints' => 0, 'regressions' => 0, 'by_entity' => [], 'groups' => [], 'total_groups' => 0];
         $cves = [];
         $p1Cves = [];
         foreach ($DB->request($base + ['SELECT' => array_merge($cols, ['COUNT' => 'i.id AS n']), 'GROUPBY' => $cols]) as $r) {
@@ -176,7 +188,9 @@ final class Report
                 $out['by_entity'][$e]['p1'] += $n;
                 $p1Cves[(int) $r['plugin_vulnwatch_cves_id']] = true;
             }
-            if ($r['status'] === 'to_check') {
+            if (!empty($r['is_hint'])) {
+                $out['hints'] += $n; // indices : comptés à part, pas dans « à vérifier »
+            } elseif ($r['status'] === 'to_check') {
                 $out['to_check'] += $n;
             }
             if ($r['is_regression']) {

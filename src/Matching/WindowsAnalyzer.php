@@ -42,6 +42,18 @@ final class WindowsAnalyzer
             }
         }
         $kbs = Inventory::windowsKbs();
+        $cveMeta = [];
+        $cvePks = [];
+        foreach ($fixes as $byCve) {
+            foreach (array_keys($byCve) as $pk) {
+                $cvePks[$pk] = true;
+            }
+        }
+        foreach (array_chunk(array_keys($cvePks), 1000) as $chunk) {
+            foreach ($DB->request(['SELECT' => ['id', 'cve_id', 'is_kev', 'cvss_score', 'epss_score'], 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['id' => $chunk]]) as $c) {
+                $cveMeta[(int) $c['id']] = $c;
+            }
+        }
         $seen = [];
         $current = [];
         $touched = [];
@@ -57,6 +69,7 @@ final class WindowsAnalyzer
                 $this->stats['no_build']++;
             }
             $key = WindowsBuild::key($w['family'], $w['base'], $w['arch']);
+            $assetFs = [];
             foreach ($fixes[$key] ?? [] as $cvePk => $branches) {
                 $r = self::decide($w, $branches, $kbs[$assetKey] ?? [], $kbBuilds[$key] ?? []);
                 $this->stats[$r['status']]++;
@@ -66,8 +79,15 @@ final class WindowsAnalyzer
                 $fid = $this->upsertFinding($cvePk, $osKey, $w, $r);
                 $touched[$fid] = true;
                 if (in_array($r['status'], ['established', 'to_check'], true)) {
-                    $seen[$this->attach($fid, $cvePk, $a)] = true;
+                    $m = $cveMeta[$cvePk] ?? [];
+                    $assetFs[] = ['id' => $fid, 'plugin_vulnwatch_cves_id' => $cvePk, 'softwares_id' => 0, 'status' => $r['status'],
+                        'fixed_version' => (string) $r['fixed_version'], 'version_found' => (string) ($w['build'] ?? ''),
+                        'is_kev' => (int) ($m['is_kev'] ?? 0), 'cvss_score' => (float) ($m['cvss_score'] ?? 0), 'epss_score' => (float) ($m['epss_score'] ?? 0), 'cve_id' => (string) ($m['cve_id'] ?? '')];
                 }
+            }
+            // Une ligne de suivi par actif pour Windows : CVE la plus grave en tête, build cible, nombre de CVE
+            if ($assetFs !== []) {
+                $seen[$this->attachRow($a, \GlpiPlugin\Vulnwatch\Matching\Analyzer::aggregate($assetFs))] = true;
             }
         }
         $this->trackDisappeared($seen, $current);
@@ -188,21 +208,18 @@ final class WindowsAnalyzer
         return (int) $DB->insertId();
     }
 
-    private function attach(int $findingId, int $cvePk, array $a): int
+    /** Ligne de suivi Windows de l'actif (clé « win »). @param array<string,mixed> $agg résultat d'Analyzer::aggregate */
+    private function attachRow(array $a, array $agg): int
     {
         /** @var \DBmysql $DB */
         global $DB;
-        $key = ['plugin_vulnwatch_findings_id' => $findingId, 'itemtype' => $a['itemtype'], 'items_id' => (int) $a['items_id']];
-        $data = ['entities_id' => (int) $a['entities_id'], 'inventory_date' => $a['last_inventory_update'], 'date_last_seen' => $this->now, 'plugin_vulnwatch_cves_id' => $cvePk];
+        $key = ['itemtype' => $a['itemtype'], 'items_id' => (int) $a['items_id'], 'track_key' => 'win'];
+        $data = ['entities_id' => (int) $a['entities_id'], 'inventory_date' => $a['last_inventory_update'], 'softwareversions_id' => 0,
+            'plugin_vulnwatch_findings_id' => (int) $agg['lead']['id'], 'plugin_vulnwatch_cves_id' => (int) $agg['lead']['plugin_vulnwatch_cves_id'],
+            'cve_list' => $agg['cve_list'], 'cve_count' => $agg['cve_count'], 'kev_count' => $agg['kev_count'], 'target_version' => $agg['target_version'], 'is_hint' => 0];
         $row = $DB->request(['FROM' => self::T_ITEMS, 'WHERE' => $key])->current();
         if (!$row) {
-            $wasFixed = (int) $DB->request(['COUNT' => 'c', 'FROM' => self::T_ITEMS, 'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk,
-                'itemtype' => $a['itemtype'], 'items_id' => (int) $a['items_id'], 'state' => 'fixed']])->current()['c'] > 0;
-            if ($wasFixed) {
-                $data += ['is_regression' => 1, 'date_regression' => $this->now];
-                $this->stats['regressions']++;
-            }
-            $DB->insert(self::T_ITEMS, $key + $data + ['state' => 'active', 'date_first_seen' => $this->now]);
+            $DB->insert(self::T_ITEMS, $key + $data + ['state' => 'active', 'date_first_seen' => $this->now, 'date_last_seen' => $this->now]);
             return (int) $DB->insertId();
         }
         if ($row['state'] !== 'active') {
@@ -211,11 +228,19 @@ final class WindowsAnalyzer
                 $data += ['is_regression' => 1, 'date_regression' => $this->now];
                 $this->stats['regressions']++;
             }
-        } elseif ((int) $row['entities_id'] === (int) $a['entities_id'] && (string) $row['inventory_date'] === (string) $a['last_inventory_update']
-            && (int) $row['plugin_vulnwatch_cves_id'] === $cvePk && $a['last_inventory_update'] !== null) {
-            return (int) $row['id']; // rien n'a changé : aucune écriture
+        } else {
+            $same = $a['last_inventory_update'] !== null;
+            foreach ($data as $k => $v) {
+                if ((string) ($row[$k] ?? '') !== (string) ($v ?? '')) {
+                    $same = false;
+                    break;
+                }
+            }
+            if ($same) {
+                return (int) $row['id']; // rien n'a changé : aucune écriture
+            }
         }
-        $DB->update(self::T_ITEMS, $data, ['id' => $row['id']]);
+        $DB->update(self::T_ITEMS, $data + ['date_last_seen' => $this->now], ['id' => $row['id']]);
         return (int) $row['id'];
     }
 
@@ -240,13 +265,6 @@ final class WindowsAnalyzer
             }
             if (Inventory::isExcluded($asset)) {
                 $DB->update(self::T_ITEMS, ['state' => 'out_of_scope', 'fix_detail' => 'Actif exclu de l\'analyse (statut GLPI exclu ou inventaire trop ancien) : voir la liste des actifs exclus'], ['id' => $i['id']]);
-                continue;
-            }
-            // Même CVE toujours ouverte sur l'actif par un autre résultat (build désormais connu) : suivi repris
-            $still = (int) $DB->request(['COUNT' => 'c', 'FROM' => self::T_ITEMS, 'WHERE' => ['plugin_vulnwatch_cves_id' => $i['plugin_vulnwatch_cves_id'],
-                'itemtype' => $i['itemtype'], 'items_id' => $i['items_id'], 'state' => 'active', 'NOT' => ['id' => $i['id']]]])->current()['c'] > 0;
-            if ($still) {
-                $DB->update(self::T_ITEMS, ['state' => 'closed', 'fix_detail' => 'Suivi repris par un résultat plus précis (build complet connu)'], ['id' => $i['id']]);
                 continue;
             }
             $newer = $asset['last_inventory_update'] !== null && ($i['inventory_date'] === null || strtotime($asset['last_inventory_update']) > strtotime($i['inventory_date']));

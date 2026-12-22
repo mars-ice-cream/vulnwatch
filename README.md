@@ -57,7 +57,7 @@ L'installation crée 16 tables `glpi_plugin_vulnwatch_*`, deux droits de profil,
 | `vulnwatchMaintenance` | 1 semaine, entre 1 h et 5 h | entretien de la base : résultats inutiles, historique ancien (durées réglables), reconstruction des tables pour rendre la place disque |
 | `vulnwatchVerify` | 2 min | vérification des tickets de campagne passés en « Résolu » (inventaire forcé, puis clôture ou réouverture), et demandes manuelles des boutons « Lancer … maintenant » de la configuration ; ne fait rien s'il n'y a rien à faire |
 
-Commande manuelle : `php bin/console plugins:vulnwatch:run --step=collect|analyze|all`. Sur un serveur partagé, la lancer en basse priorité : `nice -n 19 ionice -c3 php bin/console plugins:vulnwatch:run --step=analyze`.
+Commande manuelle : `php bin/console plugins:vulnwatch:run --step=collect|analyze|all` (avec `--budget=N` pour interroger N CVE par source pendant ce passage ; sans l'option, le réglage « Lot NVD par exécution » s'applique). Sur un serveur partagé, la lancer en basse priorité : `nice -n 19 ionice -c3 php bin/console plugins:vulnwatch:run --step=analyze`.
 
 **Mise à jour vers 1.5 sur un gros parc** : après « Mettre à jour » dans *Configuration > Plugins*, lancer une fois `php bin/console plugins:vulnwatch:run --step=maintenance` (ou le bouton « Lancer l'entretien maintenant ») (en basse priorité, hors heures de travail) pour supprimer d'un coup les résultats inutiles accumulés par les versions précédentes et rendre la place sur le disque (un DELETE seul ne réduit pas les fichiers InnoDB ; `--optimize` reconstruit les deux tables de résultats, bloquées en écriture pendant l'opération), puis `--step=analyze`. Les dates enregistrées par le plugin (`date_eval`, `date_first_seen`…) suivent le fuseau du PHP du serveur GLPI, souvent UTC : en tenir compte dans une requête de suivi.
 
@@ -302,7 +302,7 @@ echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de t
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.5.0) : 238 tests unitaires et 263 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.4.0 → 1.5.0 vérifiée sur les deux, pages contrôlées en navigateur en français et en anglais sans erreur PHP.
+Résultats actuels (1.6.0) : 238 tests unitaires et 281 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.5.0 → 1.6.0 vérifiée sur les deux, pages contrôlées en navigateur en français et en anglais sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 
