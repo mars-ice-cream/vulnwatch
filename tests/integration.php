@@ -1216,6 +1216,25 @@ $agg = Analyzer::aggregate([
     ['id' => 3, 'plugin_vulnwatch_cves_id' => 12, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '129.0', 'version_found' => '128.0', 'is_kev' => 0, 'cvss_score' => 8.8, 'epss_score' => 0.2, 'cve_id' => 'CVE-2024-3'],
 ]);
 check('par_logiciel', 'CVE de tête : établie et exploitée d\'abord ; version cible = la plus haute', $agg['lead']['id'] === 2 && $agg['status'] === 'established' && $agg['target_version'] === '131.0.2' && $agg['cve_count'] === 3 && $agg['kev_count'] === 1, $agg);
+$agg2 = Analyzer::aggregate([
+    ['id' => 1, 'plugin_vulnwatch_cves_id' => 10, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '1.1', 'version_found' => '1.0', 'is_kev' => 0, 'cvss_score' => 9.8, 'epss_score' => 0.1, 'cve_id' => 'CVE-2024-1'],
+    ['id' => 2, 'plugin_vulnwatch_cves_id' => 11, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '2.0', 'version_found' => '1.0', 'is_kev' => 0, 'cvss_score' => 7.5, 'epss_score' => 0.1, 'cve_id' => 'CVE-2024-2'],
+]);
+check('par_logiciel', 'version cible : couvre toutes les CVE (1.1 et 2.0 → 2.0)', $agg2['target_version'] === '2.0', $agg2);
+// Une CVE qui n'est pas en tête entre au catalogue KEV : l'alerte part quand même
+$estOther = $DB->request(['SELECT' => ['f.plugin_vulnwatch_cves_id'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f',
+    'WHERE' => ['f.softwareversions_id' => (int) $multi['softwareversions_id'], 'f.status' => 'established', 'NOT' => ['f.plugin_vulnwatch_cves_id' => $lead]], 'LIMIT' => 1])->current();
+$kevPk = (int) ($estOther['plugin_vulnwatch_cves_id'] ?? 0);
+$wasKev = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['id' => $kevPk]])->current();
+$DB->update('glpi_plugin_vulnwatch_cves', ['is_kev' => 1, 'kev_alerted' => 0], ['id' => $kevPk]);
+\GlpiPlugin\Vulnwatch\Alert::detect();
+$kevAlert = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_alerts', 'WHERE' => ['type' => 'kev_added', 'plugin_vulnwatch_cves_id' => $kevPk, 'plugin_vulnwatch_findings_items_id' => (int) $multi['id']]])->current()['c'];
+check('par_logiciel', 'CVE hors tête entrée au catalogue KEV : alerte sur la ligne qui la porte', $kevPk > 0 && $kevAlert === 1, [$kevPk, $kevAlert]);
+$DB->update('glpi_plugin_vulnwatch_cves', ['is_kev' => (int) $wasKev['is_kev'], 'kev_alerted' => (int) $wasKev['kev_alerted']], ['id' => $kevPk]);
+// Ligne gardée d'une autre campagne lors de la fusion (mise à jour 1.6) : toujours membre de cette campagne
+$DB->update('glpi_plugin_vulnwatch_findings_items', ['other_campaigns' => '99999'], ['id' => (int) $multi['id']]);
+check('par_logiciel', 'autre campagne gardée à la fusion : la ligne reste à vérifier pour son ticket', in_array((int) $multi['id'], array_map('intval', array_column(Verification::openItems([99999]), 'id')), true));
+$DB->update('glpi_plugin_vulnwatch_findings_items', ['other_campaigns' => null], ['id' => (int) $multi['id']]);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";

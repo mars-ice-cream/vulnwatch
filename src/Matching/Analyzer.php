@@ -248,12 +248,9 @@ final class Analyzer
         usort($kept, static fn($a, $b) => [$rank[$b['status']], $real($b), (int) $b['is_kev'], (float) $b['cvss_score'], (float) $b['epss_score'], (string) $b['cve_id']]
             <=> [$rank[$a['status']], $real($a), (int) $a['is_kev'], (float) $a['cvss_score'], (float) $a['epss_score'], (string) $a['cve_id']]);
         $ids = array_values(array_unique(array_map(static fn($f) => (int) $f['plugin_vulnwatch_cves_id'], $kept)));
-        // Version cible : la plus haute version corrigée, de préférence sur la branche installée (même majeure)
-        $fixed = array_values(array_unique(array_filter(array_map(static fn($f) => trim((string) ($f['fixed_version'] ?? '')), $kept), static fn($v) => $v !== '')));
-        $installed = (string) ($kept[0]['version_found'] ?? '');
-        $major = explode('.', preg_replace('/^\d+:/', '', $installed))[0] ?? '';
-        $same = array_values(array_filter($fixed, static fn($v) => explode('.', preg_replace('/^\d+:/', '', $v))[0] === $major));
-        $pool = $same !== [] ? $same : $fixed;
+        // Version cible : la plus haute des versions corrigées. Chaque CVE donne déjà la correction qui vaut pour la
+        // version installée (une ESR reçoit sa version ESR) : la plus haute les couvre toutes.
+        $pool = array_values(array_unique(array_filter(array_map(static fn($f) => trim((string) ($f['fixed_version'] ?? '')), $kept), static fn($v) => $v !== '' && !str_starts_with($v, '>'))));
         $target = null;
         foreach ($pool as $v) {
             if ($target === null || (VersionComparator::compare($v, $target) ?? 0) > 0) {
@@ -773,7 +770,8 @@ final class Analyzer
         }
         $target = ['id' => $ids];
         if ((int) ($i['plugin_vulnwatch_campaigns_id'] ?? 0) > 0) {
-            $DB->update(self::T_ITEMS, ['plugin_vulnwatch_campaigns_id' => (int) $i['plugin_vulnwatch_campaigns_id']], $target + ['plugin_vulnwatch_campaigns_id' => 0]);
+            $DB->update(self::T_ITEMS, ['plugin_vulnwatch_campaigns_id' => (int) $i['plugin_vulnwatch_campaigns_id'], 'other_campaigns' => $i['other_campaigns'] ?? null],
+                $target + ['plugin_vulnwatch_campaigns_id' => 0]);
         }
         // Même version, simple enregistrement recréé : une correction déclarée reste valable
         if ($sameVersion && ($i['attest_kind'] ?? '') !== '') {

@@ -5,10 +5,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 ## [1.6.0] – 2026-12-22
 
 ### Modifié
-- **Une ligne par poste et par version de logiciel** au lieu d'une ligne par CVE. Firefox 128.0 touché par 12 CVE sur un poste donne une seule ligne, portée par la CVE la plus grave (exploitée d'abord, puis CVSS, EPSS, la plus récente), avec « + 11 autres CVE » et la **version cible** : la plus haute version corrigée parmi toutes ces CVE, sur la branche installée quand elle existe (une ESR reste sur l'ESR). En dessous de cette version, il y a une mise à jour à faire ; au-dessus, toutes les CVE connues sont corrigées. Même principe pour Windows : une ligne par poste, avec la build cible.
+- **Une ligne par poste et par version de logiciel** au lieu d'une ligne par CVE. Firefox 128.0 touché par 12 CVE sur un poste donne une seule ligne, portée par la CVE la plus grave (exploitée d'abord, puis CVSS, EPSS, la plus récente), avec « + 11 autres CVE » et la **version cible** : la plus haute version corrigée parmi toutes ces CVE (chaque CVE donne déjà la correction de la branche installée, une ESR reçoit sa version ESR). En dessous de cette version, il y a une mise à jour à faire ; au-dessus, toutes les CVE connues sont corrigées. Même principe pour Windows : une ligne par poste, avec la build cible.
 - Les CVE restent connues une par une : la page d'une CVE liste tous les postes concernés, même quand elle n'est pas en tête de leur ligne, et la recherche par CVE les trouve aussi. Le tableau de bord et la vue par CVE regroupent les lignes par CVE de tête.
 - L'acceptation de risque, la correction déclarée, la campagne et les alertes portent désormais sur la version du logiciel (toutes ses CVE à la fois).
 - Régression : détectée quand une version de nouveau vulnérable reprend une CVE déjà corrigée sur le poste, ou le même logiciel, même si GLPI a recréé le logiciel sous un autre identifiant.
+- Alerte « entrée au catalogue KEV » : envoyée aussi quand la CVE n'est pas en tête de la ligne.
 - Export CSV : colonnes « Version cible », « Nombre de CVE » et « Autres CVE de la version ».
 
 - **Indices par le nom (CISA KEV sans versions)** : marqués « Indice », plafonnés en priorité P4 et comptés à part sur le tableau de bord, pour ne plus noyer les vraies failles. Dans une ligne, une faille rapprochée par les versions passe toujours devant un indice. Nouveau réglage pour les masquer complètement.
@@ -16,7 +17,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 - Ligne de commande : `--budget=N` fixe le nombre de CVE interrogées par source pour ce passage ; sans l'option, le réglage « Lot NVD par exécution » s'applique (au lieu de 20 en dur).
 
 ### Mise à jour depuis 1.5
-- Les lignes existantes sont fusionnées automatiquement à l'installation (une par poste et par version) : la ligne gardée est l'active, sinon celle qui porte une acceptation de risque, une campagne ou une déclaration ; acceptations et alertes sont rattachées à la ligne gardée. Les colonnes de la nouvelle ligne (liste des CVE, version cible) sont remplies à la prochaine analyse.
+- Les lignes existantes sont fusionnées automatiquement à l'installation (une par poste et par version) : la ligne gardée est l'active, sinon celle qui porte une acceptation de risque, une campagne ou une déclaration ; acceptations et alertes sont rattachées à la ligne gardée. Si les lignes fusionnées appartenaient à des campagnes différentes, la ligne gardée reste membre de chacune (aucun ticket ne se croit corrigé à tort). Les colonnes de la nouvelle ligne (liste des CVE, version cible) sont remplies à la prochaine analyse.
 
 ## [1.5.0] – 2026-12-22
 

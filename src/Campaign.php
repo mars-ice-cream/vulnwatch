@@ -243,6 +243,26 @@ final class Campaign
      * date de correction et durée d'exposition (première détection → correction).
      * @return int nombre de suivis ajoutés
      */
+    /**
+     * Lignes membres de ces campagnes : campagne principale de la ligne, ou une des autres campagnes
+     * qu'elle a gardées lors de la fusion des lignes (mise à jour 1.6).
+     * @param list<int> $campaignIds
+     */
+    public static function memberCriteria(array $campaignIds, string $alias = 'i'): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $p = $alias !== '' ? $alias . '.' : '';
+        $ids = array_values(array_unique(array_map('intval', $campaignIds))) ?: [0];
+        $or = [[$p . 'plugin_vulnwatch_campaigns_id' => $ids]];
+        foreach ($ids as $id) {
+            if ($id > 0) {
+                $or[] = [new \Glpi\DBAL\QueryExpression('FIND_IN_SET(' . $id . ', ' . $DB->quoteName($p . 'other_campaigns') . ')')];
+            }
+        }
+        return ['OR' => $or];
+    }
+
     public static function notifyFixed(string $since): int
     {
         /** @var \DBmysql $DB */

@@ -208,6 +208,7 @@ return [
         `cve_count` int unsigned NOT NULL DEFAULT '0',
         `kev_count` int unsigned NOT NULL DEFAULT '0',
         `target_version` varchar(255) DEFAULT NULL COMMENT 'version à atteindre (plus haute version corrigée)',
+        `other_campaigns` varchar(255) DEFAULT NULL COMMENT 'autres campagnes de la ligne (lignes fusionnées en 1.6)',
         `is_hint` tinyint NOT NULL DEFAULT '0' COMMENT 'indice seulement (nom du produit dans CISA KEV, sans versions)',
         `entities_id` int unsigned NOT NULL DEFAULT '0',
         `state` varchar(16) NOT NULL DEFAULT 'active' COMMENT 'active|fixed|unverified|out_of_scope|closed',

@@ -114,6 +114,7 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_findings_items', 'kev_count', "int unsigned NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_findings_items', 'target_version', 'varchar(255) DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_findings_items', 'is_hint', "tinyint NOT NULL DEFAULT '0'"],
+        ['glpi_plugin_vulnwatch_findings_items', 'other_campaigns', 'varchar(255) DEFAULT NULL'],
     ];
 }
 
@@ -191,6 +192,11 @@ function plugin_vulnwatch_migrate_tracks(): void
                 }
                 if ((int) $keep['plugin_vulnwatch_campaigns_id'] === 0 && (int) $r['plugin_vulnwatch_campaigns_id'] > 0) {
                     $set['plugin_vulnwatch_campaigns_id'] = $keep['plugin_vulnwatch_campaigns_id'] = (int) $r['plugin_vulnwatch_campaigns_id'];
+                } elseif ((int) $r['plugin_vulnwatch_campaigns_id'] > 0 && (int) $r['plugin_vulnwatch_campaigns_id'] !== (int) $keep['plugin_vulnwatch_campaigns_id']) {
+                    // Autre campagne (autre ticket) : la ligne fusionnée en reste membre, sinon sa vérification la croirait corrigée
+                    $others = array_filter(explode(',', (string) ($keep['other_campaigns'] ?? '')));
+                    $others[] = (string) (int) $r['plugin_vulnwatch_campaigns_id'];
+                    $set['other_campaigns'] = $keep['other_campaigns'] = implode(',', array_unique($others));
                 }
             }
             // Les CVE des lignes fusionnées restent visibles (page de la CVE) jusqu'à la prochaine analyse
