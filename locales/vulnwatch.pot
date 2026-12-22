@@ -261,7 +261,7 @@ msgstr ""
 msgid "Articles (dernière récupération)"
 msgstr ""
 
-#: src/AiReview.php:184
+#: src/AiReview.php:186
 msgid ""
 "Association %s → %s:%s déjà %s par une personne : un avis de l'assistant ne "
 "s'ajoute pas à une décision humaine."
@@ -326,7 +326,7 @@ msgstr ""
 msgid "Aucune alerte pour l'instant."
 msgstr ""
 
-#: src/AiReview.php:188
+#: src/AiReview.php:190
 msgid "Aucune association %s → %s:%s à rejeter."
 msgstr ""
 

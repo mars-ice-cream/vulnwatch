@@ -1044,6 +1044,25 @@ foreach (['CVE-2009-90001', 'CVE-2026-90002'] as $id) {
 check('withdrawn', 'avis OSV retiré (withdrawn) : aucun paquet concerné', \GlpiPlugin\Vulnwatch\Source\DistroConnector::parseOsv(['id' => 'UBUNTU-CVE-2026-1', 'withdrawn' => '2026-01-01T00:00:00Z',
     'affected' => [['package' => ['ecosystem' => 'Ubuntu:24.04:LTS', 'name' => 'openssl'], 'ranges' => [['type' => 'ECOSYSTEM', 'events' => [['introduced' => '0']]]]]]], 'ubuntu') === []);
 
+section('Associations périmées (plus proposées par l\'analyse)');
+$m7 = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['vendor' => '7-zip', 'product' => '7-zip']])->current();
+$DB->insert('glpi_plugin_vulnwatch_mappings', ['name_norm' => $m7['name_norm'], 'manufacturer_norm' => $m7['manufacturer_norm'], 'sample_name' => $m7['sample_name'],
+    'sample_manufacturer' => $m7['sample_manufacturer'], 'vendor' => 'mozilla', 'product' => 'firefox', 'status' => 'auto', 'confidence' => 85, 'reason' => 'ancienne règle',
+    'date_creation' => date('Y-m-d H:i:s'), 'date_mod' => date('Y-m-d H:i:s')]);
+$staleId = (int) $DB->insertId();
+analyze();
+$open = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_mappings_id' => $staleId, 'status' => ['established', 'to_check']]])->current()['c'];
+check('stale', 'association automatique plus proposée : aucun résultat ouvert', $open === 0, $open);
+check('stale', '7-Zip garde ses propres résultats', in_array('established', $fStatus('CVE-2018-10115'), true));
+$DB->update('glpi_plugin_vulnwatch_mappings', ['status' => 'validated'], ['id' => $staleId]);
+analyze();
+$open = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_mappings_id' => $staleId, 'NOT' => ['status' => ['not_affected', 'rejected']]]])->current()['c'];
+check('stale', 'la même association validée par une personne : prise en compte', $open > 0, $open);
+$DB->delete('glpi_plugin_vulnwatch_findings_items', ['plugin_vulnwatch_findings_id' => new \Glpi\DBAL\QuerySubQuery(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_mappings_id' => $staleId]])]);
+$DB->delete('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_mappings_id' => $staleId]);
+$DB->delete('glpi_plugin_vulnwatch_mappings', ['id' => $staleId]);
+analyze();
+
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";
 file_put_contents(__DIR__ . '/integration-results.json', json_encode(['date' => date('c'), 'glpi' => GLPI_VERSION, 'pass' => $pass, 'fail' => $fail, 'results' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));

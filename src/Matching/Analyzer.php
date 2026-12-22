@@ -329,7 +329,7 @@ final class Analyzer
         // Décisions humaines et propositions de l'assistant IA restent prises en compte.
         foreach ($existing as $vp => $row) {
             if (!isset($current[$vp]) && in_array($row['status'] ?? '', ['auto', 'proposed'], true)
-                && ($row['reason'] ?? '') !== "Proposée par l'assistant IA" && ($row['ai_verdict'] ?? '') !== 'accept') {
+                && ($row['reason'] ?? '') !== \GlpiPlugin\Vulnwatch\AiReview::PROPOSED_REASON && ($row['ai_verdict'] ?? '') !== 'accept') {
                 $this->staleMappings[(int) $row['id']] = true;
                 unset($existing[$vp]);
             }

@@ -24,6 +24,8 @@ final class AiReview
 {
     public const T = 'glpi_plugin_vulnwatch_mappings';
     public const VERDICTS = ['accept', 'reject'];
+    /** Motif enregistré (jamais traduit : l'analyse s'en sert pour reconnaître ces propositions). */
+    public const PROPOSED_REASON = "Proposée par l'assistant IA";
     private const CPE_RX = '/^[a-z0-9_\-.\\\\+&!~\/]{1,128}$/';
 
     /** Logiciels non reconnus : nom, éditeur, versions vues et nombre d'actifs (entités visibles seulement). */
@@ -212,7 +214,7 @@ final class AiReview
         if ($p['row'] === null) {
             $DB->insert(self::T, $p['key'] + $ai + [
                 'sample_name' => $p['sample_name'], 'sample_manufacturer' => $p['sample_manufacturer'],
-                'status' => 'proposed', 'confidence' => 50, 'reason' => "Proposée par l'assistant IA", 'date_creation' => $now,
+                'status' => 'proposed', 'confidence' => 50, 'reason' => self::PROPOSED_REASON, 'date_creation' => $now,
             ]);
             $id = (int) $DB->insertId();
             $undo = ['id' => $id, 'inserted' => true, 'op' => $opId];
