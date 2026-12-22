@@ -168,7 +168,7 @@ final class AssetTab extends Compat\PluginRightItem
             }
             if ($assetColumn || $firstCve) {
                 $cs = !$assetColumn && $cveSpan[$r['cve_id']] > 1 ? " rowspan='" . $cveSpan[$r['cve_id']] . "'" : '';
-                echo "<td$cs>" . Ui::cveLink($r['cve_id'], (int) $r['plugin_vulnwatch_cves_id']) . ($r['is_kev'] ? ' ' . Ui::badge(__('KEV', 'vulnwatch'), 'bg-dark') : '')
+                echo "<td$cs>" . Ui::cveLead($r)
                     . ($cs !== '' ? "<div class='small text-muted'>" . Ui::e(sprintf(__('%d logiciels ou versions', 'vulnwatch'), $cveSpan[$r['cve_id']])) . '</div>' : '') . '</td>';
             }
             echo '<td>' . Ui::e($r['software']) . ' <code>' . Ui::e($r['version_found']) . '</code>'

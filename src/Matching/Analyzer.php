@@ -229,6 +229,54 @@ final class Analyzer
         return $this->stats;
     }
 
+    /**
+     * Résumé d'une version : statut le plus grave, CVE de tête, liste des CVE, version cible.
+     * @param list<array<string,mixed>> $fs résultats d'une même version (ou d'un même actif Windows)
+     * @return array{status:string,lead:array<string,mixed>,cve_list:string,cve_count:int,kev_count:int,target_version:?string}
+     */
+    public static function aggregate(array $fs): array
+    {
+        $rank = ['established' => 3, 'to_check' => 2, 'not_evaluated' => 1];
+        $top = max(array_map(static fn($f) => $rank[$f['status']] ?? 0, $fs));
+        $status = array_search($top, $rank, true) ?: 'not_evaluated';
+        // CVE listées : celles du statut le plus grave et les « à vérifier » ; les « non évalué » seulement s'il n'y a rien d'autre
+        $kept = array_values(array_filter($fs, static fn($f) => $top === 1 ? true : in_array($f['status'], ['established', 'to_check'], true)));
+        usort($kept, static fn($a, $b) => [$rank[$b['status']], (int) $b['is_kev'], (float) $b['cvss_score'], (float) $b['epss_score'], (string) $b['cve_id']]
+            <=> [$rank[$a['status']], (int) $a['is_kev'], (float) $a['cvss_score'], (float) $a['epss_score'], (string) $a['cve_id']]);
+        $ids = array_values(array_unique(array_map(static fn($f) => (int) $f['plugin_vulnwatch_cves_id'], $kept)));
+        // Version cible : la plus haute version corrigée, de préférence sur la branche installée (même majeure)
+        $fixed = array_values(array_unique(array_filter(array_map(static fn($f) => trim((string) ($f['fixed_version'] ?? '')), $kept), static fn($v) => $v !== '')));
+        $installed = (string) ($kept[0]['version_found'] ?? '');
+        $major = explode('.', preg_replace('/^\d+:/', '', $installed))[0] ?? '';
+        $same = array_values(array_filter($fixed, static fn($v) => explode('.', preg_replace('/^\d+:/', '', $v))[0] === $major));
+        $pool = $same !== [] ? $same : $fixed;
+        $target = null;
+        foreach ($pool as $v) {
+            if ($target === null || (VersionComparator::compare($v, $target) ?? 0) > 0) {
+                $target = $v;
+            }
+        }
+        return ['status' => $status, 'lead' => $kept[0], 'cve_list' => implode(',', $ids), 'cve_count' => count($ids),
+            'kev_count' => count(array_unique(array_map(static fn($f) => (int) $f['plugin_vulnwatch_cves_id'], array_filter($kept, static fn($f) => (int) $f['is_kev'] === 1)))),
+            'target_version' => $target !== null ? mb_substr($target, 0, 255) : null];
+    }
+
+    /** La ligne de suivi a-t-elle déjà ces valeurs ? (évite une écriture inutile) */
+    private static function sameRow(array $row, array $data): bool
+    {
+        foreach (['entities_id', 'plugin_vulnwatch_findings_id', 'plugin_vulnwatch_cves_id', 'cve_count', 'kev_count', 'softwareversions_id'] as $k) {
+            if ((int) $row[$k] !== (int) $data[$k]) {
+                return false;
+            }
+        }
+        foreach (['inventory_date', 'cve_list', 'target_version'] as $k) {
+            if ((string) ($row[$k] ?? '') !== (string) ($data[$k] ?? '')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Transactions courtes (un logiciel, ou 1 000 rattachements) : moins de validations, verrous brefs. */
     private function begin(): void
     {
@@ -477,24 +525,28 @@ final class Analyzer
         } while (count($page) === 20000);
     }
 
-    /** @param array<int, list<array<string,mixed>>> $linksByVersion */
+    /**
+     * Une ligne de suivi par actif et par version de logiciel (« sv:<id> ») : elle porte la CVE la plus grave
+     * de la version (CVE de tête : exploitée d'abord, puis CVSS, EPSS, la plus récente), la liste et le nombre
+     * des CVE, et la version cible (plus haute version corrigée, sur la branche installée si possible).
+     * Les CVE restent connues une par une au niveau de la version (table des résultats), pas par actif.
+     * @param array<int, list<array<string,mixed>>> $linksByVersion
+     */
     private function attachAndTrack(array $linksByVersion): void
     {
         /** @var \DBmysql $DB */
         global $DB;
         $seen = [];
-        $findings = $DB->request(['SELECT' => ['id', 'plugin_vulnwatch_cves_id', 'softwareversions_id', 'softwares_id', 'status'], 'FROM' => self::T_FINDINGS,
-            'WHERE' => ['status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['source' => 'msrc']]]);
         $n = 0;
         $this->begin();
-        foreach ($findings as $f) {
-            $links = $linksByVersion[$f['softwareversions_id']] ?? [];
-            if ($links === []) {
-                continue;
+        $flush = function (int $svid, array $fs) use (&$seen, &$n, $linksByVersion, $DB): void {
+            $links = $linksByVersion[$svid] ?? [];
+            if ($links === [] || $fs === []) {
+                return;
             }
-            // Rattachements existants de ce résultat, en une requête
+            $agg = self::aggregate($fs);
             $existing = [];
-            foreach ($DB->request(['FROM' => self::T_ITEMS, 'WHERE' => ['plugin_vulnwatch_findings_id' => $f['id']]]) as $r) {
+            foreach ($DB->request(['FROM' => self::T_ITEMS, 'WHERE' => ['track_key' => 'sv:' . $svid]]) as $r) {
                 $existing[$r['itemtype'] . '|' . $r['items_id']] = $r;
             }
             foreach ($links as $l) {
@@ -502,45 +554,79 @@ final class Analyzer
                     $this->commit();
                     $this->begin();
                 }
-                $key = ['plugin_vulnwatch_findings_id' => $f['id'], 'itemtype' => $l['itemtype'], 'items_id' => $l['items_id']];
                 $row = $existing[$l['itemtype'] . '|' . $l['items_id']] ?? null;
-                $data = ['entities_id' => $l['entities_id'], 'inventory_date' => $l['last_inventory_update'],
-                    'plugin_vulnwatch_cves_id' => $f['plugin_vulnwatch_cves_id']];
+                $data = ['entities_id' => $l['entities_id'], 'inventory_date' => $l['last_inventory_update'], 'softwareversions_id' => $svid,
+                    'plugin_vulnwatch_findings_id' => $agg['lead']['id'], 'plugin_vulnwatch_cves_id' => $agg['lead']['plugin_vulnwatch_cves_id'],
+                    'cve_list' => $agg['cve_list'], 'cve_count' => $agg['cve_count'], 'kev_count' => $agg['kev_count'], 'target_version' => $agg['target_version']];
                 if (!$row) {
-                    // Même CVE déjà corrigée sur cet actif (autre version / logiciel recréé) : régression
-                    $wasFixed = $f['status'] !== 'not_evaluated' && (int) $DB->request(['COUNT' => 'c', 'FROM' => self::T_ITEMS, 'WHERE' => [
-                        'plugin_vulnwatch_cves_id' => $f['plugin_vulnwatch_cves_id'], 'itemtype' => $l['itemtype'], 'items_id' => $l['items_id'], 'state' => 'fixed']])->current()['c'] > 0;
+                    // Même logiciel déjà corrigé sur cet actif puis de nouveau vulnérable (autre version) : régression
+                    $wasFixed = $agg['status'] !== 'not_evaluated'
+                        && self::relatedRows($l['itemtype'], (int) $l['items_id'], 'fixed', (int) $agg['lead']['softwares_id'], (string) $agg['cve_list'], 0) !== [];
                     if ($wasFixed) {
                         $data['is_regression'] = 1;
                         $data['date_regression'] = $this->now;
                         $this->stats['regressions']++;
-                        Logger::log(sprintf('Régression : %s #%d, CVE #%d', $l['itemtype'], $l['items_id'], $f['plugin_vulnwatch_cves_id']));
+                        Logger::log(sprintf('Régression : %s #%d, logiciel #%d', $l['itemtype'], $l['items_id'], $agg['lead']['softwares_id']));
                     }
-                    $DB->insert(self::T_ITEMS, $key + $data + ['state' => 'active', 'date_first_seen' => $this->now, 'date_last_seen' => $this->now]);
+                    $DB->insert(self::T_ITEMS, ['itemtype' => $l['itemtype'], 'items_id' => $l['items_id'], 'track_key' => 'sv:' . $svid] + $data
+                        + ['state' => 'active', 'date_first_seen' => $this->now, 'date_last_seen' => $this->now]);
                     $this->stats['attached']++;
                     $seen[(int) $DB->insertId()] = true;
                     continue;
                 }
                 $seen[(int) $row['id']] = true;
                 if ($row['state'] !== 'active') {
-                    $data['state'] = 'active';
-                    $data['fix_kind'] = null;
-                    $data['fix_detail'] = null;
-                    $data['date_fixed'] = null;
-                    if ($row['state'] === 'fixed' && $f['status'] !== 'not_evaluated') {
+                    $data += ['state' => 'active', 'fix_kind' => null, 'fix_detail' => null, 'date_fixed' => null];
+                    if ($row['state'] === 'fixed' && $agg['status'] !== 'not_evaluated') {
                         $data['is_regression'] = 1;
                         $data['date_regression'] = $this->now; // chaque réapparition est une nouvelle occurrence
                         $this->stats['regressions']++;
-                        Logger::log(sprintf('Régression : %s #%d, résultat #%d', $l['itemtype'], $l['items_id'], $f['id']));
+                        Logger::log(sprintf('Régression : %s #%d, version #%d', $l['itemtype'], $l['items_id'], $svid));
                     }
-                } elseif ((int) $row['entities_id'] === (int) $l['entities_id'] && (string) $row['inventory_date'] === (string) $l['last_inventory_update']
-                    && (int) $row['plugin_vulnwatch_cves_id'] === (int) $f['plugin_vulnwatch_cves_id'] && $l['last_inventory_update'] !== null) {
+                } elseif ($l['last_inventory_update'] !== null && self::sameRow($row, $data)) {
                     continue; // rien n'a changé : aucune écriture
                 }
                 // date_last_seen ne sert que pour un actif sans date d'inventaire : tenue à jour dans ce cas
                 $data['date_last_seen'] = $this->now;
                 $DB->update(self::T_ITEMS, $data, ['id' => $row['id']]);
             }
+        };
+        // Résultats à suivre, version par version (lus par pages, jamais tous en mémoire)
+        $last = 0;
+        $cur = null;
+        $fs = [];
+        do {
+            $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found',
+                'c.is_kev', 'c.cvss_score', 'c.epss_score', 'c.cve_id'],
+                'FROM' => self::T_FINDINGS . ' AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
+                'WHERE' => ['f.softwareversions_id' => ['>', $last], 'f.status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['f.source' => 'msrc']],
+                'ORDER' => ['f.softwareversions_id', 'f.id'], 'LIMIT' => 20000]), false);
+            // La page s'arrête en fin de version : la dernière version, peut-être incomplète, est relue à la page suivante
+            $full = count($page) === 20000;
+            if ($full) {
+                $lastSv = (int) end($page)['softwareversions_id'];
+                $page = array_values(array_filter($page, static fn($f) => (int) $f['softwareversions_id'] !== $lastSv));
+                if ($page === []) {
+                    // une seule version remplit la page : tout lire pour elle
+                    $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found',
+                        'c.is_kev', 'c.cvss_score', 'c.epss_score', 'c.cve_id'],
+                        'FROM' => self::T_FINDINGS . ' AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
+                        'WHERE' => ['f.softwareversions_id' => $lastSv, 'f.status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['f.source' => 'msrc']]]), false);
+                }
+            }
+            foreach ($page as $f) {
+                $sv = (int) $f['softwareversions_id'];
+                if ($cur !== null && $sv !== $cur) {
+                    $flush($cur, $fs);
+                    $fs = [];
+                }
+                $cur = $sv;
+                $fs[] = $f;
+                $last = $sv;
+            }
+        } while ($full);
+        if ($cur !== null) {
+            $flush($cur, $fs);
         }
         $this->commit();
 
@@ -613,9 +699,7 @@ final class Analyzer
             }
             /** @var \DBmysql $DB */
             global $DB;
-            $still = $DB->request(['COUNT' => 'c', 'FROM' => self::T_ITEMS, 'WHERE' => ['plugin_vulnwatch_cves_id' => $i['plugin_vulnwatch_cves_id'],
-                'itemtype' => $i['itemtype'], 'items_id' => $i['items_id'], 'state' => 'active', 'NOT' => ['id' => $i['id']]]])->current();
-            if ((int) $still['c'] > 0) {
+            if ($this->otherActiveRows($i) !== []) {
                 $this->carryCampaign($i);
                 $this->stats['closed']++;
                 return ['state' => 'closed', 'fix_kind' => 'updated', 'fix_detail' => mb_substr('Mis à jour (' . $i['version_found'] . ' → ' . implode(', ', $names) . ') mais la nouvelle version reste concernée', 0, 255),
@@ -639,12 +723,51 @@ final class Analyzer
      * Le suivi continue sur un autre rattachement (nouvelle version encore concernée, enregistrement
      * recréé) : il reste dans la campagne, sinon le ticket croirait l'actif corrigé.
      */
+    /** Autres lignes actives du même logiciel sur le même actif (nouvelle version encore vulnérable). @return list<int> */
+    private function otherActiveRows(array $i): array
+    {
+        return self::relatedRows($i['itemtype'], (int) $i['items_id'], 'active', (int) $i['softwares_id'], (string) ($i['cve_list'] ?? ''), (int) $i['id']);
+    }
+
+    /**
+     * Lignes d'un actif qui suivent « la même chose » : même logiciel, ou au moins une CVE en commun
+     * (GLPI peut recréer le logiciel sous un autre identifiant, dans une autre entité par exemple).
+     * @return list<int>
+     */
+    private static function relatedRows(string $itemtype, int $itemsId, string $state, int $softwaresId, string $cveList, int $exceptId): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $mine = array_flip(array_filter(explode(',', $cveList)));
+        $out = [];
+        foreach ($DB->request(['SELECT' => ['i.id', 'i.cve_list', 'f.softwares_id'], 'FROM' => self::T_ITEMS . ' AS i',
+            'INNER JOIN' => [self::T_FINDINGS . ' AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
+            'WHERE' => ['i.itemtype' => $itemtype, 'i.items_id' => $itemsId, 'i.state' => $state, 'i.track_key' => ['LIKE', 'sv:%'], 'NOT' => ['i.id' => $exceptId]]]) as $r) {
+            $same = $softwaresId > 0 && (int) $r['softwares_id'] === $softwaresId;
+            if (!$same) {
+                foreach (explode(',', (string) $r['cve_list']) as $c) {
+                    if ($c !== '' && isset($mine[$c])) {
+                        $same = true;
+                        break;
+                    }
+                }
+            }
+            if ($same) {
+                $out[] = (int) $r['id'];
+            }
+        }
+        return $out;
+    }
+
     private function carryCampaign(array $i, bool $sameVersion = false): void
     {
         /** @var \DBmysql $DB */
         global $DB;
-        $target = ['plugin_vulnwatch_cves_id' => $i['plugin_vulnwatch_cves_id'], 'itemtype' => $i['itemtype'], 'items_id' => $i['items_id'],
-            'state' => 'active', 'NOT' => ['id' => $i['id']]];
+        $ids = $this->otherActiveRows($i);
+        if ($ids === []) {
+            return;
+        }
+        $target = ['id' => $ids];
         if ((int) ($i['plugin_vulnwatch_campaigns_id'] ?? 0) > 0) {
             $DB->update(self::T_ITEMS, ['plugin_vulnwatch_campaigns_id' => (int) $i['plugin_vulnwatch_campaigns_id']], $target + ['plugin_vulnwatch_campaigns_id' => 0]);
         }

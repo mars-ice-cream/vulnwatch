@@ -110,15 +110,34 @@ function moveToEntity(string $name, int $entityId): void
     $DB->update('glpi_items_operatingsystems', ['entities_id' => $entityId], ['itemtype' => 'Computer', 'items_id' => $id]);
 }
 
-/** Rattachements d'un actif pour une CVE. @return list<array<string,mixed>> */
+/**
+ * Lignes de suivi d'un actif qui portent une CVE (en tête ou dans la liste de la version), complétées par le
+ * résultat de cette CVE pour la version (statut, confiance, raisons). @return list<array<string,mixed>>
+ */
 function itemsFor(string $computer, string $cve): array
 {
     global $DB;
-    return iterator_to_array($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.confidence', 'f.version_found', 'f.reasons', 'f.rule_text'],
-        'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
-        'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
-            'glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['i' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
-        'WHERE' => ['i.itemtype' => 'Computer', 'i.items_id' => computerId($computer), 'c.cve_id' => $cve], 'ORDER' => 'i.id']), false);
+    $pk = (int) ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => $cve]])->current()['id'] ?? 0);
+    if ($pk === 0) {
+        return [];
+    }
+    $out = [];
+    foreach ($DB->request(['SELECT' => ['i.*', 'lf.os_key AS lead_os_key'], 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
+        'LEFT JOIN' => ['glpi_plugin_vulnwatch_findings AS lf' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'lf' => 'id']]],
+        'WHERE' => ['i.itemtype' => 'Computer', 'i.items_id' => computerId($computer),
+            'OR' => [['i.plugin_vulnwatch_cves_id' => $pk], [new \Glpi\DBAL\QueryExpression('FIND_IN_SET(' . $pk . ', ' . $DB->quoteName('i.cve_list') . ')')]]], 'ORDER' => 'i.id']) as $i) {
+        $w = ['plugin_vulnwatch_cves_id' => $pk];
+        if ($i['track_key'] === 'win') {
+            $w['source'] = 'msrc';
+            $w[] = ['OR' => [['os_key' => (string) $i['lead_os_key']], ['os_key' => ['LIKE', '%asset:Computer|' . (int) $i['items_id']]]]];
+        } else {
+            $w['softwareversions_id'] = (int) $i['softwareversions_id'];
+        }
+        $f = $DB->request(['SELECT' => ['status', 'confidence', 'version_found', 'reasons', 'rule_text', 'source'], 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => $w, 'ORDER' => 'id DESC', 'LIMIT' => 1])->current();
+        $out[] = $i + ['fstatus' => $f['status'] ?? null, 'confidence' => $f['confidence'] ?? null, 'version_found' => $f['version_found'] ?? null,
+            'reasons' => $f['reasons'] ?? null, 'rule_text' => $f['rule_text'] ?? null, 'fsource' => $f['source'] ?? null];
+    }
+    return $out;
 }
 
 function activeItem(string $computer, string $cve): ?array
@@ -481,7 +500,7 @@ check('cve5', 'critères : ADP pour 0101, CNA pour 0102, aucun pour la CVE rejet
 analyze();
 $i = activeItem('VW-PC-A1', 'CVE-2025-0101');
 check('cve5', 'Firefox 130.0 rapproché via CVE.org : établi, origine affichée', ($i['fstatus'] ?? '') === 'established' && str_contains($i['rule_text'], 'CISA Vulnrichment') && str_contains((string) $i['reasons'], 'NVD n\'a pas encore'), $i);
-$src = $DB->request(['SELECT' => 'source', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $i['plugin_vulnwatch_findings_id'] ?? 0]])->current()['source'] ?? '';
+$src = $i['fsource'] ?? '';
 check('cve5', 'résultat marqué source cve5', $src === 'cve5', $src);
 check('cve5', 'Firefox 131.0.3 non concerné', itemsFor('VW-PC-A2', 'CVE-2025-0101') === []);
 
@@ -1166,6 +1185,23 @@ $DB->update('glpi_computers', ['last_inventory_update' => date('Y-m-d H:i:s')], 
 analyze();
 check('exclude', 'option désactivée : alertes revenues', $activeOn() === $n0, [$n0, $activeOn()]);
 $DB->delete('glpi_states', ['id' => $stArch]);
+
+// Une ligne par actif et par version de logiciel (1.6)
+$dup = (int) $DB->doQuery('SELECT COUNT(*) FROM (SELECT 1 FROM glpi_plugin_vulnwatch_findings_items GROUP BY itemtype, items_id, track_key HAVING COUNT(*) > 1) d')->fetch_row()[0];
+check('par_logiciel', 'jamais deux lignes pour la même version de logiciel sur un actif', $dup === 0, $dup);
+$multi = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['state' => 'active', 'cve_count' => ['>', 1], 'track_key' => ['LIKE', 'sv:%']], 'LIMIT' => 1])->current();
+check('par_logiciel', 'plusieurs CVE de la même version : une seule ligne, CVE comptées', $multi !== null && count(explode(',', (string) $multi['cve_list'])) === (int) $multi['cve_count'], $multi);
+$lead = (int) ($multi['plugin_vulnwatch_cves_id'] ?? 0);
+$other = (int) (array_values(array_diff(explode(',', (string) ($multi['cve_list'] ?? '')), [(string) $lead]))[0] ?? 0);
+$viaOther = array_column(Report::items(Report::cveCriteria($other), 5000, false), 'id');
+check('par_logiciel', 'vue par CVE : la ligne apparaît aussi pour une CVE qui n\'est pas en tête', $other > 0 && in_array((int) $multi['id'], array_map('intval', $viaOther), true), [$other, $viaOther]);
+check('par_logiciel', 'version cible renseignée (couvre toutes les CVE de la version)', ($multi['target_version'] ?? '') !== '', $multi);
+$agg = Analyzer::aggregate([
+    ['id' => 1, 'plugin_vulnwatch_cves_id' => 10, 'softwares_id' => 1, 'status' => 'to_check', 'fixed_version' => '130.0', 'version_found' => '128.0', 'is_kev' => 0, 'cvss_score' => 9.8, 'epss_score' => 0.1, 'cve_id' => 'CVE-2024-1'],
+    ['id' => 2, 'plugin_vulnwatch_cves_id' => 11, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '131.0.2', 'version_found' => '128.0', 'is_kev' => 1, 'cvss_score' => 7.5, 'epss_score' => 0.9, 'cve_id' => 'CVE-2024-2'],
+    ['id' => 3, 'plugin_vulnwatch_cves_id' => 12, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '129.0', 'version_found' => '128.0', 'is_kev' => 0, 'cvss_score' => 8.8, 'epss_score' => 0.2, 'cve_id' => 'CVE-2024-3'],
+]);
+check('par_logiciel', 'CVE de tête : établie et exploitée d\'abord ; version cible = la plus haute', $agg['lead']['id'] === 2 && $agg['status'] === 'established' && $agg['target_version'] === '131.0.2' && $agg['cve_count'] === 3 && $agg['kev_count'] === 1, $agg);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";

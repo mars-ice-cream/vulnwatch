@@ -201,4 +201,14 @@ final class Ui
         __('Ouvert', 'vulnwatch'); __('Corrigé', 'vulnwatch'); __('Correction non confirmée', 'vulnwatch');
         __('Clos', 'vulnwatch'); __('Hors périmètre', 'vulnwatch');
     }
+
+    /** CVE de tête d'une ligne, suivie du nombre des autres CVE de la même version. */
+    public static function cveLead(array $r): string
+    {
+        $more = max(0, (int) ($r['cve_count'] ?? 1) - 1);
+        $kev = (int) ($r['kev_count'] ?? 0);
+        return self::cveLink((string) $r['cve_id'], (int) $r['plugin_vulnwatch_cves_id']) . (!empty($r['is_kev']) ? ' ' . self::badge(__('KEV', 'vulnwatch'), 'bg-dark') : '')
+            . ($more > 0 ? "<div class='small text-muted'>" . self::e(sprintf(_n('+ %d autre CVE', '+ %d autres CVE', $more, 'vulnwatch'), $more))
+                . ($kev > (!empty($r['is_kev']) ? 1 : 0) ? ' — ' . self::e(sprintf(__('%d exploitée(s)', 'vulnwatch'), $kev)) : '') . '</div>' : '');
+    }
 }

@@ -43,7 +43,7 @@ msgstr ""
 "%1$d ticket(s) created, %2$d updated, %3$d alert(s) attached, %4$d already "
 "attached or out of scope. Tickets: %5$s"
 
-#: front/cve.php:144
+#: front/cve.php:149
 msgid "%d CVE citées par vos flux sans actif concerné dans votre périmètre"
 msgstr "%d CVEs cited by your feeds with no affected asset in your scope"
 
@@ -106,12 +106,12 @@ msgid "Accepter le risque…"
 msgstr "Accept the risk…"
 
 #: front/config.php:130 front/exception.php:21 front/export.php:35
-#: src/Alert.php:196 src/AssetTab.php:123 src/Campaign.php:219
+#: src/Alert.php:198 src/AssetTab.php:123 src/Campaign.php:219
 #: src/CveView.php:161 src/TicketTab.php:85
 msgid "Actif"
 msgstr "Asset"
 
-#: front/cve.php:77
+#: front/cve.php:78
 msgid "Actifs concernés"
 msgstr "Affected assets"
 
@@ -166,7 +166,7 @@ msgstr ""
 "No affected asset in your scope. No result does not prove there is no "
 "vulnerability: see the coverage."
 
-#: front/software.php:69
+#: front/software.php:74
 msgid "Aucun logiciel concerné dans votre périmètre."
 msgstr "No affected software in your scope."
 
@@ -592,7 +592,7 @@ msgid "Les identifiants dans l'URL ne sont pas acceptés."
 msgstr "Credentials in the URL are not accepted."
 
 #: front/exception.php:21 front/export.php:35 front/mapping.php:120
-#: front/software.php:46 src/Alert.php:196 src/Target.php:137
+#: front/software.php:51 src/Alert.php:198 src/Target.php:137
 msgid "Logiciel"
 msgstr "Software"
 
@@ -626,7 +626,7 @@ msgstr ""
 msgid "Logiciels non évalués"
 msgstr "Software not evaluated"
 
-#: front/software.php:75
+#: front/software.php:80
 msgid "Machines associées"
 msgstr "Linked computers"
 
@@ -693,7 +693,7 @@ msgstr ""
 "computers involved, then close the ticket if everything is fixed or set it "
 "back in progress with what is left."
 
-#: front/cve.php:115
+#: front/cve.php:118
 msgid ""
 "Plus de 20 000 lignes : seules 20 000 lignes sont prises en compte. Filtrez "
 "par entité ou par priorité pour voir le reste."
@@ -709,7 +709,7 @@ msgstr "Nothing left open in this campaign (fixed or accepted risk)."
 msgid "Pourquoi"
 msgstr "Why"
 
-#: front/export.php:35 src/Alert.php:196 src/AssetTab.php:125
+#: front/export.php:35 src/Alert.php:198 src/AssetTab.php:125
 #: src/NotificationTargetAlert.php:80
 msgid "Priorité"
 msgstr "Priority"
@@ -738,7 +738,7 @@ msgstr "Still to do"
 msgid "Retirer"
 msgstr "Withdraw"
 
-#: front/cve.php:124
+#: front/cve.php:127
 msgid "Retirer les filtres"
 msgstr "Clear the filters"
 
@@ -854,7 +854,7 @@ msgstr "Tick all (rows shown)"
 msgid "Toutes les CVE"
 msgstr "All CVEs"
 
-#: front/software.php:45
+#: front/software.php:50
 msgid ""
 "Trois notions distinctes : « affectée par une CVE » (source de "
 "vulnérabilités), « sous la version cible approuvée » et « fin de support » "
@@ -1084,7 +1084,7 @@ msgstr ""
 "%d software inventoried, %d matched with a product known to the sources, %d "
 "not evaluated (product not recognised or absent from tracked CVEs)."
 
-#: front/cve.php:77
+#: front/cve.php:78
 msgid "%d logiciels"
 msgstr "%d software"
 
@@ -1128,7 +1128,7 @@ msgstr "Assets"
 msgid "Action"
 msgstr "Action"
 
-#: front/software.php:46
+#: front/software.php:51
 msgid "Affectée par une CVE"
 msgstr "Affected by a CVE"
 
@@ -1180,7 +1180,7 @@ msgstr "Fixed in build"
 msgid "Corrigée en"
 msgstr "Fixed in"
 
-#: front/software.php:46
+#: front/software.php:51
 msgid "Corrigée en (source)"
 msgstr "Fixed in (source)"
 
@@ -1212,7 +1212,7 @@ msgstr "Decision"
 msgid "Déclaration échue (plus de %d jours) : à reconfirmer"
 msgstr "Declaration expired (more than %d days): to confirm again"
 
-#: src/Alert.php:196 src/NotificationTargetAlert.php:80
+#: src/Alert.php:198 src/NotificationTargetAlert.php:80
 msgid "Détail"
 msgstr "Detail"
 
@@ -1236,7 +1236,7 @@ msgstr "EPSS (FIRST): %.2f %% probability of exploitation within 30 days"
 msgid "En cours"
 msgstr "Ongoing"
 
-#: front/exception.php:21 front/export.php:35 front/software.php:46
+#: front/exception.php:21 front/export.php:35 front/software.php:51
 #: front/stats.php:32 front/stats.php:63 src/CveView.php:161
 #: src/NotificationTargetAlert.php:77
 msgid "Entité"
@@ -1262,7 +1262,7 @@ msgstr "Exploited"
 msgid "Export"
 msgstr "Export"
 
-#: front/software.php:46
+#: front/software.php:51
 msgid "Fin de support"
 msgstr "End of support"
 
@@ -1286,7 +1286,7 @@ msgstr "Never inventoried by an agent"
 msgid "Jamais synchronisé"
 msgstr "Never synced"
 
-#: front/cve.php:146 src/AssetTab.php:171
+#: front/cve.php:151 src/Ui.php:210
 msgid "KEV"
 msgstr "KEV"
 
@@ -1305,7 +1305,7 @@ msgstr "Software (example)"
 msgid "Logiciel / version"
 msgstr "Software / version"
 
-#: front/software.php:46
+#: front/software.php:51
 msgid "Machines"
 msgstr "Computers"
 
@@ -1321,11 +1321,11 @@ msgstr "Reason"
 msgid "NVD : %d CVE en erreur"
 msgstr "NVD: %d CVEs in error"
 
-#: front/software.php:62 front/software.php:63
+#: front/software.php:67 front/software.php:68
 msgid "Non"
 msgstr "No"
 
-#: front/software.php:62
+#: front/software.php:67
 msgid "Non comparable"
 msgstr "Not comparable"
 
@@ -1341,7 +1341,7 @@ msgstr "Object"
 msgid "Origine"
 msgstr "Origin"
 
-#: front/software.php:62 front/software.php:63
+#: front/software.php:67 front/software.php:68
 msgid "Oui"
 msgstr "Yes"
 
@@ -1397,7 +1397,7 @@ msgstr "Revoked"
 msgid "Saisi par"
 msgstr "Entered by"
 
-#: front/software.php:46
+#: front/software.php:51
 msgid "Sous la version cible"
 msgstr "Below the target version"
 
@@ -1420,7 +1420,7 @@ msgstr ""
 msgid "Utilisateur"
 msgstr "User"
 
-#: front/eol.php:32 front/export.php:35 front/software.php:46
+#: front/eol.php:32 front/export.php:35 front/software.php:51
 msgid "Version"
 msgstr "Version"
 
@@ -1601,7 +1601,7 @@ msgstr "Fixed"
 msgid "Corrigée"
 msgstr "Fixed"
 
-#: src/Alert.php:210
+#: src/Alert.php:212
 msgid ""
 "Créée par VulnWatch. Destinataires et modes modifiables dans Configuration >"
 " Notifications."
@@ -1635,7 +1635,7 @@ msgstr ""
 msgid "Disparition non confirmée"
 msgstr "Disappearance not confirmed"
 
-#: front/cve.php:90
+#: front/cve.php:91
 msgid "Exploitées (KEV) seulement"
 msgstr "Exploited (KEV) only"
 
@@ -1659,7 +1659,7 @@ msgstr "Import / export"
 msgid "Inclure les sous-entités"
 msgstr "Include sub-entities"
 
-#: front/cve.php:91
+#: front/cve.php:92
 msgid "Inclure les « non évalués »"
 msgstr "Include \"not evaluated\""
 
@@ -1691,7 +1691,7 @@ msgstr "Linked to CVEs"
 msgid "Logiciel et version"
 msgstr "Software and version"
 
-#: src/Alert.php:192
+#: src/Alert.php:194
 msgid "Modèle créé par le plugin VulnWatch"
 msgstr "Template created by the VulnWatch plugin"
 
@@ -1735,7 +1735,7 @@ msgstr "New P1 vulnerability(ies)"
 msgid "Ouverte"
 msgstr "Open"
 
-#: src/Alert.php:198
+#: src/Alert.php:200
 msgid "Ouvrir VulnWatch"
 msgstr "Open VulnWatch"
 
@@ -1779,7 +1779,7 @@ msgstr "System:"
 msgid "Titre de l'alerte"
 msgstr "Alert title"
 
-#: front/software.php:44
+#: front/software.php:49
 msgid "Tous les logiciels"
 msgstr "All software"
 
@@ -1814,10 +1814,6 @@ msgstr ""
 #: front/mapping.php:111
 msgid "Validées"
 msgstr "Validated"
-
-#: front/export.php:35
-msgid "Version corrigée"
-msgstr "Fixed version"
 
 #: src/Campaign.php:179
 msgid "VulnWatch : nouveaux éléments rattachés à cette campagne."
@@ -1895,7 +1891,7 @@ msgstr "Confirmed"
 msgid "établi(s)"
 msgstr "confirmed"
 
-#: src/Alert.php:198
+#: src/Alert.php:200
 msgid "— entité ##vulnwatch.entity##"
 msgstr "— entity ##vulnwatch.entity##"
 
@@ -2621,3 +2617,21 @@ msgid ""
 msgstr ""
 "computers switched off, removed or archived: they no longer produce alerts "
 "and are listed separately below"
+
+#: src/Ui.php:212
+msgid "%d exploitée(s)"
+msgstr "%d exploited"
+
+#: src/Ui.php:211
+msgid "+ %d autre CVE"
+msgid_plural "+ %d autres CVE"
+msgstr[0] "+ %d other CVE"
+msgstr[1] "+ %d other CVEs"
+
+#: front/export.php:35
+msgid "Autres CVE de la version"
+msgstr "Other CVEs of the version"
+
+#: front/export.php:35
+msgid "Nombre de CVE"
+msgstr "Number of CVEs"

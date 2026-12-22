@@ -14,12 +14,17 @@ $q = trim((string) ($_GET['q'] ?? ''));
 
 // Résultats par version logicielle (CVE actives dans le périmètre)
 $fcount = [];
-foreach ($DB->request(['SELECT' => ['f.softwareversions_id AS sv', 'f.status', 'f.fixed_version', 'i.plugin_vulnwatch_cves_id AS cid'], 'DISTINCT' => true,
+foreach ($DB->request(['SELECT' => ['i.softwareversions_id AS sv', 'f.status', 'f.fixed_version', 'i.target_version', 'i.cve_list'], 'DISTINCT' => true,
     'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i', 'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
-    'WHERE' => ['i.state' => 'active', Ui::entityCriteria('i')]]) as $r) {
-    $fcount[(int) $r['sv']][$r['status']][(int) $r['cid']] = true;
-    if ($r['fixed_version']) {
-        $fcount[(int) $r['sv']]['fixed'][$r['fixed_version']] = true;
+    'WHERE' => ['i.state' => 'active', 'i.track_key' => ['LIKE', 'sv:%'], Ui::entityCriteria('i')]]) as $r) {
+    foreach (explode(',', (string) $r['cve_list']) as $cid) {
+        if ((int) $cid > 0) {
+            $fcount[(int) $r['sv']][$r['status']][(int) $cid] = true;
+        }
+    }
+    $fv = $r['target_version'] ?: $r['fixed_version'];
+    if ($fv) {
+        $fcount[(int) $r['sv']]['fixed'][$fv] = true;
     }
 }
 
