@@ -17,12 +17,18 @@ final class RunCommand extends AbstractCommand
         $this->setName('plugins:vulnwatch:run');
         $this->setDescription('VulnWatch : exécute la collecte et/ou l\'analyse');
         $this->addOption('optimize', null, InputOption::VALUE_NONE, 'avec --step=purge : rend ensuite l\'espace disque libéré (OPTIMIZE TABLE, la table est bloquée en écriture pendant l\'opération)');
-        $this->addOption('step', 's', InputOption::VALUE_REQUIRED, 'collect, analyze, all ou purge (nettoyage complet des résultats inutiles, à lancer une fois après la mise à jour)', 'all');
+        $this->addOption('step', 's', InputOption::VALUE_REQUIRED, 'collect, analyze, all, maintenance (entretien complet de la base, comme l\'action automatique hebdomadaire) ou purge (résultats inutiles seulement)', 'all');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $step = (string) $input->getOption('step');
+        if ($step === 'maintenance') {
+            $output->writeln('Entretien de la base…');
+            $stats = \GlpiPlugin\Vulnwatch\Maintenance::run(86400, static fn(string $m) => $output->writeln('  ' . $m));
+            $output->writeln(json_encode($stats));
+            return 0;
+        }
         if ($step === 'purge') {
             $output->writeln('Nettoyage des résultats inutiles (non affectés, non évalués sans gravité, versions supprimées, sans rattachement)…');
             $n = \GlpiPlugin\Vulnwatch\Matching\Analyzer::purge(0, static function (int $total, int $last) use ($output): void {

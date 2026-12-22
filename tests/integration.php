@@ -1087,6 +1087,36 @@ check('purge', '« non évalué » d\'une CVE ni exploitée ni critique, sans ra
 $s = analyze();
 check('purge', 'analyse suivante : résultats et alertes inchangés', in_array('established', $fStatus('CVE-2018-10115'), true) && $activeItems('CVE-2024-11477') > 0, $s);
 
+section('Entretien de la base (vulnwatchMaintenance)');
+$anyItem = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['state' => 'active'], 'LIMIT' => 1])->current();
+$mk = static function (array $extra) use ($DB, $anyItem): int {
+    $row = array_intersect_key($anyItem, array_flip(['plugin_vulnwatch_findings_id', 'plugin_vulnwatch_cves_id', 'itemtype', 'entities_id']));
+    $DB->insert('glpi_plugin_vulnwatch_findings_items', $row + $extra + ['items_id' => 900000 + random_int(1, 99999), 'state' => 'fixed', 'fix_kind' => 'updated',
+        'date_fixed' => date('Y-m-d H:i:s', strtotime('-2 years')), 'date_first_seen' => date('Y-m-d H:i:s', strtotime('-3 years'))]);
+    return (int) $DB->insertId();
+};
+$oldFixed = $mk([]);
+$withException = $mk(['plugin_vulnwatch_exceptions_id' => 999999]);
+$recent = $mk(['date_fixed' => date('Y-m-d H:i:s', strtotime('-2 months'))]);
+$DB->insert('glpi_plugin_vulnwatch_alerts', ['entities_id' => 0, 'type' => 'new_p1', 'dedup_key' => 'test|old', 'plugin_vulnwatch_findings_items_id' => $oldFixed,
+    'date_creation' => date('Y-m-d H:i:s', strtotime('-1 year')), 'date_notified' => date('Y-m-d H:i:s', strtotime('-1 year'))]);
+$oldAlert = (int) $DB->insertId();
+$DB->insert('glpi_plugin_vulnwatch_alerts', ['entities_id' => 0, 'type' => 'new_p1', 'dedup_key' => 'test|active', 'plugin_vulnwatch_findings_items_id' => (int) $anyItem['id'],
+    'date_creation' => date('Y-m-d H:i:s', strtotime('-1 year')), 'date_notified' => date('Y-m-d H:i:s', strtotime('-1 year'))]);
+$activeAlert = (int) $DB->insertId();
+$exists = static fn(string $t, int $id) => $DB->request(['FROM' => $t, 'WHERE' => ['id' => $id]])->current() !== null;
+$st = \GlpiPlugin\Vulnwatch\Maintenance::run(600);
+check('maint', 'historique clos de plus de 13 mois effacé', !$exists('glpi_plugin_vulnwatch_findings_items', $oldFixed), $st);
+check('maint', 'historique récent gardé', $exists('glpi_plugin_vulnwatch_findings_items', $recent));
+check('maint', 'rattachement portant une acceptation de risque gardé', $exists('glpi_plugin_vulnwatch_findings_items', $withException));
+check('maint', 'alerte ancienne d\'une vulnérabilité close effacée', !$exists('glpi_plugin_vulnwatch_alerts', $oldAlert));
+check('maint', 'alerte d\'une vulnérabilité toujours active gardée (pas de nouvel envoi)', $exists('glpi_plugin_vulnwatch_alerts', $activeAlert));
+check('maint', 'tailles des tables lues', count(\GlpiPlugin\Vulnwatch\Maintenance::sizes()) >= 15);
+check('maint', 'action automatique hebdomadaire de nuit enregistrée', (int) ($DB->request(['FROM' => 'glpi_crontasks', 'WHERE' => ['name' => 'vulnwatchMaintenance']])->current()['frequency'] ?? 0) === WEEK_TIMESTAMP);
+$DB->delete('glpi_plugin_vulnwatch_findings_items', ['id' => [$withException, $recent]]);
+$DB->delete('glpi_plugin_vulnwatch_alerts', ['id' => $activeAlert]);
+check('maint', 'résultats et alertes de l\'analyse inchangés après l\'entretien', in_array('established', $fStatus('CVE-2018-10115'), true) && $activeItems('CVE-2024-11477') > 0);
+
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";
 file_put_contents(__DIR__ . '/integration-results.json', json_encode(['date' => date('c'), 'glpi' => GLPI_VERSION, 'pass' => $pass, 'fail' => $fail, 'results' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));

@@ -33,6 +33,15 @@ final class Config
         'analyze_last_run'     => '',   // date de la dernière analyse (affichée « évalué le »)
         'run_request_collect'  => '',   // demande manuelle (bouton), prise par vulnwatchVerify
         'run_request_analyze'  => '',
+        'run_request_maintenance' => '',
+        // Entretien de la base (action vulnwatchMaintenance, chaque semaine la nuit)
+        'retention_history_months'   => '13',  // historique clos des actifs (corrigé, désinstallé…) ; 13 mois = statistiques sur 12 mois justes
+        'retention_alerts_months'    => '6',   // alertes déjà envoyées, rattachement plus actif
+        'retention_bulletins_months' => '12',  // bulletins de veille traités
+        'retention_logs_months'      => '36',  // journal des décisions
+        'maintenance_optimize'       => '1',   // reconstruire les tables pour rendre la place disque
+        'maintenance_last_run'       => '',
+        'maintenance_last_stats'     => '',
         'kev_last_error'       => '',
         // EPSS (FIRST) : probabilité d'exploitation à 30 jours, par lot de 100 CVE (identifiants seulement)
         'epss_enabled'         => '1',

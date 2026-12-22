@@ -210,7 +210,7 @@ msgstr ""
 "opinion is not a decision: the mapping stays proposed or automatic until a "
 "person validates or rejects it here."
 
-#: src/Cron.php:78
+#: src/Cron.php:81
 msgid "Budget par connecteur"
 msgstr "Budget per connector"
 
@@ -243,7 +243,7 @@ msgstr "Choose a VulnWatch export file (.json)."
 msgid "Cochez au moins une ligne."
 msgstr "Tick at least one row."
 
-#: src/Cron.php:78
+#: src/Cron.php:81
 msgid "Collecte des sources de vulnérabilités"
 msgstr "Collection of vulnerability sources"
 
@@ -255,11 +255,11 @@ msgstr "Confidence"
 msgid "Configuration"
 msgstr "Configuration"
 
-#: front/config.php:65
+#: front/config.php:74
 msgid "Configuration VulnWatch"
 msgstr "VulnWatch configuration"
 
-#: front/config.php:49
+#: front/config.php:53
 msgid "Configuration enregistrée."
 msgstr "Configuration saved."
 
@@ -531,11 +531,11 @@ msgstr ""
 "Inventory requested from %1$d asset(s). Results will be up to date after the"
 " next analysis."
 
-#: front/config.php:129
+#: front/config.php:161
 msgid "Lancer l'analyse maintenant"
 msgstr "Run the analysis now"
 
-#: front/config.php:128
+#: front/config.php:160
 msgid "Lancer la collecte maintenant"
 msgstr "Run the collection now"
 
@@ -713,7 +713,7 @@ msgstr "Why"
 msgid "Priorité"
 msgstr "Priority"
 
-#: src/Cron.php:79
+#: src/Cron.php:82
 msgid "Rapprochement inventaire / vulnérabilités"
 msgstr "Inventory / vulnerability matching"
 
@@ -991,7 +991,7 @@ msgstr "Automatic check switched off in the VulnWatch configuration."
 msgid "Vérification de la campagne"
 msgstr "Campaign check"
 
-#: src/Cron.php:80
+#: src/Cron.php:83
 msgid "Vérification des campagnes résolues (inventaire forcé)"
 msgstr "Check of solved campaigns (forced inventory)"
 
@@ -1123,7 +1123,7 @@ msgstr ", percentile %d"
 msgid "Actifs"
 msgstr "Assets"
 
-#: front/config.php:139 front/review.php:55
+#: front/config.php:172 front/review.php:55
 msgid "Action"
 msgstr "Action"
 
@@ -1191,7 +1191,7 @@ msgstr "Fixed"
 msgid "Corrigées (12 mois)"
 msgstr "Fixed (12 months)"
 
-#: front/config.php:139 front/review.php:55
+#: front/config.php:172 front/review.php:55
 msgid "Date"
 msgstr "Date"
 
@@ -1215,7 +1215,7 @@ msgstr "Declaration expired (more than %d days): to confirm again"
 msgid "Détail"
 msgstr "Detail"
 
-#: front/config.php:139
+#: front/config.php:172
 msgid "Détails"
 msgstr "Details"
 
@@ -1332,7 +1332,7 @@ msgstr "Not comparable"
 msgid "Nouvelles"
 msgstr "New"
 
-#: front/config.php:139
+#: front/config.php:172
 msgid "Objet"
 msgstr "Object"
 
@@ -1415,7 +1415,7 @@ msgid ""
 msgstr ""
 "Test passed: format %s, \"%s\", %d item(s), %d CVE mention(s). Examples: %s"
 
-#: front/config.php:139
+#: front/config.php:172
 msgid "Utilisateur"
 msgstr "User"
 
@@ -1662,7 +1662,7 @@ msgstr "Include sub-entities"
 msgid "Inclure les « non évalués »"
 msgstr "Include \"not evaluated\""
 
-#: front/config.php:139
+#: front/config.php:172
 msgid "Journal des décisions"
 msgstr "Decision log"
 
@@ -1910,11 +1910,11 @@ msgstr "%d entities"
 msgid "%s j"
 msgstr "%s d"
 
-#: front/config.php:90
+#: front/config.php:99
 msgid "(%d aujourd'hui)"
 msgstr "(%d today)"
 
-#: front/config.php:89
+#: front/config.php:98
 msgid "(%d produits, liste figée, la même pour tous)"
 msgstr "(%d products, fixed list, the same for everyone)"
 
@@ -2048,7 +2048,7 @@ msgstr "NVD – CVEs by product"
 msgid "Ouvertes / nouvelles / corrigées"
 msgstr "Open / new / fixed"
 
-#: front/config.php:84
+#: front/config.php:93
 msgid ""
 "Signale les systèmes et logiciels qui ne reçoivent plus de correctifs "
 "(Windows 10, Java 8, PHP 7.4…). Liste figée de %d produits, la même pour "
@@ -2090,63 +2090,63 @@ msgstr "new"
 msgid "ouvertes"
 msgstr "open"
 
-#: front/config.php:90
+#: front/config.php:99
 msgid "(sans version, machine ni entité)"
 msgstr "(no version, computer or entity)"
 
-#: front/config.php:89
+#: front/config.php:98
 msgid ", mais ne couvre que ces produits"
 msgstr ", but only covers these products"
 
-#: front/config.php:121
+#: front/config.php:153
 msgid "Alertes"
 msgstr "Alerts"
 
-#: front/config.php:102
+#: front/config.php:111
 msgid "Analyse"
 msgstr "Analysis"
 
-#: front/config.php:113
+#: front/config.php:122
 msgid "Attente maximale des inventaires (minutes)"
 msgstr "Maximum wait for inventories (minutes)"
 
-#: front/config.php:97
+#: front/config.php:106
 msgid "Avis des distributions Linux (Debian, Ubuntu, Red Hat et dérivées)"
 msgstr ""
 "Linux distribution advisories (Debian, Ubuntu, Red Hat and derivatives)"
 
-#: front/config.php:100
+#: front/config.php:109
 msgid "Bulletins Microsoft : correctifs de Windows (build corrigé, KB)"
 msgstr "Microsoft advisories: Windows fixes (fixed build, KB)"
 
-#: front/config.php:82
+#: front/config.php:91
 msgid "CISA KEV activé"
 msgstr "CISA KEV enabled"
 
-#: front/config.php:79
+#: front/config.php:88
 msgid "CVE citées par les flux ou ajoutées (par identifiant)"
 msgstr "CVEs cited by the feeds or added (by ID)"
 
-#: front/config.php:95
+#: front/config.php:104
 msgid ""
 "CVE.org (éditeur/CNA et CISA Vulnrichment) quand la NVD n'a pas encore "
 "analysé"
 msgstr ""
 "CVE.org (vendor/CNA and CISA Vulnrichment) when the NVD has not analysed yet"
 
-#: front/config.php:78
+#: front/config.php:87
 msgid "Clé d'API NVD (facultative, augmente le débit)"
 msgstr "NVD API key (optional, raises the rate limit)"
 
-#: front/config.php:112
+#: front/config.php:121
 msgid "Correction déclarée : durée maximale (jours)"
 msgstr "Declared fix: maximum lifetime (days)"
 
-#: front/config.php:111
+#: front/config.php:120
 msgid "Correction déclarée : validation par une seconde personne"
 msgstr "Declared fix: validation by a second person"
 
-#: front/config.php:106
+#: front/config.php:115
 msgid ""
 "Côté agent : serveur HTTP actif (port 62354 par défaut), joignable depuis le"
 " serveur GLPI, et adresse du serveur GLPI dans httpd-trust."
@@ -2154,7 +2154,7 @@ msgstr ""
 "Agent side: HTTP server enabled (port 62354 by default), reachable from the "
 "GLPI server, and the GLPI server address in httpd-trust."
 
-#: front/config.php:124
+#: front/config.php:156
 msgid ""
 "Destinataires par défaut : administrateur GLPI, administrateur de l'entité "
 "et profils qui configurent VulnWatch ; modèle « VulnWatch – alertes ». Aucun"
@@ -2164,31 +2164,31 @@ msgstr ""
 "that configure VulnWatch; template \"VulnWatch – alertes\". No ticket is "
 "created."
 
-#: front/config.php:89
+#: front/config.php:98
 msgid "Dictionnaire du plugin"
 msgstr "Plugin dictionary"
 
-#: front/config.php:133
+#: front/config.php:166
 msgid "Données transmises à l'extérieur"
 msgstr "Data sent outside"
 
-#: front/config.php:115
+#: front/config.php:124
 msgid "Délai maximal (s)"
 msgstr "Maximum time (s)"
 
-#: front/config.php:93
+#: front/config.php:102
 msgid "EPSS (FIRST) : probabilité d'exploitation"
 msgstr "EPSS (FIRST): exploitation probability"
 
-#: front/config.php:84
+#: front/config.php:93
 msgid "Fins de vie (endoflife.date)"
 msgstr "End of life (endoflife.date)"
 
-#: front/config.php:103
+#: front/config.php:112
 msgid "Inventaire considéré comme ancien après (jours)"
 msgstr "Inventory considered old after (days)"
 
-#: front/config.php:133
+#: front/config.php:166
 msgid ""
 "Le rapprochement est entièrement local : aucun nom de logiciel, version, "
 "machine ou entité n'est transmis."
@@ -2196,25 +2196,25 @@ msgstr ""
 "Matching is fully local: no software name, version, computer or entity is "
 "sent."
 
-#: front/config.php:125
+#: front/config.php:157
 msgid ""
 "Les notifications GLPI doivent être activées (Configuration > "
 "Notifications)."
 msgstr "GLPI notifications must be enabled (Setup > Notifications)."
 
-#: front/config.php:81
+#: front/config.php:90
 msgid "Lot NVD par exécution"
 msgstr "NVD batch per run"
 
-#: front/config.php:79
+#: front/config.php:88
 msgid "Mode NVD"
 msgstr "NVD mode"
 
-#: front/config.php:77
+#: front/config.php:86
 msgid "NVD activée"
 msgstr "NVD enabled"
 
-#: front/config.php:122
+#: front/config.php:154
 msgid ""
 "Nouvelle P1, entrée d'une CVE du parc au catalogue KEV, régression et "
 "acceptation de risque échue sont envoyées par les notifications GLPI "
@@ -2225,11 +2225,11 @@ msgstr ""
 "risk acceptance are sent through GLPI notifications (email and/or in-app "
 "notification), grouped by entity at each analysis."
 
-#: front/config.php:107
+#: front/config.php:116
 msgid "Nécessite l'action automatique vulnwatchVerify (toutes les 2 minutes)."
 msgstr "Requires the vulnwatchVerify automatic action (every 2 minutes)."
 
-#: front/config.php:87
+#: front/config.php:96
 msgid ""
 "Part des produits plutôt que de l'actualité : une vieille faille que "
 "personne ne cite remonte quand même. Une clé d'API NVD est vivement "
@@ -2238,27 +2238,27 @@ msgstr ""
 "Starts from the products rather than the news: an old flaw nobody mentions "
 "still shows up. An NVD API key is strongly advised."
 
-#: front/config.php:117
+#: front/config.php:126
 msgid "Ports autorisés"
 msgstr "Allowed ports"
 
-#: front/config.php:109
+#: front/config.php:118
 msgid "Ports d'agent autorisés"
 msgstr "Allowed agent ports"
 
-#: front/config.php:88
+#: front/config.php:97
 msgid "Produits interrogés"
 msgstr "Products queried"
 
-#: front/config.php:90
+#: front/config.php:99
 msgid "Produits reconnus dans le parc"
 msgstr "Products recognised in the inventory"
 
-#: front/config.php:119
+#: front/config.php:128
 msgid "Proxy sortant (facultatif)"
 msgstr "Outbound proxy (optional)"
 
-#: front/config.php:105
+#: front/config.php:114
 msgid ""
 "Quand un ticket de campagne passe en « Résolu », VulnWatch demande un "
 "inventaire immédiat aux agents des postes concernés (comme le bouton « "
@@ -2271,71 +2271,71 @@ msgstr ""
 "everything is fixed or sets it back in progress with the list of what is "
 "left."
 
-#: front/config.php:91
+#: front/config.php:100
 msgid "Rafraîchissement par produit (jours)"
 msgstr "Refresh per product (days)"
 
-#: front/config.php:110
+#: front/config.php:119
 msgid "Réseaux des postes (CIDR, un par ligne)"
 msgstr "Computer networks (CIDR, one per line)"
 
-#: front/config.php:76
+#: front/config.php:85
 msgid "Sources"
 msgstr "Sources"
 
-#: front/config.php:118
+#: front/config.php:127
 msgid "Sources internes explicitement autorisées"
 msgstr "Explicitly allowed internal sources"
 
-#: front/config.php:83
+#: front/config.php:92
 msgid "Suivre toutes les CVE KEV (pas seulement celles déjà connues)"
 msgstr "Track all KEV CVEs (not only the ones already known)"
 
-#: front/config.php:114
+#: front/config.php:123
 msgid "Sécurité des récupérations"
 msgstr "Fetch security"
 
-#: front/config.php:116
+#: front/config.php:125
 msgid "Taille maximale (octets)"
 msgstr "Maximum size (bytes)"
 
-#: front/config.php:87
+#: front/config.php:96
 msgid "Toutes les CVE des produits suivis"
 msgstr "All CVEs of the tracked products"
 
-#: front/config.php:79
+#: front/config.php:88
 msgid "Toutes les CVE modifiées (par dates)"
 msgstr "All modified CVEs (by date)"
 
-#: front/config.php:96
+#: front/config.php:105
 msgid "URL de l'API CVE Services"
 msgstr "CVE Services API URL"
 
-#: front/config.php:94
+#: front/config.php:103
 msgid "URL de l'API EPSS"
 msgstr "EPSS API URL"
 
-#: front/config.php:80
+#: front/config.php:89
 msgid "URL de l'API NVD (miroir interne possible)"
 msgstr "NVD API URL (an internal mirror is possible)"
 
-#: front/config.php:98
+#: front/config.php:107
 msgid "URL de l'API OSV (Debian, Ubuntu)"
 msgstr "OSV API URL (Debian, Ubuntu)"
 
-#: front/config.php:99
+#: front/config.php:108
 msgid "URL de l'API Red Hat Security Data"
 msgstr "Red Hat Security Data API URL"
 
-#: front/config.php:101
+#: front/config.php:110
 msgid "URL des avis CSAF Microsoft"
 msgstr "Microsoft CSAF advisories URL"
 
-#: front/config.php:92
+#: front/config.php:101
 msgid "URL du catalogue KEV"
 msgstr "KEV catalogue URL"
 
-#: front/config.php:110
+#: front/config.php:119
 msgid ""
 "VulnWatch n'appelle un agent que si son IP est dans ces réseaux ; jamais de "
 "lien local ni de proxy"
@@ -2343,19 +2343,19 @@ msgstr ""
 "VulnWatch only calls an agent if its IP is in these networks; never link-"
 "local nor through a proxy"
 
-#: front/config.php:104
+#: front/config.php:113
 msgid "Vérification des campagnes"
 msgstr "Campaign checks"
 
-#: front/config.php:108
+#: front/config.php:117
 msgid "Vérifier les tickets de campagne au passage en « Résolu »"
 msgstr "Check campaign tickets when set to \"Solved\""
 
-#: front/config.php:135
+#: front/config.php:168
 msgid "activé"
 msgstr "enabled"
 
-#: front/config.php:119
+#: front/config.php:128
 msgid ""
 "chiffré en base ; avec un proxy, c'est lui qui résout les noms : la "
 "protection contre le DNS rebinding ne s'applique plus"
@@ -2363,31 +2363,31 @@ msgstr ""
 "encrypted in the database; with a proxy, the proxy resolves names: the DNS "
 "rebinding protection no longer applies"
 
-#: front/config.php:90
+#: front/config.php:99
 msgid "couvre tout ce qui est reconnu, mais"
 msgstr "covers everything recognised, but"
 
-#: front/config.php:82
+#: front/config.php:91
 msgid "dernière synchro :"
 msgstr "last sync:"
 
-#: front/config.php:135
+#: front/config.php:168
 msgid "désactivé"
 msgstr "disabled"
 
-#: front/config.php:100
+#: front/config.php:109
 msgid ""
 "interrogés seulement pour les CVE Windows et si des postes Windows sont "
 "inventoriés"
 msgstr ""
 "queried only for Windows CVEs and if Windows computers are inventoried"
 
-#: front/config.php:97
+#: front/config.php:106
 msgid ""
 "interrogés seulement pour les distributions présentes dans l'inventaire"
 msgstr "queried only for the distributions found in the inventory"
 
-#: front/config.php:109
+#: front/config.php:118
 msgid ""
 "l'adresse et le port d'un agent viennent du poste lui-même : VulnWatch "
 "n'appelle que ces ports"
@@ -2395,26 +2395,26 @@ msgstr ""
 "an agent's address and port come from the computer itself: VulnWatch only "
 "calls these ports"
 
-#: front/config.php:90
+#: front/config.php:99
 msgid "la NVD reçoit la liste de ces produits"
 msgstr "the NVD receives the list of these products"
 
-#: front/config.php:89
+#: front/config.php:98
 msgid "ne révèle rien de votre parc"
 msgstr "reveals nothing about your inventory"
 
-#: front/config.php:123
+#: front/config.php:155
 msgid "notifications GLPI"
 msgstr "GLPI notifications"
 
-#: front/config.php:113
+#: front/config.php:122
 msgid ""
 "passé ce délai, les postes sans nouvel inventaire comptent comme non "
 "vérifiés"
 msgstr ""
 "after this delay, computers without a new inventory count as not checked"
 
-#: front/config.php:118
+#: front/config.php:127
 msgid ""
 "un nom d'hôte, une IP ou un CIDR par ligne ; tout le reste du réseau interne"
 " est refusé (SSRF)"
@@ -2426,11 +2426,11 @@ msgstr ""
 msgid "Ouvert"
 msgstr "Open"
 
-#: front/config.php:59
+#: front/config.php:68
 msgid "Sur un très gros parc : php bin/console plugins:vulnwatch:run"
 msgstr "For a very large inventory: php bin/console plugins:vulnwatch:run"
 
-#: front/config.php:57
+#: front/config.php:66
 msgid ""
 "Analyse demandée : elle démarre dans les 2 minutes (action automatique "
 "vulnwatchVerify), même en journée. Résultat dans le journal vulnwatch.log."
@@ -2438,7 +2438,7 @@ msgstr ""
 "Analysis requested: it starts within 2 minutes (vulnwatchVerify automatic "
 "action), even during the day. Result in the vulnwatch.log file."
 
-#: front/config.php:58
+#: front/config.php:67
 msgid ""
 "Collecte demandée : elle démarre dans les 2 minutes (action automatique "
 "vulnwatchVerify)."
@@ -2446,7 +2446,7 @@ msgstr ""
 "Collection requested: it starts within 2 minutes (vulnwatchVerify automatic "
 "action)."
 
-#: front/config.php:55
+#: front/config.php:57 front/config.php:64
 msgid ""
 "L'action automatique vulnwatchVerify, qui prend en charge les demandes "
 "manuelles, est désactivée : activez-la dans Configuration > Actions "
@@ -2464,3 +2464,106 @@ msgstr[1] "%d CVEs"
 #: src/AssetTab.php:91 src/AssetTab.php:172
 msgid "%d logiciels ou versions"
 msgstr "%d software or versions"
+
+#: front/config.php:135
+msgid "Alertes envoyées gardées (mois)"
+msgstr "Sent alerts kept (months)"
+
+#: front/config.php:136
+msgid "Bulletins de veille traités gardés (mois)"
+msgstr "Handled advisories kept (months)"
+
+#: front/config.php:132
+msgid ""
+"Chaque semaine, la nuit (action automatique vulnwatchMaintenance), VulnWatch"
+" supprime les résultats inutiles et l'historique ancien, puis reconstruit "
+"les tables où beaucoup de place s'est libérée : supprimer des lignes ne "
+"réduit pas les fichiers de la base, seule la reconstruction le fait."
+msgstr ""
+"Every week, at night (vulnwatchMaintenance automatic action), VulnWatch "
+"deletes useless results and old history, then rebuilds the tables where a "
+"lot of space has been freed: deleting rows does not shrink the database "
+"files, only rebuilding does."
+
+#: front/config.php:145
+msgid "Données (Mo)"
+msgstr "Data (MB)"
+
+#: front/config.php:131
+msgid "Entretien de la base"
+msgstr "Database maintenance"
+
+#: src/Cron.php:84
+msgid ""
+"Entretien de la base (résultats inutiles, historique ancien, place disque)"
+msgstr "Database maintenance (useless results, old history, disk space)"
+
+#: front/config.php:58
+msgid ""
+"Entretien demandé : il démarre dans les 2 minutes. La reconstruction d'une "
+"table la bloque en écriture quelques minutes : à éviter en pleine journée "
+"sur un gros parc."
+msgstr ""
+"Maintenance requested: it starts within 2 minutes. Rebuilding a table write-"
+"locks it for a few minutes: avoid it in the middle of the day on a large "
+"inventory."
+
+#: front/config.php:134
+msgid "Historique clos des actifs (corrigé, désinstallé…) gardé (mois)"
+msgstr "Closed asset history (fixed, uninstalled…) kept (months)"
+
+#: front/config.php:145
+msgid "Index (Mo)"
+msgstr "Index (MB)"
+
+#: front/config.php:137
+msgid "Journal des décisions gardé (mois)"
+msgstr "Decision log kept (months)"
+
+#: front/config.php:162
+msgid "Lancer l'entretien maintenant"
+msgstr "Run the maintenance now"
+
+#: front/config.php:145
+msgid "Libre (Mo)"
+msgstr "Free (MB)"
+
+#: front/config.php:145
+msgid "Lignes (environ)"
+msgstr "Rows (approx.)"
+
+#: front/config.php:138
+msgid "Rendre la place disque (reconstruction des tables)"
+msgstr "Give back disk space (table rebuild)"
+
+#: front/config.php:145
+msgid "Table"
+msgstr "Table"
+
+#: front/config.php:143
+msgid "Taille actuelle : %1$s Mo, dont %2$s Mo récupérables"
+msgstr "Current size: %1$s MB, of which %2$s MB can be reclaimed"
+
+#: front/config.php:134
+msgid ""
+"au moins 13 pour des statistiques justes sur 12 mois ; les acceptations de "
+"risque ne sont jamais effacées"
+msgstr ""
+"at least 13 for accurate 12-month statistics; risk acceptances are never "
+"deleted"
+
+#: front/config.php:144
+msgid "dernier entretien : %s"
+msgstr "last maintenance: %s"
+
+#: front/config.php:135
+msgid "seulement quand la vulnérabilité n'est plus active sur l'actif"
+msgstr "only when the vulnerability is no longer active on the asset"
+
+#: front/config.php:138
+msgid ""
+"seulement si au moins 50 Mo et 20 % de la table sont libres ; la table est "
+"bloquée en écriture pendant la reconstruction"
+msgstr ""
+"only if at least 50 MB and 20 % of the table are free; the table is write-"
+"locked during the rebuild"

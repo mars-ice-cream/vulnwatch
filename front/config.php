@@ -16,7 +16,7 @@ if (!empty($_POST)) {
         $in = array_intersect_key($_POST, Config::DEFAULTS);
         unset($in['official_feeds_seeded'], $in['nvd_last_sync'], $in['nvd_incr_window_end'], $in['nvd_incr_index'], $in['kev_last_sync'], $in['kev_last_error'],
             $in['epss_last_error'], $in['alerts_initialized'], $in['secrets_encrypted']);
-        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'eol_enabled', 'nvd_product_scan', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled', 'attest_require_validation'] as $b) {
+        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'eol_enabled', 'nvd_product_scan', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled', 'attest_require_validation', 'maintenance_optimize'] as $b) {
             $in[$b] = !empty($_POST[$b]) ? '1' : '0';
         }
         foreach (Config::SECRETS as $secret) {
@@ -30,6 +30,10 @@ if (!empty($_POST)) {
         $in['nvd_product_refresh_days'] = (string) max(1, min(90, (int) ($in['nvd_product_refresh_days'] ?? 7)));
         $in['verify_timeout'] = (string) max(5, min(1440, (int) ($in['verify_timeout'] ?? 120)));
         $in['attest_max_days'] = (string) max(1, min(365, (int) ($in['attest_max_days'] ?? 90)));
+        foreach (['retention_history_months' => [3, 120, 13], 'retention_alerts_months' => [1, 120, 6], 'retention_bulletins_months' => [1, 120, 12], 'retention_logs_months' => [6, 240, 36]] as $k => [$lo, $hi, $def]) {
+            $in[$k] = (string) max($lo, min($hi, (int) ($in[$k] ?? $def)));
+        }
+        unset($in['maintenance_last_run'], $in['maintenance_last_stats'], $in['run_request_collect'], $in['run_request_analyze'], $in['run_request_maintenance'], $in['analyze_last_run']);
         $in['verify_agent_ports'] = implode(',', array_unique(array_filter(array_map('intval', preg_split('/[\s,;]+/', (string) ($in['verify_agent_ports'] ?? '62354')) ?: []), static fn($p) => $p > 0 && $p < 65536))) ?: '62354';
         // Réseaux d'agents : CIDR valides uniquement ; « 0.0.0.0/0 » et « ::/0 » refusés (tout Internet)
         $nets = [];
@@ -47,6 +51,11 @@ if (!empty($_POST)) {
         Config::set($in);
         Logger::decision('config_update', 'config', 0, array_diff_key($in, array_flip(Config::SECRETS)));
         Session::addMessageAfterRedirect(__('Configuration enregistrée.', 'vulnwatch'));
+    } elseif (isset($_POST['run_maintenance'])) {
+        $state = Cron::requestRun('maintenance');
+        Session::addMessageAfterRedirect(htmlescape($state === \CronTask::STATE_DISABLE || $state === null
+            ? __("L'action automatique vulnwatchVerify, qui prend en charge les demandes manuelles, est désactivée : activez-la dans Configuration > Actions automatiques.", 'vulnwatch')
+            : __("Entretien demandé : il démarre dans les 2 minutes. La reconstruction d'une table la bloque en écriture quelques minutes : à éviter en pleine journée sur un gros parc.", 'vulnwatch')));
     } elseif (isset($_POST['run_collect']) || isset($_POST['run_analyze'])) {
         // Jamais dans la requête web : programmé pour le prochain passage du cron de GLPI
         $analyze = isset($_POST['run_analyze']);
@@ -118,6 +127,29 @@ echo $row($t('Ports autorisés'), $txt('http_allowed_ports'));
 echo $row($t('Sources internes explicitement autorisées'), "<textarea class='form-control' name='http_internal_allowlist' rows='3'>{$v('http_internal_allowlist')}</textarea>", $hint("un nom d'hôte, une IP ou un CIDR par ligne ; tout le reste du réseau interne est refusé (SSRF)"));
 echo $row($t('Proxy sortant (facultatif)'), $masked('http_proxy', 'http://proxy:3128'), $hint("chiffré en base ; avec un proxy, c'est lui qui résout les noms : la protection contre le DNS rebinding ne s'applique plus"));
 echo '</table>';
+// Entretien de la base
+echo '<h3>' . $t('Entretien de la base') . "</h3><p class='small'>"
+    . $t("Chaque semaine, la nuit (action automatique vulnwatchMaintenance), VulnWatch supprime les résultats inutiles et l'historique ancien, puis reconstruit les tables où beaucoup de place s'est libérée : supprimer des lignes ne réduit pas les fichiers de la base, seule la reconstruction le fait.") . '</p>';
+echo "<table class='table table-sm w-auto'>";
+echo $row($t("Historique clos des actifs (corrigé, désinstallé…) gardé (mois)"), $txt('retention_history_months', 'number'), $hint("au moins 13 pour des statistiques justes sur 12 mois ; les acceptations de risque ne sont jamais effacées"));
+echo $row($t('Alertes envoyées gardées (mois)'), $txt('retention_alerts_months', 'number'), $hint("seulement quand la vulnérabilité n'est plus active sur l'actif"));
+echo $row($t('Bulletins de veille traités gardés (mois)'), $txt('retention_bulletins_months', 'number'));
+echo $row($t('Journal des décisions gardé (mois)'), $txt('retention_logs_months', 'number'));
+echo $row($t('Rendre la place disque (reconstruction des tables)'), $box('maintenance_optimize'), $hint('seulement si au moins 50 Mo et 20 % de la table sont libres ; la table est bloquée en écriture pendant la reconstruction'));
+echo '</table>';
+$sizes = \GlpiPlugin\Vulnwatch\Maintenance::sizes();
+$tot = array_sum(array_map(static fn($x) => $x['data_mb'] + $x['index_mb'], $sizes));
+$free = array_sum(array_column($sizes, 'free_mb'));
+echo "<details class='mb-3'><summary>" . Ui::e(sprintf(__('Taille actuelle : %1$s Mo, dont %2$s Mo récupérables', 'vulnwatch'), number_format($tot, 0, ',', ' '), number_format($free, 0, ',', ' ')))
+    . (Config::get('maintenance_last_run') !== '' ? ' — ' . Ui::e(sprintf(__('dernier entretien : %s', 'vulnwatch'), Html::convDateTime(Config::get('maintenance_last_run')))) : '') . '</summary>';
+echo "<table class='table table-sm w-auto small'><thead><tr><th>" . $t('Table') . '</th><th>' . $t('Lignes (environ)') . '</th><th>' . $t('Données (Mo)') . '</th><th>' . $t('Index (Mo)') . '</th><th>' . $t('Libre (Mo)') . '</th></tr></thead><tbody>';
+foreach ($sizes as $sz) {
+    if ($sz['data_mb'] + $sz['index_mb'] + $sz['free_mb'] < 0.5) {
+        continue;
+    }
+    echo '<tr><td>' . Ui::e(substr($sz['table'], strlen(\GlpiPlugin\Vulnwatch\Maintenance::TABLES_PREFIX))) . '</td><td>' . number_format($sz['rows'], 0, ',', ' ') . '</td><td>' . $sz['data_mb'] . '</td><td>' . $sz['index_mb'] . '</td><td>' . $sz['free_mb'] . '</td></tr>';
+}
+echo '</tbody></table></details>';
 echo '<h3>' . $t('Alertes') . "</h3><p class='small'>"
     . $t("Nouvelle P1, entrée d'une CVE du parc au catalogue KEV, régression et acceptation de risque échue sont envoyées par les notifications GLPI (courriel et/ou notification dans GLPI), regroupées par entité à chaque analyse.")
     . " <a href='" . Ui::e(Notification::getSearchURL()) . "'>" . $t('notifications GLPI') . '</a>. '
@@ -126,7 +158,8 @@ echo '<h3>' . $t('Alertes') . "</h3><p class='small'>"
 if ($canEdit) {
     echo Html::submit(_sx('button', 'Save'), ['name' => 'save_config', 'class' => 'btn btn-primary']) . ' ';
     echo Html::submit(__('Lancer la collecte maintenant', 'vulnwatch'), ['name' => 'run_collect', 'class' => 'btn btn-outline-secondary']) . ' ';
-    echo Html::submit(__('Lancer l\'analyse maintenant', 'vulnwatch'), ['name' => 'run_analyze', 'class' => 'btn btn-outline-secondary']);
+    echo Html::submit(__('Lancer l\'analyse maintenant', 'vulnwatch'), ['name' => 'run_analyze', 'class' => 'btn btn-outline-secondary']) . ' ';
+    echo Html::submit(__('Lancer l\'entretien maintenant', 'vulnwatch'), ['name' => 'run_maintenance', 'class' => 'btn btn-outline-secondary']);
 }
 Html::closeForm();
 

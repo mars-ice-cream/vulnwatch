@@ -36,6 +36,9 @@ final class Cron extends \CommonGLPI
         global $DB;
         $DB->update('glpi_crontasks', ['frequency' => DAY_TIMESTAMP, 'hourmin' => 22, 'hourmax' => 6],
             ['itemtype' => self::class, 'name' => 'vulnwatchAnalyze', 'frequency' => HOUR_TIMESTAMP, 'hourmin' => 0, 'hourmax' => 24]);
+        // Entretien de la base : une fois par semaine, la nuit (1 h – 5 h)
+        CronTask::register(self::class, 'vulnwatchMaintenance', WEEK_TIMESTAMP, ['state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
+            'hourmin' => 1, 'hourmax' => 5, 'comment' => 'VulnWatch : entretien de la base (résultats inutiles, historique, place disque)']);
         CronTask::register(self::class, 'vulnwatchVerify', 2 * MINUTE_TIMESTAMP, ['state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
             'comment' => 'VulnWatch : vérification des tickets de campagne passés en « Résolu » (inventaire forcé)']);
     }
@@ -48,7 +51,7 @@ final class Cron extends \CommonGLPI
      */
     public static function requestRun(string $what): ?int
     {
-        Config::set(['run_request_' . ($what === 'collect' ? 'collect' : 'analyze') => date('Y-m-d H:i:s')]);
+        Config::set(['run_request_' . (in_array($what, ['collect', 'maintenance'], true) ? $what : 'analyze') => date('Y-m-d H:i:s')]);
         $task = new CronTask();
         if (!$task->getFromDBbyName(self::class, 'vulnwatchVerify')) {
             return null;
@@ -60,7 +63,7 @@ final class Cron extends \CommonGLPI
     private static function runRequested(): bool
     {
         $done = false;
-        foreach (['collect' => 'cronVulnwatchCollect', 'analyze' => 'cronVulnwatchAnalyze'] as $what => $fn) {
+        foreach (['collect' => 'cronVulnwatchCollect', 'analyze' => 'cronVulnwatchAnalyze', 'maintenance' => 'cronVulnwatchMaintenance'] as $what => $fn) {
             if (Config::get('run_request_' . $what) === '') {
                 continue;
             }
@@ -78,6 +81,7 @@ final class Cron extends \CommonGLPI
             'vulnwatchCollect' => ['description' => __('Collecte des sources de vulnérabilités', 'vulnwatch'), 'parameter' => __('Budget par connecteur', 'vulnwatch')],
             'vulnwatchAnalyze' => ['description' => __('Rapprochement inventaire / vulnérabilités', 'vulnwatch')],
             'vulnwatchVerify' => ['description' => __('Vérification des campagnes résolues (inventaire forcé)', 'vulnwatch')],
+            'vulnwatchMaintenance' => ['description' => __('Entretien de la base (résultats inutiles, historique ancien, place disque)', 'vulnwatch')],
             default => [],
         };
     }
@@ -121,6 +125,14 @@ final class Cron extends \CommonGLPI
         $stats['notified'] = Alert::notifyPending();
         $task?->log(json_encode($stats));
         $task?->addVolume($stats['evaluations']);
+        return 1;
+    }
+
+    public static function cronVulnwatchMaintenance(?CronTask $task = null): int
+    {
+        $stats = Maintenance::run(1800);
+        $task?->log(json_encode($stats));
+        $task?->addVolume((int) $stats['purged_findings'] + (int) $stats['history']);
         return 1;
     }
 
