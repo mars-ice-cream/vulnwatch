@@ -193,7 +193,7 @@ msgid ""
 "automatique tant qu'une personne ne l'a pas validée ou rejetée ici."
 msgstr ""
 
-#: src/Cron.php:54
+#: src/Cron.php:78
 msgid "Budget par connecteur"
 msgstr ""
 
@@ -222,7 +222,7 @@ msgstr ""
 msgid "Cochez au moins une ligne."
 msgstr ""
 
-#: src/Cron.php:54
+#: src/Cron.php:78
 msgid "Collecte des sources de vulnérabilités"
 msgstr ""
 
@@ -656,7 +656,7 @@ msgstr ""
 msgid "Priorité"
 msgstr ""
 
-#: src/Cron.php:55
+#: src/Cron.php:79
 msgid "Rapprochement inventaire / vulnérabilités"
 msgstr ""
 
@@ -916,7 +916,7 @@ msgstr ""
 msgid "Vérification de la campagne"
 msgstr ""
 
-#: src/Cron.php:56
+#: src/Cron.php:80
 msgid "Vérification des campagnes résolues (inventaire forcé)"
 msgstr ""
 
@@ -2282,25 +2282,25 @@ msgstr ""
 msgid "Ouvert"
 msgstr ""
 
+#: front/config.php:59
+msgid "Sur un très gros parc : php bin/console plugins:vulnwatch:run"
+msgstr ""
+
 #: front/config.php:57
 msgid ""
-"Analyse programmée : elle démarre au prochain passage du cron de GLPI (en "
-"général dans la minute). Résultat dans Configuration > Actions automatiques "
-"> vulnwatchAnalyze."
+"Analyse demandée : elle démarre dans les 2 minutes (action automatique "
+"vulnwatchVerify), même en journée. Résultat dans le journal vulnwatch.log."
 msgstr ""
 
 #: front/config.php:58
 msgid ""
-"Collecte programmée : elle démarre au prochain passage du cron de GLPI (en "
-"général dans la minute)."
+"Collecte demandée : elle démarre dans les 2 minutes (action automatique "
+"vulnwatchVerify)."
 msgstr ""
 
 #: front/config.php:55
 msgid ""
-"L'action automatique est désactivée : activez-la dans Configuration > "
-"Actions automatiques."
-msgstr ""
-
-#: front/config.php:59
-msgid "Sur un très gros parc : php bin/console plugins:vulnwatch:run"
+"L'action automatique vulnwatchVerify, qui prend en charge les demandes "
+"manuelles, est désactivée : activez-la dans Configuration > Actions "
+"automatiques."
 msgstr ""

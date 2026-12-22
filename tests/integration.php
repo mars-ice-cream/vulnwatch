@@ -991,6 +991,24 @@ check('verif', 'option désactivée : pas de vérification', Verification::lastF
 Config::set(['verify_enabled' => '1']);
 
 // ---------------------------------------------------------------------------
+section('Analyse : demande manuelle et écritures évitées');
+global $DB;
+$snap = static fn() => iterator_to_array($DB->request(['SELECT' => ['id', 'date_eval'], 'FROM' => 'glpi_plugin_vulnwatch_findings']), false);
+$snapI = static fn() => iterator_to_array($DB->request(['SELECT' => ['id', 'date_last_seen', 'state'], 'FROM' => 'glpi_plugin_vulnwatch_findings_items']), false);
+analyze();
+[$f1, $i1] = [$snap(), $snapI()];
+sleep(1);
+Config::set(['run_request_analyze' => '']);
+check('manual', 'demande manuelle : enregistrée, rien ne tourne dans la page', \GlpiPlugin\Vulnwatch\Cron::requestRun('analyze') !== null && Config::get('run_request_analyze') !== '');
+$before = Config::get('analyze_last_run');
+\GlpiPlugin\Vulnwatch\Cron::cronVulnwatchVerify(null);
+check('manual', 'demande manuelle : exécutée par vulnwatchVerify puis effacée', Config::get('run_request_analyze') === '' && Config::get('analyze_last_run') !== $before, [$before, Config::get('analyze_last_run')]);
+check('perf', 'analyse sans changement : aucun résultat réécrit', $snap() === $f1);
+check('perf', 'analyse sans changement : aucun rattachement réécrit', $snapI() === $i1);
+$freq = $DB->request(['SELECT' => ['frequency', 'hourmin', 'hourmax'], 'FROM' => 'glpi_crontasks', 'WHERE' => ['name' => 'vulnwatchAnalyze']])->current();
+check('perf', 'analyse planifiée une fois par jour, la nuit (22 h – 6 h)', (int) $freq['frequency'] === DAY_TIMESTAMP && (int) $freq['hourmin'] === 22 && (int) $freq['hourmax'] === 6, $freq);
+
+// ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";
 file_put_contents(__DIR__ . '/integration-results.json', json_encode(['date' => date('c'), 'glpi' => GLPI_VERSION, 'pass' => $pass, 'fail' => $fail, 'results' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 exit($fail === 0 ? 0 : 1);

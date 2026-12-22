@@ -11,7 +11,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 
 ### Corrigé
 - **Analyse sur un gros parc** : l'analyse gardait en mémoire tous les résultats d'un logiciel d'un coup (toutes ses versions × toutes les CVE du produit). Avec « toutes les CVE des produits suivis », elle pouvait dépasser 1 Go. Elle traite maintenant une version à la fois : mesuré sur 2 500 postes avec 4 500 critères Firefox, plus de 1 Go avant, environ 300 Mo après.
-- **Boutons « Lancer l'analyse / la collecte maintenant »** : ils ne lancent plus le travail dans la page (limites de 30 s et 128 Mo, d'où l'erreur « Allowed memory size exhausted »), ils le programment pour le prochain passage du cron de GLPI. Le résultat est dans *Configuration > Actions automatiques*.
+- **Durée de l'analyse** : un résultat ou un rattachement qui n'a pas changé n'est plus réécrit (avant, chaque passage remettait au moins une date à jour, ligne par ligne), les rattachements d'un résultat sont lus en une requête, et les écritures restantes sont regroupées en transactions. Mesuré sur 2 500 postes, 40 000 résultats et 680 000 rattachements : une analyse sans changement passe de 291 s à 21 s, et de 486 Mo à 331 Mo.
+- **Boutons « Lancer l'analyse / la collecte maintenant »** : ils ne lancent plus le travail dans la page (limites de 30 s et 128 Mo, d'où l'erreur « Allowed memory size exhausted »). La demande est prise dans les 2 minutes par l'action automatique `vulnwatchVerify`, à toute heure. Résultat dans `vulnwatch.log`.
+- **Analyse une fois par jour, la nuit** (22 h – 6 h) au lieu de toutes les heures. Une installation qui avait gardé l'ancien réglage par défaut passe à la nuit ; un réglage modifié est conservé. La collecte reste toutes les heures.
 - Fins de vie : Windows 10 LTSC Entreprise n'est plus confondu avec LTSC IoT ; Windows Server 2012 R2 est reconnu.
 
 ### Modifié

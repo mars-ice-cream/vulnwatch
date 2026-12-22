@@ -53,10 +53,12 @@ L'installation crée 16 tables `glpi_plugin_vulnwatch_*`, deux droits de profil,
 | Action | Fréquence | Rôle |
 |---|---|---|
 | `vulnwatchCollect` | 1 h | flux, NVD, CVE.org, avis de distributions, KEV, EPSS : chaque connecteur est isolé, l'échec de l'un n'arrête pas les autres |
-| `vulnwatchAnalyze` | 1 h | rapprochement local, suivi des corrections, alertes et notifications |
-| `vulnwatchVerify` | 2 min | vérification des tickets de campagne passés en « Résolu » (inventaire forcé, puis clôture ou réouverture) ; ne fait rien s'il n'y a rien à vérifier |
+| `vulnwatchAnalyze` | 1 jour, entre 22 h et 6 h | rapprochement local, suivi des corrections, fins de vie, alertes et notifications ; seuls les résultats qui changent sont écrits |
+| `vulnwatchVerify` | 2 min | vérification des tickets de campagne passés en « Résolu » (inventaire forcé, puis clôture ou réouverture), et demandes manuelles des boutons « Lancer … maintenant » de la configuration ; ne fait rien s'il n'y a rien à faire |
 
-Commande manuelle : `php bin/console plugins:vulnwatch:run --step=collect|analyze|all`.
+Commande manuelle : `php bin/console plugins:vulnwatch:run --step=collect|analyze|all`. Sur un serveur partagé, la lancer en basse priorité : `nice -n 19 ionice -c3 php bin/console plugins:vulnwatch:run --step=analyze`.
+
+Les boutons « Lancer l'analyse / la collecte maintenant » ne font pas le travail dans la page (limites de temps et de mémoire du web) : ils déposent une demande que `vulnwatchVerify` exécute dans les 2 minutes, à toute heure. Le cron de GLPI doit donc tourner (mode CLI conseillé).
 
 Aucune action automatique ne crée de ticket : les tickets ne naissent que d'un clic sur une alerte.
 

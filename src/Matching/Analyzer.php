@@ -28,6 +28,7 @@ final class Analyzer
         'attached' => 0, 'fixed' => 0, 'unverified' => 0, 'regressions' => 0, 'closed' => 0, 'distro' => 0];
 
     private string $now;
+    private bool $ownTx = false;
 
     public function __construct()
     {
@@ -36,6 +37,22 @@ final class Analyzer
 
     /** @return array<string,int> */
     public function run(): array
+    {
+        try {
+            return $this->doRun();
+        } catch (\Throwable $e) {
+            /** @var \DBmysql $DB */
+            global $DB;
+            if ($this->ownTx) {
+                $DB->rollBack();
+                $this->ownTx = false;
+            }
+            throw $e;
+        }
+    }
+
+    /** @return array<string,int> */
+    private function doRun(): array
     {
         /** @var \DBmysql $DB */
         global $DB;
@@ -103,6 +120,7 @@ final class Analyzer
                 $active[] = [$m, $vp];
             }
             $kevForGroup = $this->kevHintsFor($kevHints, $nameNorm, $manufNorm, $mappings);
+            $this->begin();
             // Une version à la fois : seuls ses résultats sont en mémoire. Les versions identiques (même numéro,
             // mêmes familles d'OS) du groupe partagent la même évaluation.
             $evalByVersion = [];
@@ -156,6 +174,7 @@ final class Analyzer
                     $touchedFindings[$fid] = true;
                 }
             }
+            $this->commit();
         }
         unset($criteriaCache, $groups, $installed);
 
@@ -168,8 +187,30 @@ final class Analyzer
         // 3. Windows lui-même, d'après les bulletins Microsoft (build corrigé / KB)
         $this->stats['windows'] = (new WindowsAnalyzer($this->now))->run();
 
+        Config::set(['analyze_last_run' => $this->now]);
         Logger::log('Analyse : ' . json_encode($this->stats));
         return $this->stats;
+    }
+
+    /** Transactions courtes (un logiciel, ou 1 000 rattachements) : moins de validations, verrous brefs. */
+    private function begin(): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        if (!$this->ownTx) {
+            $DB->beginTransaction(); // dans une transaction existante, GLPI pose un point de sauvegarde
+            $this->ownTx = true;
+        }
+    }
+
+    private function commit(): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        if ($this->ownTx) {
+            $DB->commit();
+        }
+        $this->ownTx = false;
     }
 
     /** @return array{byPackage: array<string, list<array<string,mixed>>>, byBinary: array<string, list<array<string,mixed>>>} */
@@ -270,10 +311,9 @@ final class Analyzer
         $row = $DB->request(['SELECT' => ['id', 'eval_hash'], 'FROM' => self::T_FINDINGS,
             'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk, 'softwareversions_id' => $sv['softwareversions_id']]])->current();
         if ($row) {
+            // Résultat inchangé : aucune écriture (date_eval = date du dernier changement)
             if ($row['eval_hash'] !== $fields['eval_hash']) {
                 $DB->update(self::T_FINDINGS, $fields, ['id' => $row['id']]);
-            } else {
-                $DB->update(self::T_FINDINGS, ['date_eval' => $this->now], ['id' => $row['id']]);
             }
             return (int) $row['id'];
         }
@@ -315,11 +355,26 @@ final class Analyzer
         $seen = [];
         $findings = $DB->request(['SELECT' => ['id', 'plugin_vulnwatch_cves_id', 'softwareversions_id', 'softwares_id', 'status'], 'FROM' => self::T_FINDINGS,
             'WHERE' => ['status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['source' => 'msrc']]]);
+        $n = 0;
+        $this->begin();
         foreach ($findings as $f) {
-            foreach ($linksByVersion[$f['softwareversions_id']] ?? [] as $l) {
+            $links = $linksByVersion[$f['softwareversions_id']] ?? [];
+            if ($links === []) {
+                continue;
+            }
+            // Rattachements existants de ce résultat, en une requête
+            $existing = [];
+            foreach ($DB->request(['FROM' => self::T_ITEMS, 'WHERE' => ['plugin_vulnwatch_findings_id' => $f['id']]]) as $r) {
+                $existing[$r['itemtype'] . '|' . $r['items_id']] = $r;
+            }
+            foreach ($links as $l) {
+                if (++$n % 1000 === 0) {
+                    $this->commit();
+                    $this->begin();
+                }
                 $key = ['plugin_vulnwatch_findings_id' => $f['id'], 'itemtype' => $l['itemtype'], 'items_id' => $l['items_id']];
-                $row = $DB->request(['FROM' => self::T_ITEMS, 'WHERE' => $key])->current();
-                $data = ['entities_id' => $l['entities_id'], 'inventory_date' => $l['last_inventory_update'], 'date_last_seen' => $this->now,
+                $row = $existing[$l['itemtype'] . '|' . $l['items_id']] ?? null;
+                $data = ['entities_id' => $l['entities_id'], 'inventory_date' => $l['last_inventory_update'],
                     'plugin_vulnwatch_cves_id' => $f['plugin_vulnwatch_cves_id']];
                 if (!$row) {
                     // Même CVE déjà corrigée sur cet actif (autre version / logiciel recréé) : régression
@@ -331,11 +386,12 @@ final class Analyzer
                         $this->stats['regressions']++;
                         Logger::log(sprintf('Régression : %s #%d, CVE #%d', $l['itemtype'], $l['items_id'], $f['plugin_vulnwatch_cves_id']));
                     }
-                    $DB->insert(self::T_ITEMS, $key + $data + ['state' => 'active', 'date_first_seen' => $this->now]);
+                    $DB->insert(self::T_ITEMS, $key + $data + ['state' => 'active', 'date_first_seen' => $this->now, 'date_last_seen' => $this->now]);
                     $this->stats['attached']++;
                     $seen[(int) $DB->insertId()] = true;
                     continue;
                 }
+                $seen[(int) $row['id']] = true;
                 if ($row['state'] !== 'active') {
                     $data['state'] = 'active';
                     $data['fix_kind'] = null;
@@ -347,11 +403,16 @@ final class Analyzer
                         $this->stats['regressions']++;
                         Logger::log(sprintf('Régression : %s #%d, résultat #%d', $l['itemtype'], $l['items_id'], $f['id']));
                     }
+                } elseif ((int) $row['entities_id'] === (int) $l['entities_id'] && (string) $row['inventory_date'] === (string) $l['last_inventory_update']
+                    && (int) $row['plugin_vulnwatch_cves_id'] === (int) $f['plugin_vulnwatch_cves_id'] && $l['last_inventory_update'] !== null) {
+                    continue; // rien n'a changé : aucune écriture
                 }
+                // date_last_seen ne sert que pour un actif sans date d'inventaire : tenue à jour dans ce cas
+                $data['date_last_seen'] = $this->now;
                 $DB->update(self::T_ITEMS, $data, ['id' => $row['id']]);
-                $seen[(int) $row['id']] = true;
             }
         }
+        $this->commit();
 
         // Rattachements actifs non revus : déterminer pourquoi
         foreach ($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.softwares_id', 'f.softwareversions_id', 'f.version_found', 'm.name_norm', 'm.manufacturer_norm'],

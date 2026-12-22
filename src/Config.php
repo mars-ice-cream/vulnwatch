@@ -30,6 +30,9 @@ final class Config
         'nvd_product_source'   => 'dictionary', // dictionary : catalogue figé du plugin (ne révèle rien du parc) | inventory : produits reconnus dans le parc
         'kev_url'              => 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
         'kev_last_sync'        => '',
+        'analyze_last_run'     => '',   // date de la dernière analyse (affichée « évalué le »)
+        'run_request_collect'  => '',   // demande manuelle (bouton), prise par vulnwatchVerify
+        'run_request_analyze'  => '',
         'kev_last_error'       => '',
         // EPSS (FIRST) : probabilité d'exploitation à 30 jours, par lot de 100 CVE (identifiants seulement)
         'epss_enabled'         => '1',

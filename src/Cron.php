@@ -27,25 +27,49 @@ final class Cron extends \CommonGLPI
     {
         CronTask::register(self::class, 'vulnwatchCollect', HOUR_TIMESTAMP, ['param' => 20, 'state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
             'comment' => 'VulnWatch : collecte des sources (flux, NVD, CVE.org, distributions, Microsoft, KEV, EPSS)']);
-        CronTask::register(self::class, 'vulnwatchAnalyze', HOUR_TIMESTAMP, ['state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
-            'comment' => 'VulnWatch : rapprochement inventaire et suivi des corrections']);
+        // Analyse : une fois par jour, la nuit (22 h – 6 h), hors des heures de travail et des remontées d'inventaire
+        CronTask::register(self::class, 'vulnwatchAnalyze', DAY_TIMESTAMP, ['state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
+            'hourmin' => 22, 'hourmax' => 6, 'comment' => 'VulnWatch : rapprochement inventaire et suivi des corrections']);
+        // Mise à jour depuis 1.4 ou avant : l'ancien réglage par défaut (toutes les heures, toute la journée) passe
+        // à la nuit ; un réglage modifié par l'administrateur est laissé tel quel.
+        /** @var \DBmysql $DB */
+        global $DB;
+        $DB->update('glpi_crontasks', ['frequency' => DAY_TIMESTAMP, 'hourmin' => 22, 'hourmax' => 6],
+            ['itemtype' => self::class, 'name' => 'vulnwatchAnalyze', 'frequency' => HOUR_TIMESTAMP, 'hourmin' => 0, 'hourmax' => 24]);
         CronTask::register(self::class, 'vulnwatchVerify', 2 * MINUTE_TIMESTAMP, ['state' => CronTask::STATE_WAITING, 'mode' => CronTask::MODE_EXTERNAL,
             'comment' => 'VulnWatch : vérification des tickets de campagne passés en « Résolu » (inventaire forcé)']);
     }
 
     /**
-     * Programme une action automatique « dès que possible » (prochain passage du cron de GLPI), au lieu de
-     * l'exécuter dans la requête web : sur un gros parc, l'analyse dépasse les limites de temps et de
-     * mémoire d'une page (30 s, 128 Mo par défaut). @return int|null état de la tâche (CronTask::STATE_*), null si introuvable
+     * Demande d'exécution manuelle (boutons « maintenant » de la configuration). Jamais dans la requête web :
+     * sur un gros parc, l'analyse dépasse les limites d'une page (30 s, 128 Mo par défaut). La demande est
+     * prise par l'action vulnwatchVerify (toutes les 2 minutes, à toute heure), y compris en dehors de la
+     * plage horaire de nuit de l'analyse. @return int|null état de vulnwatchVerify (CronTask::STATE_*), null si introuvable
      */
-    public static function requestRun(string $name): ?int
+    public static function requestRun(string $what): ?int
     {
+        Config::set(['run_request_' . ($what === 'collect' ? 'collect' : 'analyze') => date('Y-m-d H:i:s')]);
         $task = new CronTask();
-        if (!$task->getFromDBbyName(self::class, $name)) {
+        if (!$task->getFromDBbyName(self::class, 'vulnwatchVerify')) {
             return null;
         }
-        $task->resetDate();
         return (int) $task->fields['state'];
+    }
+
+    /** Exécute les demandes manuelles en attente (appelé par vulnwatchVerify). */
+    private static function runRequested(): bool
+    {
+        $done = false;
+        foreach (['collect' => 'cronVulnwatchCollect', 'analyze' => 'cronVulnwatchAnalyze'] as $what => $fn) {
+            if (Config::get('run_request_' . $what) === '') {
+                continue;
+            }
+            Config::set(['run_request_' . $what => '']); // effacée avant : une erreur ne relance pas en boucle
+            Logger::log('Demande manuelle : ' . $what);
+            self::$fn(null); // réglages par défaut (le paramètre de vulnwatchVerify ne s'applique pas)
+            $done = true;
+        }
+        return $done;
     }
 
     public static function cronInfo(string $name): array
@@ -102,9 +126,10 @@ final class Cron extends \CommonGLPI
 
     public static function cronVulnwatchVerify(?CronTask $task = null): int
     {
+        $manual = self::runRequested();
         $r = Verification::process();
         if ($r['requested'] + $r['concluded'] + $r['cancelled'] === 0) {
-            return 0;
+            return $manual ? 1 : 0;
         }
         $task?->log(json_encode($r));
         $task?->addVolume($r['concluded']);
