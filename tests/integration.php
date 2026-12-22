@@ -1200,6 +1200,28 @@ analyze();
 check('exclude', 'option désactivée : alertes revenues', $activeOn() === $n0, [$n0, $activeOn()]);
 $DB->delete('glpi_states', ['id' => $stArch]);
 
+// Ancienne installation restée dans l'inventaire à côté d'une plus récente : seule la plus récente est suivie
+inventory($glpiUrl, pc('VW-PC-DOUBLE', 'windows', [['Mozilla Firefox (x64 fr)', '128.0', 'Mozilla'], ['Mozilla Firefox (x64 fr)', '133.0', 'Mozilla']]));
+analyze();
+$dbl = array_filter(itemsFor('VW-PC-DOUBLE', 'CVE-2024-9680'), static fn($i) => $i['state'] === 'active');
+check('derniere_version', 'Firefox 128.0 et 133.0 sur le même poste : 128.0 n\'est pas suivie (133.0 est corrigée)', $dbl === [], $dbl);
+Config::set(['latest_version_only' => '0']);
+analyze();
+check('derniere_version', 'option décochée : toutes les versions installées sont suivies', activeItem('VW-PC-DOUBLE', 'CVE-2024-9680') !== null);
+Config::set(['latest_version_only' => '1']);
+$s = analyze();
+$old = itemsFor('VW-PC-DOUBLE', 'CVE-2024-9680')[0] ?? [];
+check('derniere_version', 'option recochée : l\'ancienne version est close avec la raison', ($old['state'] ?? '') === 'closed' && ($old['fix_kind'] ?? '') === 'superseded' && str_contains((string) $old['fix_detail'], '133.0'), [$old['state'] ?? null, $old['fix_detail'] ?? null, $s['superseded'] ?? null]);
+$sv = static fn(string $n, string $v) => ['name' => $n, 'manufacturer' => 'Oracle', 'version' => $v];
+[$kept, $drop] = \GlpiPlugin\Vulnwatch\Inventory::dropSuperseded([
+    ['softwareversions_id' => 1, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 2, 'itemtype' => 'Computer', 'items_id' => 1],
+    ['softwareversions_id' => 3, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 4, 'itemtype' => 'Computer', 'items_id' => 2],
+], [1 => $sv('Java 8 Update 401', '8.0.4010.10'), 2 => $sv('Java 8 Update 201', '8.0.2010.9'), 3 => $sv('Java(TM) SE Development Kit 17', '17.0.12'), 4 => $sv('Java 8 Update 201', '8.0.2010.9')]);
+check('derniere_version', 'logiciels côte à côte : Java 8 et Java 17 gardés, l\'ancien Java 8 écarté, autre poste intact', array_column($kept, 'softwareversions_id') === [1, 3, 4] && array_keys($drop) === ['Computer|1|2'], [$kept, $drop]);
+[$keptPy] = \GlpiPlugin\Vulnwatch\Inventory::dropSuperseded([['softwareversions_id' => 5, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 6, 'itemtype' => 'Computer', 'items_id' => 1]],
+    [5 => ['name' => 'Python 3.10.11 (64-bit)', 'manufacturer' => 'Python Software Foundation', 'version' => '3.10.11150.0'], 6 => ['name' => 'Python 3.12.4 (64-bit)', 'manufacturer' => 'Python Software Foundation', 'version' => '3.12.4150.0']]);
+check('derniere_version', 'Python 3.10 et 3.12 côte à côte : les deux gardés', count($keptPy) === 2, $keptPy);
+
 // Une ligne par actif et par version de logiciel (1.6)
 $dup = (int) $DB->doQuery('SELECT COUNT(*) FROM (SELECT 1 FROM glpi_plugin_vulnwatch_findings_items GROUP BY itemtype, items_id, track_key HAVING COUNT(*) > 1) d')->fetch_row()[0];
 check('par_logiciel', 'jamais deux lignes pour la même version de logiciel sur un actif', $dup === 0, $dup);

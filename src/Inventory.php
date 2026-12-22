@@ -78,6 +78,63 @@ final class Inventory
         return $out;
     }
 
+    /**
+     * Logiciels installés côte à côte par conception (plusieurs branches utilisées en même temps) :
+     * on garde la plus récente de chaque branche (Java 8 et Java 17), pas seulement la plus récente.
+     */
+    private const SIDE_BY_SIDE = '/\b(java|jre|jdk|openjdk|temurin|corretto|zulu|\.net|dotnet|asp ?net|python|visual c\+\+|vc\+\+|vcredist|redistributable|node(\.?js)?|php|powershell|windows sdk|sql server|visual studio|postgresql|mysql|mariadb|perl|ruby|go programming|golang)\b/i';
+
+    /**
+     * Ne garder, pour un même logiciel sur un même poste, que la version la plus récente (la plus récente de
+     * chaque branche pour les logiciels installés côte à côte). L'inventaire Windows remonte parfois une ancienne
+     * installation restée dans le registre à côté de la nouvelle : elle ne doit produire ni faille ni fin de vie.
+     * @param list<array<string,mixed>> $links liens actif ↔ version (softwareversions_id, itemtype, items_id)
+     * @param array<int, array{name:string, manufacturer:string, version:string}> $versions par softwareversions_id
+     * @return array{0: list<array<string,mixed>>, 1: array<string,string>} liens gardés ; écartés « itemtype|id|svid » → version plus récente
+     */
+    public static function dropSuperseded(array $links, array $versions): array
+    {
+        if (Config::get('latest_version_only') === '0') {
+            return [$links, []];
+        }
+        $byAsset = [];
+        foreach ($links as $n => $l) {
+            $v = $versions[(int) $l['softwareversions_id']] ?? null;
+            if ($v === null || !Matching\VersionComparator::isComparable($v['version'])) {
+                continue; // version sans numéro exploitable : gardée telle quelle
+            }
+            // Nom sans numéros : « Java 8 Update 201 » et « Java 8 Update 401 » sont le même logiciel
+            $name = trim(preg_replace(['/\b(update|build|version|rev|release|v)\b/i', '/\b\d[\d._-]*\b/', '/\s+/'], ['', '', ' '], Matching\Normalizer::softwareName($v['name'])));
+            $branch = '';
+            if (preg_match(self::SIDE_BY_SIDE, $v['name'])) {
+                // branche : majeure, ou majeure.mineure pour Python et PHP (3.10 et 3.12 cohabitent)
+                $parts = explode('.', preg_replace('/^\d+:/', '', trim($v['version'])));
+                $branch = '#' . (preg_match('/\b(python|php)\b/i', $v['name']) ? implode('.', array_slice($parts, 0, 2)) : $parts[0]);
+            }
+            $byAsset[$l['itemtype'] . '|' . $l['items_id'] . '|' . $name . '|' . Matching\Normalizer::manufacturer($v['manufacturer']) . $branch][(int) $l['softwareversions_id']] = $n;
+        }
+        $drop = [];
+        foreach ($byAsset as $key => $svs) {
+            if (count($svs) < 2) {
+                continue;
+            }
+            $best = null;
+            foreach (array_keys($svs) as $svid) {
+                if ($best === null || (Matching\VersionComparator::compare($versions[$svid]['version'], $versions[$best]['version']) ?? 0) > 0) {
+                    $best = $svid;
+                }
+            }
+            foreach ($svs as $svid => $n) {
+                if ($svid !== $best && (Matching\VersionComparator::compare($versions[$svid]['version'], $versions[$best]['version']) ?? 0) < 0) {
+                    $l = $links[$n];
+                    $drop[$l['itemtype'] . '|' . $l['items_id'] . '|' . $svid] = $versions[$best]['version'];
+                    unset($links[$n]);
+                }
+            }
+        }
+        return [array_values($links), $drop];
+    }
+
     public static function activeLinkCriteria(): array
     {
         return [

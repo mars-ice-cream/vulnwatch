@@ -60,6 +60,9 @@ final class Analyzer
         }
     }
 
+    /** @var array<string,string> anciennes versions écartées (« itemtype|id|svid » → version plus récente) */
+    private array $superseded = [];
+
     /** @return array<string,int> */
     private function doRun(): array
     {
@@ -91,6 +94,14 @@ final class Analyzer
         // d'inventaire) : une version installée seulement sur des postes écartés n'est pas évaluée, sinon ses
         // résultats resteraient « actifs » sans aucun poste rattaché
         $links = Inventory::linksForVersions(array_map(static fn($s) => $s['softwareversions_id'], $installed));
+        // Une ancienne version restée dans l'inventaire à côté d'une plus récente du même logiciel : écartée
+        $versionInfo = [];
+        foreach ($installed as $s) {
+            $versionInfo[(int) $s['softwareversions_id']] = ['name' => (string) $s['name'], 'manufacturer' => (string) $s['manufacturer'], 'version' => (string) $s['version']];
+        }
+        [$links, $this->superseded] = Inventory::dropSuperseded($links, $versionInfo);
+        unset($versionInfo);
+        $this->stats['superseded'] = count($this->superseded);
         $osByVersion = [];
         $linksByVersion = [];
         $distroByVersion = [];
@@ -662,6 +673,14 @@ final class Analyzer
         if ($i['fstatus'] === 'rejected') {
             $this->stats['closed']++;
             return ['state' => 'closed', 'fix_kind' => 'mapping_rejected', 'fix_detail' => 'Association rejetée par un administrateur', 'date_fixed' => $this->now];
+        }
+        $newer = $this->superseded[$i['itemtype'] . '|' . $i['items_id'] . '|' . (int) $i['softwareversions_id']] ?? null;
+        if ($newer !== null) {
+            // Ancienne installation restée dans l'inventaire : le suivi passe sur la version la plus récente
+            $this->carryCampaign($i);
+            $this->stats['closed']++;
+            return ['state' => 'closed', 'fix_kind' => 'superseded', 'fix_detail' => mb_substr(sprintf('Version plus récente du même logiciel installée sur le poste (%s) : seule la plus récente est suivie', $newer), 0, 255),
+                'date_fixed' => $this->now];
         }
         $asset = Inventory::assetState($i['itemtype'], (int) $i['items_id']);
         if (!$asset['exists'] || $asset['deleted']) {

@@ -145,18 +145,24 @@ final class Eol
             }
         }
         $versions = [];
+        $known = []; // toutes les versions des produits suivis, pour écarter une ancienne installation restée à côté d'une plus récente
         foreach (Inventory::installedSoftwareVersions() as $sv) {
             $slug = $maps[Normalizer::softwareName($sv['name']) . '|' . Normalizer::manufacturer($sv['manufacturer'])] ?? null;
             if ($slug === null) {
                 continue;
             }
+            $known[(int) $sv['softwareversions_id']] = ['name' => (string) $sv['name'], 'manufacturer' => (string) $sv['manufacturer'], 'version' => (string) $sv['version']];
             $rel = self::releaseFor($products[$slug]['releases'], $sv['version']);
             if ($rel !== null && self::relevant($rel)) {
                 $versions[$sv['softwareversions_id']] = [$slug, $rel, $sv];
             }
         }
         if ($versions !== []) {
-            foreach (Inventory::linksForVersions(array_keys($versions)) as $l) {
+            [$links] = Inventory::dropSuperseded(Inventory::linksForVersions(array_keys($known)), $known);
+            foreach ($links as $l) {
+                if (!isset($versions[$l['softwareversions_id']])) {
+                    continue; // version encore maintenue
+                }
                 [$slug, $rel, $sv] = $versions[$l['softwareversions_id']];
                 $rows[] = self::row($l['itemtype'], (int) $l['items_id'], (int) $l['entities_id'], 'software', $products[$slug]['label'] ?: $slug, $sv['name'], $sv['version'], $rel, $now, (int) $sv['softwareversions_id']);
                 $out['software']++;
