@@ -58,7 +58,7 @@ L'installation crée 16 tables `glpi_plugin_vulnwatch_*`, deux droits de profil,
 
 Commande manuelle : `php bin/console plugins:vulnwatch:run --step=collect|analyze|all`. Sur un serveur partagé, la lancer en basse priorité : `nice -n 19 ionice -c3 php bin/console plugins:vulnwatch:run --step=analyze`.
 
-**Mise à jour vers 1.5 sur un gros parc** : après « Mettre à jour » dans *Configuration > Plugins*, lancer une fois `php bin/console plugins:vulnwatch:run --step=purge` (en basse priorité, hors heures de travail) pour supprimer d'un coup les résultats inutiles accumulés par les versions précédentes, puis `--step=analyze`. Les dates enregistrées par le plugin (`date_eval`, `date_first_seen`…) suivent le fuseau du PHP du serveur GLPI, souvent UTC : en tenir compte dans une requête de suivi.
+**Mise à jour vers 1.5 sur un gros parc** : après « Mettre à jour » dans *Configuration > Plugins*, lancer une fois `php bin/console plugins:vulnwatch:run --step=purge --optimize` (en basse priorité, hors heures de travail) pour supprimer d'un coup les résultats inutiles accumulés par les versions précédentes et rendre la place sur le disque (un DELETE seul ne réduit pas les fichiers InnoDB ; `--optimize` reconstruit les deux tables de résultats, bloquées en écriture pendant l'opération), puis `--step=analyze`. Les dates enregistrées par le plugin (`date_eval`, `date_first_seen`…) suivent le fuseau du PHP du serveur GLPI, souvent UTC : en tenir compte dans une requête de suivi.
 
 Les boutons « Lancer l'analyse / la collecte maintenant » ne font pas le travail dans la page (limites de temps et de mémoire du web) : ils déposent une demande que `vulnwatchVerify` exécute dans les 2 minutes, à toute heure. Le cron de GLPI doit donc tourner (mode CLI conseillé).
 

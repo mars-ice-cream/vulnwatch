@@ -16,6 +16,7 @@ final class RunCommand extends AbstractCommand
         parent::configure();
         $this->setName('plugins:vulnwatch:run');
         $this->setDescription('VulnWatch : exécute la collecte et/ou l\'analyse');
+        $this->addOption('optimize', null, InputOption::VALUE_NONE, 'avec --step=purge : rend ensuite l\'espace disque libéré (OPTIMIZE TABLE, la table est bloquée en écriture pendant l\'opération)');
         $this->addOption('step', 's', InputOption::VALUE_REQUIRED, 'collect, analyze, all ou purge (nettoyage complet des résultats inutiles, à lancer une fois après la mise à jour)', 'all');
     }
 
@@ -28,6 +29,18 @@ final class RunCommand extends AbstractCommand
                 $output->writeln(sprintf('  %d supprimés (jusqu\'à l\'id %d)', $total, $last));
             });
             $output->writeln(sprintf('Terminé : %d résultats supprimés.', $n));
+            // Un DELETE ne rend pas la place sur le disque (InnoDB) : seule une reconstruction de la table le fait
+            if ($input->getOption('optimize')) {
+                /** @var \DBmysql $DB */
+                global $DB;
+                foreach (['glpi_plugin_vulnwatch_findings', 'glpi_plugin_vulnwatch_findings_items'] as $t) {
+                    $output->writeln("OPTIMIZE TABLE {$t}…");
+                    $DB->doQuery('OPTIMIZE TABLE ' . $DB->quoteName($t));
+                }
+                $output->writeln('Espace disque rendu.');
+            } else {
+                $output->writeln('Pour rendre la place sur le disque : relancer avec --optimize (hors heures de travail).');
+            }
             return 0;
         }
         if (in_array($step, ['collect', 'all'], true)) {
