@@ -755,11 +755,22 @@ final class Analyzer
         global $DB;
         $out = [];
         foreach ($DB->request([
-            'SELECT' => ['c.id', 'c.cve_id', 'c.kev_vendor', 'c.kev_product'],
+            'SELECT' => ['c.id', 'c.cve_id', 'c.kev_vendor', 'c.kev_product', 'c.date_published', 'c.nvd_status', 'c.cve5_status'],
             'FROM' => 'glpi_plugin_vulnwatch_cves AS c',
             'LEFT JOIN' => [self::T_CRITERIA . ' AS k' => ['ON' => ['k' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
             'WHERE' => ['c.is_kev' => 1, 'NOT' => ['c.kev_product' => null], 'k.id' => null],
         ]) as $r) {
+            // Seulement pour une CVE récente (2 ans) que les sources ont déjà consultée sans y trouver de versions.
+            // Une vieille faille (CVE-2010-0249 sur Internet Explorer 6 à 8) sans critères chargés n'en dit rien
+            // sur la version installée aujourd'hui (IE 11) : pas de rapprochement par le nom.
+            $year = (int) substr((string) $r['cve_id'], 4, 4);
+            $published = $r['date_published'] !== null ? strtotime((string) $r['date_published']) : mktime(0, 0, 0, 1, 1, $year ?: 1999);
+            if ($published < strtotime('-2 years')) {
+                continue;
+            }
+            if (!in_array($r['nvd_status'], ['ok', 'not_found'], true) && $r['cve5_status'] !== 'ok') {
+                continue; // sources pas encore interrogées : on attend leurs plages de versions
+            }
             $prod = Normalizer::softwareName((string) $r['kev_product']);
             if (mb_strlen($prod) < 3) {
                 continue; // nom trop court pour être fiable

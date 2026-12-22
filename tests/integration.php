@@ -738,14 +738,20 @@ Config::set(['kev_track_all' => '1']);
     ['cveID' => 'CVE-2099-7777', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
     ['cveID' => 'CVE-2099-7778', 'vendorProject' => 'Acme Corp', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
     ['cveID' => 'CVE-2024-11477', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
+    ['cveID' => 'CVE-2010-7779', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2022-03-01', 'dueDate' => '2022-03-22'],
+    ['cveID' => 'CVE-2099-7780', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
 ]]);
 Config::set(['kev_track_all' => '0']);
+// les sources ont été consultées sans plage de versions (sauf CVE-2099-7780, pas encore interrogée)
+$DB->update('glpi_plugin_vulnwatch_cves', ['nvd_status' => 'not_found'], ['cve_id' => ['CVE-2099-7777', 'CVE-2099-7778', 'CVE-2010-7779']]);
 analyze();
 $hint = activeItem('VW-PC-OLD7Z', 'CVE-2099-7777');
 check('kev_nom', 'CVE exploitée sans plage de versions, produit et éditeur reconnus : « à vérifier »', ($hint['fstatus'] ?? '') === 'to_check' && (int) $hint['confidence'] === 30
     && str_contains((string) $hint['reasons'], 'peut-être concerné'), $hint);
 check('kev_nom', 'jamais « établi » ni P1 par ce seul indice', ($hint['fstatus'] ?? '') !== 'established');
 check('kev_nom', 'même nom de produit mais autre éditeur : rien', activeItem('VW-PC-OLD7Z', 'CVE-2099-7778') === null);
+check('kev_nom', 'vieille faille exploitée (2010) sans versions chargées : rien (cas d\'Internet Explorer 11 et CVE-2010-0249)', activeItem('VW-PC-OLD7Z', 'CVE-2010-7779') === null);
+check('kev_nom', 'sources pas encore interrogées : on attend leurs versions', activeItem('VW-PC-OLD7Z', 'CVE-2099-7780') === null);
 $withData = $DB->request(['SELECT' => ['f.source'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
     'WHERE' => ['c.cve_id' => 'CVE-2024-11477']])->current();
 check('kev_nom', 'CVE avec plages de versions : le calcul normal s\'applique, pas l\'indice', ($withData['source'] ?? '') !== 'kev_name', $withData);
