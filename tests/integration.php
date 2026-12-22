@@ -293,7 +293,7 @@ check('version_corrigee', 'Firefox 131.0.3 → aucune alerte', itemsFor('VW-PC-A
 check('version_corrigee', '7-Zip 24.08 → aucune alerte', itemsFor('VW-PC-A2', 'CVE-2024-11477') === []);
 $f = $DB->request(['SELECT' => ['f.status'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_softwareversions AS v' => ['ON' => ['f' => 'softwareversions_id', 'v' => 'id']]],
     'WHERE' => ['v.name' => '131.0.3']])->current();
-check('version_corrigee', 'résultat « non affecté » conservé pour 131.0.3', ($f['status'] ?? '') === 'not_affected', $f);
+check('version_corrigee', 'version jamais affectée (131.0.3) : aucune ligne enregistrée', $f === null || ($f['status'] ?? '') === 'not_affected', $f);
 $i = activeItem('VW-PC-A1', 'CVE-2023-40031');
 check('version_inconnue', 'Notepad++ sans version → non évalué (jamais établi)', ($i['fstatus'] ?? '') === 'not_evaluated', $i);
 $i = activeItem('VW-PC-A1', 'CVE-2023-4863');
@@ -303,7 +303,7 @@ check('conditions', 'PHP 8.3.7 avec condition Windows (AND) → à vérifier', (
 check('backport', 'OpenSSH Ubuntu 1:9.6p1-3ubuntu13.5 ≥ correctif Ubuntu 13.3 → aucune alerte (rétroportage reconnu)', activeItem('VW-SRV-B1', 'CVE-2024-6387') === null, itemsFor('VW-SRV-B1', 'CVE-2024-6387'));
 $f = $DB->request(['SELECT' => ['f.status', 'f.source', 'f.rule_text'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_softwareversions AS v' => ['ON' => ['f' => 'softwareversions_id', 'v' => 'id']]],
     'WHERE' => ['v.name' => '1:9.6p1-3ubuntu13.5']])->current();
-check('backport', 'résultat « non affecté » tracé, source avis de distribution', ($f['status'] ?? '') === 'not_affected' && $f['source'] === 'distro' && str_contains($f['rule_text'], 'UBUNTU-CVE-2024-6387'), $f);
+check('backport', 'version rétroportée jamais affectée : aucune ligne enregistrée', $f === null || ($f['status'] ?? '') === 'not_affected', $f);
 $i = activeItem('VW-SRV-B2', 'CVE-2024-6387');
 check('backport', 'OpenSSH Ubuntu 1:9.6p1-3ubuntu13 < 13.3 → établi d\'après l\'avis Ubuntu (plus « à vérifier »)', ($i['fstatus'] ?? '') === 'established' && $i['confidence'] >= 90 && str_contains($i['rule_text'], 'corrigé en 1:9.6p1-3ubuntu13.3'), $i);
 $i = activeItem('VW-SRV-B3', 'CVE-2024-6387');
@@ -1062,6 +1062,16 @@ $DB->delete('glpi_plugin_vulnwatch_findings_items', ['plugin_vulnwatch_findings_
 $DB->delete('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_mappings_id' => $staleId]);
 $DB->delete('glpi_plugin_vulnwatch_mappings', ['id' => $staleId]);
 analyze();
+
+section('Purge des anciennes lignes « non affecté »');
+$sv7 = $DB->request(['SELECT' => 'softwareversions_id', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk('CVE-2018-10115')]])->current()['softwareversions_id'];
+$DB->insert('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_cves_id' => $cvePk('CVE-2024-9680'), 'softwareversions_id' => $sv7, 'softwares_id' => 0, 'source' => 'nvd',
+    'status' => 'not_affected', 'confidence' => 90, 'version_found' => 'x', 'rule_text' => 'ancienne ligne', 'reasons' => '[]', 'eval_hash' => 'x', 'date_eval' => date('Y-m-d H:i:s')]);
+$oldId = (int) $DB->insertId();
+$withItems = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_findings_items AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]], 'WHERE' => ['f.status' => 'not_affected']])->current()['c'];
+$s = analyze();
+check('purge', 'ligne « non affecté » sans rattachement supprimée', $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $oldId]])->current() === null, $s['purged_not_affected'] ?? null);
+check('purge', 'les « non affecté » qui ont un historique sur un actif sont gardés', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_findings_items AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]], 'WHERE' => ['f.status' => 'not_affected']])->current()['c'] === $withItems);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";

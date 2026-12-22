@@ -31,6 +31,9 @@ final class Analyzer
     private bool $ownTx = false;
     /** Associations automatiques ou proposées que l'analyse ne propose plus (nom, éditeur ou dictionnaire changé) @var array<int,bool> */
     private array $staleMappings = [];
+    /** Résultats déjà enregistrés pour la version en cours : CVE → id et empreinte @var array<int,array{id:int,eval_hash:string}> */
+    private array $findingIndex = [];
+    private int $findingIndexVersion = -1;
     /** @var array<int,int> */
     private array $rejectedCves = [];
 
@@ -192,7 +195,11 @@ final class Analyzer
                 }
                 foreach ($decided as $cvePk => $best) {
                     $fid = $this->upsertFinding($cvePk, $sv, $best['mapping_id'], $best);
-                    $touchedFindings[$fid] = true;
+                    // Seuls les résultats à suivre comptent pour la clôture des « non revus » (qui ignore les non affectés) :
+                    // garder tous les identifiants coûtait des centaines de Mo sur un gros parc
+                    if ($fid > 0 && !in_array($best['status'], ['not_affected', 'rejected'], true)) {
+                        $touchedFindings[$fid] = true;
+                    }
                 }
             }
             $this->commit();
@@ -208,6 +215,7 @@ final class Analyzer
         // 3. Windows lui-même, d'après les bulletins Microsoft (build corrigé / KB)
         $this->stats['windows'] = (new WindowsAnalyzer($this->now))->run();
 
+        $this->stats['purged_not_affected'] = $this->purgeNotAffected();
         Config::set(['analyze_last_run' => $this->now]);
         Logger::log('Analyse : ' . json_encode($this->stats));
         return $this->stats;
@@ -355,18 +363,36 @@ final class Analyzer
             'date_eval' => $this->now,
         ];
         $fields['eval_hash'] = hash('sha256', $fields['status'] . $fields['confidence'] . $fields['rule_text'] . $fields['reasons'] . $mappingId . $fields['source']);
-        $row = $DB->request(['SELECT' => ['id', 'eval_hash'], 'FROM' => self::T_FINDINGS,
-            'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk, 'softwareversions_id' => $sv['softwareversions_id']]])->current();
+        // Résultats existants de la version lus en une requête (avant : une requête par CVE × version, soit des
+        // millions sur un gros parc)
+        $svid = (int) $sv['softwareversions_id'];
+        if ($this->findingIndexVersion !== $svid) {
+            $this->findingIndexVersion = $svid;
+            $this->findingIndex = [];
+            foreach ($DB->request(['SELECT' => ['id', 'plugin_vulnwatch_cves_id', 'eval_hash'], 'FROM' => self::T_FINDINGS,
+                'WHERE' => ['softwareversions_id' => $svid], 'ORDER' => 'id']) as $f) {
+                $this->findingIndex[(int) $f['plugin_vulnwatch_cves_id']] ??= ['id' => (int) $f['id'], 'eval_hash' => (string) $f['eval_hash']];
+            }
+        }
+        $row = $this->findingIndex[$cvePk] ?? null;
+        if ($row === null && $r['status'] === Evaluator::NOT_AFFECTED) {
+            // Jamais signalé et non affecté : rien à enregistrer (ces lignes faisaient l'essentiel de la table)
+            $this->stats['not_affected_skipped'] = ($this->stats['not_affected_skipped'] ?? 0) + 1;
+            return 0;
+        }
         if ($row) {
             // Résultat inchangé : aucune écriture (date_eval = date du dernier changement)
             if ($row['eval_hash'] !== $fields['eval_hash']) {
                 $DB->update(self::T_FINDINGS, $fields, ['id' => $row['id']]);
+                $this->findingIndex[$cvePk]['eval_hash'] = $fields['eval_hash'];
             }
             return (int) $row['id'];
         }
         $DB->insert(self::T_FINDINGS, $fields + ['plugin_vulnwatch_cves_id' => $cvePk, 'softwareversions_id' => $sv['softwareversions_id'], 'date_first_seen' => $this->now]);
         $this->stats['findings']++;
-        return (int) $DB->insertId();
+        $id = (int) $DB->insertId();
+        $this->findingIndex[$cvePk] = ['id' => $id, 'eval_hash' => $fields['eval_hash']];
+        return $id;
     }
 
     /** @param array<int,bool> $touched */
@@ -584,6 +610,27 @@ final class Analyzer
             }
         }
         return in_array((string) ($c['cpe_version'] ?? '*'), ['*', '-', ''], true);
+    }
+
+    /**
+     * Anciennes lignes « non affecté » jamais rattachées à un actif (versions < 1.5 : un résultat par CVE × version,
+     * des millions sur un gros parc) : supprimées par lots de 50 000 à chaque analyse, sans rien perdre d'utile
+     * (aucun suivi, aucune alerte). Les résultats Windows (source msrc) ne sont pas concernés.
+     */
+    private function purgeNotAffected(int $limit = 50000): int
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $ids = [];
+        foreach ($DB->request(['SELECT' => 'f.id', 'FROM' => self::T_FINDINGS . ' AS f',
+            'LEFT JOIN' => [self::T_ITEMS . ' AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
+            'WHERE' => ['f.status' => 'not_affected', 'i.id' => null, 'NOT' => ['f.source' => 'msrc']], 'LIMIT' => $limit]) as $r) {
+            $ids[] = (int) $r['id'];
+        }
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $DB->delete(self::T_FINDINGS, ['id' => $chunk]);
+        }
+        return count($ids);
     }
 
     private const CVE_REJECTED = 1;
