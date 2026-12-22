@@ -752,6 +752,9 @@ check('kev_nom', 'jamais « établi » ni P1 par ce seul indice', ($hint['fstatu
 check('kev_nom', 'même nom de produit mais autre éditeur : rien', activeItem('VW-PC-OLD7Z', 'CVE-2099-7778') === null);
 check('kev_nom', 'vieille faille exploitée (2010) sans versions chargées : rien (cas d\'Internet Explorer 11 et CVE-2010-0249)', activeItem('VW-PC-OLD7Z', 'CVE-2010-7779') === null);
 check('kev_nom', 'sources pas encore interrogées : on attend leurs versions', activeItem('VW-PC-OLD7Z', 'CVE-2099-7780') === null);
+\GlpiPlugin\Vulnwatch\Alert::detect();
+check('kev_nom', 'indice « à vérifier » : aucune notification KEV envoyée', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_alerts',
+    'WHERE' => ['type' => 'kev_added', 'plugin_vulnwatch_cves_id' => (int) $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2099-7777']])->current()['id']]])->current()['c'] === 0);
 $withData = $DB->request(['SELECT' => ['f.source'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
     'WHERE' => ['c.cve_id' => 'CVE-2024-11477']])->current();
 check('kev_nom', 'CVE avec plages de versions : le calcul normal s\'applique, pas l\'indice', ($withData['source'] ?? '') !== 'kev_name', $withData);

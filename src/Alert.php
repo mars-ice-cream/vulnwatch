@@ -132,7 +132,9 @@ final class Alert extends Compat\PluginRightDbtm
                 && self::record('regression', (int) $r['entities_id'], 'reg|' . $r['id'] . '|' . ($r['date_regression'] ?? $r['date_first_seen'] ?? ''), $data + ['summary' => __('version vulnérable réapparue après correction', 'vulnwatch')], $silent)) {
                 $n['regression']++;
             }
-            if ($r['is_kev'] && !$r['kev_alerted']) {
+            // Notification KEV : seulement quand la vulnérabilité est établie sur l'actif. Un « à vérifier »
+            // (rapprochement incertain) ne doit pas déclencher d'envoi en masse.
+            if ($r['is_kev'] && !$r['kev_alerted'] && $r['fstatus'] === 'established') {
                 $kevCves[(int) $r['plugin_vulnwatch_cves_id']] = true;
                 if (self::record('kev_added', (int) $r['entities_id'], 'kev|' . $r['plugin_vulnwatch_cves_id'] . '|' . $r['id'],
                     $data + ['summary' => 'exploitation active confirmée par la CISA' . ($r['kev_due_date'] ? ' (échéance fédérale ' . $r['kev_due_date'] . ')' : '')], $silent)) {
