@@ -80,6 +80,24 @@ check('Logiciel inconnu : aucun candidat', $c === []);
 $c = Mapper::candidates('php', 'the php group', $products, $known);
 check('PHP Group : auto par nom + éditeur', $c !== [] && $c[0]['status'] === 'auto', json_encode($c));
 
+// Cas relevés sur un parc réel (GLPI test, décembre 2026)
+$products2 = ['agent' => ['mcafee:agent', 'acronis:agent'], 'outlook' => ['microsoft:outlook']];
+$known2 = ['mcafee:agent' => ['agent'], 'acronis:agent' => ['agent'], 'microsoft:sharepoint_server' => ['sharepoint', 'server'],
+    'microsoft:sql_server' => ['sql', 'server'], 'microsoft:office' => ['office'], 'microsoft:access' => ['access'], 'microsoft:excel' => ['excel'],
+    'microsoft:project' => ['project'], 'adobe:acrobat' => ['acrobat'], 'adobe:acrobat_reader' => ['acrobat', 'reader']];
+$c = Mapper::candidates(Normalizer::softwareName('FusionInventory Agent 2.5.2 (x64 edition)'), Normalizer::manufacturer('FusionInventory Team'), $products2, $known2);
+check('nom amputé de l\'éditeur : pas les « agent » des autres éditeurs', $c === [], json_encode($c));
+$cand = static fn(string $n, string $m) => array_map(static fn($x) => $x['vendor'] . ':' . $x['product'],
+    Mapper::candidates(Normalizer::softwareName($n), Normalizer::manufacturer($m), [], $known2, $n));
+$c = $cand('SQL Server 2012 RS_SharePoint_SharedService', 'Microsoft Corporation');
+check('composant SQL pour SharePoint : pas SharePoint Server', !in_array('microsoft:sharepoint_server', $c, true) && in_array('microsoft:sql_server', $c, true), json_encode($c));
+check('« Global Secure Access Client » n\'est pas Microsoft Access', $cand('Global Secure Access Client', 'Microsoft Corporation') === []);
+check('pack de langue Office : aucun produit proposé', $cand('Microsoft Office Access MUI (English) 2010', 'Microsoft Corporation') === []);
+check('« Microsoft Office Excel 2010 » : Excel proposé', in_array('microsoft:excel', $cand('Microsoft Office Excel 2010', 'Microsoft Corporation'), true));
+check('projet SQL Data-Tier : pas Microsoft Project', !in_array('microsoft:project', $cand('Microsoft SQL Server 2008 R2 Data-Tier Application Project', 'Microsoft Corporation'), true));
+$c = $cand('Adobe Acrobat Reader DC', 'Adobe Inc.');
+check('produit le plus précis : Acrobat Reader, pas Acrobat', in_array('adobe:acrobat_reader', $c, true) && !in_array('adobe:acrobat', $c, true), json_encode($c));
+
 echo "Évaluation\n";
 $crit = ['vendor' => 'mozilla', 'product' => 'firefox', 'criteria' => 'cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*', 'cpe_version' => '*', 'cpe_update' => '*', 'target_sw' => '*',
     'version_start_including' => null, 'version_start_excluding' => null, 'version_end_including' => null, 'version_end_excluding' => '131.0.2', 'conditions' => null];
@@ -111,6 +129,30 @@ check('plateforme inconnue → à vérifier', $r['status'] === 'to_check');
 
 $r = Evaluator::evaluate(['target_hw' => 'x86'] + $crit, '130.0', ['status' => 'validated', 'confidence' => 100], ['arch' => 'arm64']);
 check('matériel cible non vérifiable → à vérifier', $r['status'] === 'to_check', json_encode($r));
+
+// Versions par année (NVD) face aux builds (inventaire)
+$ex = ['vendor' => 'microsoft', 'product' => 'exchange_server', 'criteria' => 'cpe:2.3:a:microsoft:exchange_server:2016:cumulative_update_23:*:*:*:*:*:*', 'cpe_version' => '2016',
+    'cpe_update' => 'cumulative_update_23', 'target_sw' => '*', 'version_start_including' => null, 'version_start_excluding' => null, 'version_end_including' => null,
+    'version_end_excluding' => null, 'conditions' => null];
+$val = ['status' => 'validated', 'confidence' => 100];
+$r = Evaluator::evaluate($ex, '15.1.2507.6', $val, ['name' => 'Microsoft Exchange Server']);
+check('Exchange 15.1 face à « 2016 » : lu comme 2016, plus jamais « non affecté » à tort', $r['status'] === 'to_check', json_encode($r));
+$r = Evaluator::evaluate($ex, '15.2.1544.4', $val, ['name' => 'Microsoft Exchange Server']);
+check('Exchange 15.2 (2019) face à « 2016 » : non affecté', $r['status'] === 'not_affected', json_encode($r));
+$r = Evaluator::evaluate($ex, '15.2.2562.17', $val, ['name' => 'Microsoft Exchange Server']);
+check('Exchange Subscription Edition : édition non déterminable → non évalué', $r['status'] === 'not_evaluated', json_encode($r));
+$sql = ['product' => 'sql_server', 'cpe_version' => '2016', 'cpe_update' => '*', 'criteria' => 'cpe:2.3:a:microsoft:sql_server:2016:*:*:*:*:*:*:*'] + $ex;
+$r = Evaluator::evaluate($sql, '13.0.5026.0', $val, ['name' => 'SQL Server 2016 Standard Edition Database Engine Services']);
+check('SQL Server 2016 (13.0) : affecté', $r['status'] === 'established', json_encode($r));
+$r = Evaluator::evaluate($sql, '15.0.2000.5', $val, ['name' => 'SQL Server 2019 Database Engine Services']);
+check('SQL Server 2019 face à « 2016 » : non affecté', $r['status'] === 'not_affected', json_encode($r));
+$r = Evaluator::evaluate($sql, '10.50.6000.34', $val, ['name' => 'Microsoft SQL Server 2008 R2']);
+check('SQL Server 2008 R2 lu comme 2008_r2', str_contains(implode(' ', $r['reasons']), '2008_r2') && $r['status'] === 'not_affected', json_encode($r));
+$lv = ['vendor' => 'ni', 'product' => 'labview', 'cpe_version' => '*', 'version_end_including' => '2012', 'cpe_update' => '*', 'criteria' => 'cpe:2.3:a:ni:labview:*:*:*:*:*:*:*:*'] + $ex;
+$r = Evaluator::evaluate($lv, '21.0.1', $val, ['name' => 'NI LabVIEW Runtime 2021 SP1 f2']);
+check('LabVIEW 2021 face à « ≤ 2012 » : non affecté (plus de faux positif)', $r['status'] === 'not_affected', json_encode($r));
+$r = Evaluator::evaluate(['product' => 'unknown_suite'] + $sql, '13.0.1', $val, ['name' => 'Suite sans annee']);
+check('année inconnue et build sans table : non évalué', $r['status'] === 'not_evaluated', json_encode($r));
 
 echo "NVD : critères et conditions\n";
 $nvd = json_decode(file_get_contents(__DIR__ . '/fixtures/nvd/CVE-2024-4577.json'), true)['vulnerabilities'][0]['cve'];

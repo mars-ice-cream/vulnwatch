@@ -24,7 +24,7 @@ final class AiReview
 {
     public const T = 'glpi_plugin_vulnwatch_mappings';
     public const VERDICTS = ['accept', 'reject'];
-    private const CPE_RX = '/^[a-z0-9_\-.\\\\+&!~]{1,128}$/';
+    private const CPE_RX = '/^[a-z0-9_\-.\\\\+&!~\/]{1,128}$/';
 
     /** Logiciels non reconnus : nom, éditeur, versions vues et nombre d'actifs (entités visibles seulement). */
     public static function unmapped(int $limit = 100): array

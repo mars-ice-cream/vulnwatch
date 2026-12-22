@@ -55,6 +55,23 @@ final class Evaluator
         $cpeVersion = (string) ($criterion['cpe_version'] ?? '*');
         $fixed = null;
 
+        // Versions exprimées en année par la source (Exchange 2016, SQL Server 2019, Office 2010, LabVIEW 2021)
+        // face au numéro de build de l'inventaire (15.1.x, 15.0.x, 14.0.x, 21.0.x) : comparer 15.1 à 2016 donnerait
+        // « non affecté » à tort. On lit l'édition dans le nom du logiciel ou dans la numérotation connue de l'éditeur ;
+        // à défaut, « non évalué ».
+        $bounds = array_filter([$cpeVersion, $criterion['version_start_including'] ?? null, $criterion['version_start_excluding'] ?? null,
+            $criterion['version_end_including'] ?? null, $criterion['version_end_excluding'] ?? null], static fn($b) => self::filled($b) && $b !== '*' && $b !== '-');
+        if (array_filter($bounds, static fn($b) => self::isYearVersion((string) $b)) !== [] && !self::isYearVersion($version)) {
+            $year = self::editionYear((string) ($criterion['vendor'] ?? '') . ':' . (string) ($criterion['product'] ?? ''), $version, (string) ($context['name'] ?? ''));
+            if ($year === null) {
+                return self::out(self::NOT_EVALUATED, 0, $rule, [sprintf('La source désigne les versions par année (%s) et l\'inventaire par numéro de build (%s) : édition non déterminable, à vérifier à la main',
+                    implode(', ', array_map('strval', $bounds)), $version)], null);
+            }
+            $reasons[] = sprintf('Build %s lu comme l\'édition %s', $version, $year);
+            $version = $year;
+            $distro = false;
+        }
+
         if ($hasRange) {
             $checks = [
                 ['version_start_including', static fn(int $c) => $c >= 0],
@@ -156,6 +173,55 @@ final class Evaluator
         $confidence = max(5, min(100, $confidence));
         $status = ($mappingTrusted && !$unverifiable && $confidence >= 70) ? self::ESTABLISHED : self::TO_CHECK;
         return self::out($status, $confidence, $rule, $reasons, $fixed);
+    }
+
+    /** Année d'édition au sens de la NVD (« 2016 », « 2008_r2 »), pas un numéro de build. */
+    public static function isYearVersion(string $v): bool
+    {
+        return preg_match('/^(19[89]\d|20[0-4]\d)(_?r2)?$/i', trim($v)) === 1;
+    }
+
+    /** Année d'édition écrite dans le nom du logiciel (« Microsoft Exchange Server 2016 », « SQL Server 2008 R2 »). */
+    public static function yearFromName(string $name): ?string
+    {
+        if (preg_match('/(?<![\d.])(19[89]\d|20[0-4]\d)(?![\d.])(\s*r2\b)?/i', $name, $m) === 1) {
+            return $m[1] . (!empty($m[2]) ? '_r2' : '');
+        }
+        return null;
+    }
+
+    /**
+     * Numérotation connue des éditeurs : majeure (ou majeure.mineure) du build → année d'édition NVD.
+     * Seules les correspondances sans ambiguïté figurent ici (Office 16.x couvre 2016 à 2024 : absent).
+     */
+    private const YEAR_BY_BUILD = [
+        'microsoft:exchange_server' => ['8' => '2007', '14' => '2010', '15.0' => '2013', '15.1' => '2016', '15.2' => '2019'],
+        'microsoft:sql_server' => ['9' => '2005', '10.0' => '2008', '10.50' => '2008_r2', '11' => '2012', '12' => '2014', '13' => '2016', '14' => '2017', '15' => '2019', '16' => '2022', '17' => '2025'],
+        'microsoft:visual_studio' => ['9' => '2008', '10' => '2010', '11' => '2012', '12' => '2013', '14' => '2015'],
+        'microsoft:office' => ['11' => '2003', '12' => '2007', '14' => '2010', '15' => '2013'],
+        'microsoft:sharepoint_server' => ['12' => '2007', '14' => '2010', '15' => '2013'],
+    ];
+
+    public static function editionYear(string $vendorProduct, string $version, string $name): ?string
+    {
+        if (($y = self::yearFromName($name)) !== null) {
+            return $y;
+        }
+        $seg = explode('.', trim($version));
+        $map = self::YEAR_BY_BUILD[$vendorProduct] ?? null;
+        if ($map !== null && ctype_digit($seg[0] ?? '')) {
+            // Exchange 2019 et Subscription Edition partagent la majeure 15.2 : SE à partir du build 2562
+            if ($vendorProduct === 'microsoft:exchange_server' && $seg[0] === '15' && ($seg[1] ?? '') === '2' && (int) ($seg[2] ?? 0) >= 2562) {
+                return null;
+            }
+            $minor = isset($seg[1]) && ctype_digit($seg[1]) ? (string) (int) $seg[1] : '0';
+            return $map[$seg[0] . '.' . $minor] ?? $map[$seg[0] . '.' . ($seg[1] ?? '')] ?? $map[(string) (int) $seg[0]] ?? null;
+        }
+        // NI LabVIEW : version 21.0 = édition 2021
+        if ($vendorProduct === 'ni:labview' && ctype_digit($seg[0] ?? '') && (int) $seg[0] >= 8 && (int) $seg[0] < 100) {
+            return (string) (2000 + (int) $seg[0]);
+        }
+        return null;
     }
 
     public static function describeRule(array $c): string

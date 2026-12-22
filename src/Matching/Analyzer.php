@@ -29,6 +29,8 @@ final class Analyzer
 
     private string $now;
     private bool $ownTx = false;
+    /** Associations automatiques ou proposées que l'analyse ne propose plus (nom, éditeur ou dictionnaire changé) @var array<int,bool> */
+    private array $staleMappings = [];
     /** @var array<int,int> */
     private array $rejectedCves = [];
 
@@ -148,7 +150,7 @@ final class Analyzer
                             if (($flags & self::CVE_OLD_NOT_KEV) && self::unbounded($c)) {
                                 continue;
                             }
-                            $r = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch']]);
+                            $r = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch'], 'name' => (string) $sv['name']]);
                             $this->stats['evaluations']++;
                             $pending[(int) $c['plugin_vulnwatch_cves_id']][] = $r + ['criteria_id' => (int) $c['id'],
                                 'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd', 'mapping_id' => (int) $m['id']];
@@ -298,8 +300,10 @@ final class Analyzer
         foreach ($DB->request(['FROM' => self::T_MAPPINGS, 'WHERE' => ['name_norm' => $nameNorm, 'manufacturer_norm' => $manufNorm]]) as $r) {
             $existing[$r['vendor'] . ':' . $r['product']] = $r;
         }
-        foreach (Mapper::candidates($nameNorm, $manufNorm, $productsByToken, $knownProducts) as $c) {
+        $current = [];
+        foreach (Mapper::candidates($nameNorm, $manufNorm, $productsByToken, $knownProducts, (string) ($sample['name'] ?? '')) as $c) {
             $vp = $c['vendor'] . ':' . $c['product'];
+            $current[$vp] = true;
             if (isset($existing[$vp])) {
                 $row = $existing[$vp];
                 if (in_array($row['status'], ['validated', 'rejected'], true)) {
@@ -319,6 +323,16 @@ final class Analyzer
             ]);
             $existing[$vp] = ['id' => (int) $DB->insertId()] + $c + ['name_norm' => $nameNorm];
             $this->stats['mappings']++;
+        }
+        // Une association automatique ou proposée que l'analyse ne propose plus (renommage, dictionnaire corrigé) ne
+        // produit plus de résultat : avant, elle continuait d'alimenter des « à vérifier » jusqu'à un rejet manuel.
+        // Décisions humaines et propositions de l'assistant IA restent prises en compte.
+        foreach ($existing as $vp => $row) {
+            if (!isset($current[$vp]) && in_array($row['status'] ?? '', ['auto', 'proposed'], true)
+                && ($row['reason'] ?? '') !== "Proposée par l'assistant IA" && ($row['ai_verdict'] ?? '') !== 'accept') {
+                $this->staleMappings[(int) $row['id']] = true;
+                unset($existing[$vp]);
+            }
         }
         return array_values($existing);
     }
@@ -365,6 +379,11 @@ final class Analyzer
             'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
             'WHERE' => [['NOT' => ['f.status' => ['not_affected', 'rejected']]], ['NOT' => ['f.source' => 'msrc']]]]) as $f) {
             if (isset($touched[$f['id']])) {
+                continue;
+            }
+            if (isset($this->staleMappings[(int) $f['plugin_vulnwatch_mappings_id']])) {
+                $DB->update(self::T_FINDINGS, ['status' => 'not_affected', 'date_eval' => $this->now, 'eval_hash' => '',
+                    'reasons' => json_encode(['Association logiciel → produit plus proposée par l\'analyse (nom, éditeur ou dictionnaire modifié) : à valider à nouveau si elle était juste'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
                 continue;
             }
             // Un résultat issu d'un avis de distribution n'a pas d'association (mappings_id = 0)
@@ -451,7 +470,7 @@ final class Analyzer
         $this->commit();
 
         // Rattachements actifs non revus : déterminer pourquoi
-        foreach ($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.softwares_id', 'f.softwareversions_id', 'f.version_found', 'm.name_norm', 'm.manufacturer_norm'],
+        foreach ($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.softwares_id', 'f.softwareversions_id', 'f.version_found', 'f.plugin_vulnwatch_mappings_id', 'm.name_norm', 'm.manufacturer_norm'],
             'FROM' => self::T_ITEMS . ' AS i', 'INNER JOIN' => [self::T_FINDINGS . ' AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
             'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
             'WHERE' => ['i.state' => ['active', 'unverified'], 'NOT' => ['f.source' => 'msrc']]]) as $i) {
@@ -466,6 +485,10 @@ final class Analyzer
     /** @return array<string,mixed> */
     private function decideDisappeared(array $i): array
     {
+        if ($i['fstatus'] === 'not_affected' && isset($this->staleMappings[(int) ($i['plugin_vulnwatch_mappings_id'] ?? 0)])) {
+            $this->stats['closed']++;
+            return ['state' => 'closed', 'fix_kind' => 'mapping_stale', 'fix_detail' => 'Association logiciel → produit plus proposée par l\'analyse (nom, éditeur ou dictionnaire modifié)', 'date_fixed' => $this->now];
+        }
         if ($i['fstatus'] === 'not_affected') {
             $this->stats['closed']++;
             return ['state' => 'closed', 'fix_kind' => 'source_update', 'fix_detail' => 'La source ne considère plus cette version comme affectée', 'date_fixed' => $this->now];
