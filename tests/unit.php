@@ -233,6 +233,19 @@ foreach (['KB5048685' => 'Correctif', 'Microsoft Visual C++ 2015-2022 Redistribu
     check("connu sans données : $name", $r !== null && str_contains($r, $word), (string) $r . ' / ' . Normalizer::softwareName($name));
 }
 check('Firefox n\'est pas « sans données »', Dictionary::knownWithoutData('mozilla firefox') === null);
+// Applications et composants intégrés à Windows (noms relevés sur un parc réel, anglais et localisés)
+foreach (['MicrosoftWindows.Client.CoreAI', 'WindowsAppRuntime.1.7', 'Microsoft.UI.Xaml.2.8', 'Microsoft WindowsCalculator', 'Xbox Game UI',
+    'Paramètres', 'Explorateur de fichiers', 'Écran de verrouillage par défaut de Windows', 'Windows Defender SmartScreen',
+    'Module d\'expérience locale français (France)', 'mstsc-4b0a31aa-df6a-4307-9b47-d5cc50009643',
+    'EPSON ET-3700 Series Printer Uninstall', 'Désinstallation de l\'imprimante EPSON SC-P7500 Series', 'Nero BurnRights 10 Help'] as $name) {
+    check("intégré à Windows ou sans données : $name", Dictionary::knownWithoutData(Normalizer::softwareName($name)) !== null, Normalizer::softwareName($name));
+}
+// … sans masquer les applications du Store qui ont leurs propres CVE
+foreach (['Microsoft HEVCVideoExtension', 'Raw Image Extension', 'Microsoft WindowsTerminal', 'Terminal Windows', 'Snipping Tool', 'Paint 3D',
+    'Microsoft Microsoft3DViewer', 'Microsoft MSPaint', 'App Installer', 'Microsoft DesktopAppInstaller', 'Microsoft Photos', 'Microsoft WindowsNotepad',
+    'Microsoft WebMediaExtensions', 'Microsoft ScreenSketch', 'Power Automate', 'Skype', 'OneDrive', 'Notepad++'] as $name) {
+    check("garde ses CVE : $name", Dictionary::knownWithoutData(Normalizer::softwareName($name)) === null, Normalizer::softwareName($name));
+}
 
 
 echo "\nWindows (bulletins Microsoft)\n";

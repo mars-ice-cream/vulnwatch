@@ -1,6 +1,6 @@
 {
   "format": "vulnwatch-dictionary",
-  "version": "2026.12.1",
+  "version": "2026.12.2",
   "description": "Correspondances vérifiées entre les noms remontés par GLPI Agent et les produits CPE de la NVD. Chaque produit CPE a été contrôlé dans les données NVD (décembre 2026). Noms comparés après normalisation (minuscules, sans version, architecture ni langue).",
   "products": [
     {
@@ -1155,6 +1155,22 @@
     {
       "pattern": "^(language pack|module linguistique|pack de langue)|^microsoft .* (mui|language pack)",
       "reason": "Pack de langue"
+    },
+    {
+      "pattern": "^microsoftwindows\\.|^microsoft\\.windows\\.|^(microsoft[ .])?(windowsappruntime|winappruntime)|^microsoft\\.(ui\\.xaml|vclibs|aifabric|windowsappruntime|services\\.store|net\\.native)|^mstsc-[0-9a-f-]{36}$|^mspaint-[0-9a-f-]{36}$|^snippingtool-[0-9a-f-]{36}$",
+      "reason": "Composant ou bibliothèque d'exécution intégré à Windows et au Microsoft Store (paquets système), mis à jour avec Windows : évalué par l'analyse des correctifs Windows"
+    },
+    {
+      "pattern": "^(actualites|add suggested folders to library dialog|advanced settings|alarms clock|app resolver|assigned access lock app|asynctextservice|barcode preview|boite dialogue ajouter des suggestions dossier|boite dialogue d informations d identification|calculator|calculatrice|camera|captive portal flow|capturepicker|cartes|client microsoft edge devtools|clock|compte professionnel ou scolaire|configuracion|configuration hello|conseils|contacts microsoft|contenu microsoft|control ocular|controle visuel|cortana|credential dialog|cross device experience host|debit la connexion reseau|default lock screen|defaultpackmsi|defender smartscreen|desktop app web viewer|dev home|dev home preview|e\\-mail et comptes|ecran verrouillage par defaut|email and accounts|enregistreur vocal|examen|experience shell|explorateur fichiers|extensions support web|eye control|feature experience pack|feedback hub|file d impression|file explorer|flux du portail captif|fonctionnalites famille microsoft|game bar|game speech window|get help|get started|hello|horloge|hote l experience du microsoft store|hub commentaires|impostazioni|impression|instellingen|local ai manager microsoft 365|local experience pack|mapas|maps|microsoft advertising sdk xaml|microsoft aifabric cbs|microsoft app runtime|microsoft application compatibility fix database|microsoft applicationcompatibilityenhancements|microsoft augloop cbs|microsoft bing|microsoft bingnews|microsoft bingsearch|microsoft bingweather|microsoft callingshellapp|microsoft content|microsoft devhome|microsoft edge devtools client|microsoft edge game assist|microsoft edge gameassist|microsoft engagement framework|microsoft family|microsoft family features|microsoft family safety|microsoft gethelp|microsoft getstarted|microsoft microsoftedge|microsoft microsoftsolitairecollection|microsoft microsoftstickynotes|microsoft mixedreality portal|microsoft net native framework package|microsoft net native runtime package|microsoft paint|microsoft pay|microsoft people|microsoft search|microsoft search in bing|microsoft sechealthui|microsoft startexperiencesapp|microsoft startmenuexperiencehost|microsoft sticky notes|microsoft store|microsoft store experience host|microsoft storepurchaseapp|microsoft tips|microsoft to do|microsoft todos|microsoft ui xaml|microsoft ui xaml cbs|microsoft visual c\\+\\+ runtime package|microsoft wallet|microsoft windowsalarms|microsoft windowsappruntime cbs|microsoft windowsappruntime cbs 2|microsoft windowscalculator|microsoft windowscamera|microsoft windowsfeedbackhub|microsoft windowsmaps|microsoft windowssoundrecorder|microsoft windowsstore|microsoft xbox tcui|microsoft xboxapp|microsoft xboxgameoverlay|microsoft xboxgamingoverlay|microsoft xboxidentityprovider|microsoft xboxspeechtotextoverlay|microsoft zunemusic|microsoft\\.office\\.actionsserver|mixed reality portal|mobile devices|module d experience locale francais france|msn el tiempo|msn meteo|msn news|msn weather|narrador|narrateur|narrator|ncsiuwpapp|network connection flow|obtener ayuda|obtenir l aide|officepushnotificationsutility|pack d experience fonctionnalites|paint|paquete experiencia local espanol espana|parametres|pense\\-betes microsoft|pinningconfirmationdialog|portail realite mixte|print|print queue|printdialog|programme resolution l application|recherche|safely remove device|search|securite|security|seguridad|settings|shell experience|solitaire casual games|sound recorder|start experiences app|store experience host|supprimer l appareil toute securite|take a test|tips|udk package|visionneuse web l application bureau|voice recorder|votre compte|web experience pack|widgets platform runtime|work or school account|xbox|xbox console companion|xbox game bar plugin|xbox game speech window|xbox game ui|xbox identity provider|xbox tcui|your account)$",
+      "reason": "Application ou composant intégré à Windows (nom anglais ou localisé), mis à jour avec Windows ou le Microsoft Store : pas de référentiel de vulnérabilités distinct"
+    },
+    {
+      "pattern": "( | (printer|imprimante) )(uninstall|desinstallation|desinstaller|programa desinstalacion|programma disinstallazione)$|^(desinstalar|disinstalla|desinstaller|desinstallation|uninstall)( l)?( impresora| imprimante| printer)? ",
+      "reason": "Désinstalleur d'imprimante ou de périphérique"
+    },
+    {
+      "pattern": " (help|aide|ayuda|guida|edocs|documentation|user guide|manual|manuel)( chm)?$|^ccc help ",
+      "reason": "Documentation ou aide en ligne"
     }
   ]
 }
