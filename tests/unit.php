@@ -410,5 +410,19 @@ check('condition sur un autre logiciel (Visual Studio) → à vérifier', $r['st
 $r = Evaluator::evaluate(['target_sw' => 'android', 'conditions' => null] + $cn, '8.0.10', $val, ['os_families' => ['windows']]);
 check('Outlook pour Android face à un poste Windows → non affecté', $r['status'] === 'not_affected', json_encode($r));
 
+// Dictionnaire 2026.12.3 : logiciels très répandus non reconnus sur un parc réel
+$m = Dictionary::match(Normalizer::softwareName('CrowdStrike Windows Sensor'), Normalizer::manufacturer('CrowdStrike, Inc.'));
+check('CrowdStrike Windows Sensor → crowdstrike:falcon', ($m['vendor'] ?? '') . ':' . ($m['product'] ?? '') === 'crowdstrike:falcon', json_encode($m));
+$m = Dictionary::match(Normalizer::softwareName('Microsoft Intune Management Extension'), Normalizer::manufacturer('Microsoft Corporation'));
+check('Intune Management Extension → microsoft:intune_management_extension', ($m['product'] ?? '') === 'intune_management_extension', json_encode($m));
+$m = Dictionary::match(Normalizer::softwareName('OneDrive'), Normalizer::manufacturer('Microsoft Corporation'));
+check('OneDrive → microsoft:onedrive', ($m['product'] ?? '') === 'onedrive', json_encode($m));
+foreach (['Internet Explorer', 'Internet Explorer (64bit)', 'CrowdStrike Sensor Platform', 'CrowdStrike Device Control', 'CrowdStrike Firmware Analysis', 'Adobe Refresh Manager',
+    'Microsoft .NET Host FX Resolver (x64)', 'Microsoft .NET Host (x64)', 'FusionInventory Agent 2.5.2 (x64 edition)', 'Microsoft Teams Meeting Add-in for Microsoft Office',
+    'Office 16 Click-to-Run Extensibility Component'] as $name) {
+    check("sans données propres : $name", Dictionary::knownWithoutData(Normalizer::softwareName($name)) !== null, Normalizer::softwareName($name));
+}
+check('CrowdStrike Windows Sensor garde ses CVE', Dictionary::knownWithoutData(Normalizer::softwareName('CrowdStrike Windows Sensor')) === null);
+
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);

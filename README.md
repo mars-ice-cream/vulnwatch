@@ -83,7 +83,7 @@ Pour vérifier un autre correctif de GLPI : `php tests/load_classes.php /chemin/
 - **NVD** : clé d'API facultative (augmente le débit autorisé). Deux modes :
   - *CVE citées* (par défaut) : seules les CVE citées par les flux ou ajoutées à la main sont demandées, une par une ;
   - *incrémental* : toutes les CVE modifiées depuis la dernière synchronisation (il part de 7 jours en arrière et ne rattrape pas l'historique).
-  En complément, l'option **Toutes les CVE des produits suivis** (désactivée par défaut) part des produits au lieu de l'actualité : VulnWatch demande à la NVD toutes leurs CVE, puis les rafraîchit tous les 7 jours. Une vieille faille WinRAR ou 7-Zip que personne ne cite plus remonte ainsi quand même. Deux choix pour *Produits interrogés* : **le dictionnaire du plugin** (par défaut : 95 produits, liste figée, la même pour tous, présents ou non dans le parc, donc rien n'est révélé) ou **les produits reconnus dans le parc** (associations automatiques ou validées : couvre tout ce qui est reconnu, mais la NVD reçoit la liste, `rarlab:winrar`, `mozilla:firefox`…, sans version, machine ni entité). Une clé d'API est vivement conseillée (0,7 s entre deux requêtes au lieu de 6 s). L'avancement est mémorisé produit par produit et page par page.
+  En complément, l'option **Toutes les CVE des produits suivis** (désactivée par défaut) part des produits au lieu de l'actualité : VulnWatch demande à la NVD toutes leurs CVE, puis les rafraîchit tous les 7 jours. Une vieille faille WinRAR ou 7-Zip que personne ne cite plus remonte ainsi quand même. Deux choix pour *Produits interrogés* : **le dictionnaire du plugin** (par défaut : 97 produits, liste figée, la même pour tous, présents ou non dans le parc, donc rien n'est révélé) ou **les produits reconnus dans le parc** (associations automatiques ou validées : couvre tout ce qui est reconnu, mais la NVD reçoit la liste, `rarlab:winrar`, `mozilla:firefox`…, sans version, machine ni entité). Une clé d'API est vivement conseillée (0,7 s entre deux requêtes au lieu de 6 s). L'avancement est mémorisé produit par produit et page par page.
   L'URL de l'API peut pointer vers un miroir interne.
 - **CISA KEV** : met à jour les CVE déjà suivies. L'option « suivre toutes » importe tout le catalogue.
 - **Inventaire ancien** : 30 jours par défaut.
@@ -236,7 +236,7 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 | Flux | `GET` de l'URL du flux (en-têtes If-None-Match / If-Modified-Since) |
 | NVD, mode par défaut | `GET …/cves/2.0?cveId=CVE-AAAA-NNNN` + en-tête `apiKey` si configurée |
 | NVD, mode incrémental | `GET …/cves/2.0?lastModStartDate=…&lastModEndDate=…&startIndex=…` |
-| NVD, option « toutes les CVE des produits suivis », dictionnaire (par défaut) | `GET …/cves/2.0?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=…` pour les 95 produits du dictionnaire du plugin, présents ou non dans le parc : ne révèle rien |
+| NVD, option « toutes les CVE des produits suivis », dictionnaire (par défaut) | `GET …/cves/2.0?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=…` pour les 97 produits du dictionnaire du plugin, présents ou non dans le parc : ne révèle rien |
 | NVD, même option, « produits reconnus dans le parc » | même requête pour la **liste des produits reconnus dans le parc**, sans version, machine ni entité |
 | endoflife.date | `GET https://endoflife.date/api/v1/products/{produit}` pour une liste figée d'une vingtaine de produits, la même pour tous |
 | KEV | `GET` du catalogue JSON complet, sans paramètre |
@@ -302,7 +302,7 @@ echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de t
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.5.0) : 223 tests unitaires et 263 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.4.0 → 1.5.0 vérifiée sur les deux, pages contrôlées en navigateur en français et en anglais sans erreur PHP.
+Résultats actuels (1.5.0) : 238 tests unitaires et 263 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.4.0 → 1.5.0 vérifiée sur les deux, pages contrôlées en navigateur en français et en anglais sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

@@ -1,6 +1,6 @@
 {
   "format": "vulnwatch-dictionary",
-  "version": "2026.12.2",
+  "version": "2026.12.3",
   "description": "Correspondances vérifiées entre les noms remontés par GLPI Agent et les produits CPE de la NVD. Chaque produit CPE a été contrôlé dans les données NVD (décembre 2026). Noms comparés après normalisation (minuscules, sans version, architecture ni langue).",
   "products": [
     {
@@ -780,13 +780,15 @@
     {
       "cpe": "microsoft:onedrive",
       "names": [
-        "microsoft onedrive"
+        "microsoft onedrive",
+        "onedrive"
       ],
       "publishers": [
         "microsoft"
       ],
       "examples": [
-        "Microsoft OneDrive"
+        "Microsoft OneDrive",
+        "OneDrive"
       ]
     },
     {
@@ -1105,6 +1107,33 @@
       "examples": [
         "SketchUp 2024"
       ]
+    },
+    {
+      "cpe": "crowdstrike:falcon",
+      "names": [
+        "crowdstrike sensor",
+        "crowdstrike falcon sensor",
+        "crowdstrike falcon"
+      ],
+      "publishers": [
+        "crowdstrike"
+      ],
+      "examples": [
+        "CrowdStrike Windows Sensor"
+      ]
+    },
+    {
+      "cpe": "microsoft:intune_management_extension",
+      "names": [
+        "microsoft intune management extension",
+        "intune management extension"
+      ],
+      "publishers": [
+        "microsoft"
+      ],
+      "examples": [
+        "Microsoft Intune Management Extension"
+      ]
     }
   ],
   "known_without_data": [
@@ -1171,6 +1200,34 @@
     {
       "pattern": " (help|aide|ayuda|guida|edocs|documentation|user guide|manual|manuel)( chm)?$|^ccc help ",
       "reason": "Documentation ou aide en ligne"
+    },
+    {
+      "pattern": "^internet explorer$",
+      "reason": "Intégré à Windows : corrigé par les mises à jour cumulatives de Windows (analyse des correctifs Windows) ; Internet Explorer 11 est en fin de support"
+    },
+    {
+      "pattern": "^crowdstrike (device control|sensor platform|firmware analysis)$",
+      "reason": "Composant du capteur CrowdStrike Falcon : évalué avec le capteur (CrowdStrike Windows Sensor)"
+    },
+    {
+      "pattern": "^adobe refresh manager$",
+      "reason": "Composant d'Adobe Acrobat / Reader : évalué avec Acrobat"
+    },
+    {
+      "pattern": "^microsoft net host( fx resolver)?$",
+      "reason": "Composant du runtime .NET : évalué avec le runtime .NET de même version"
+    },
+    {
+      "pattern": "^microsoft teams meeting add-in",
+      "reason": "Module Teams pour Office : pas de CVE publiée distincte"
+    },
+    {
+      "pattern": "^office 16 click-to-run ",
+      "reason": "Composant d'installation d'Office (Click-to-Run) : évalué avec Office"
+    },
+    {
+      "pattern": "^fusioninventory agent$",
+      "reason": "Agent FusionInventory : aucune CVE publiée pour l'agent (le produit CPE fusioninventory:fusioninventory désigne le plugin pour GLPI) ; projet arrêté, à remplacer par GLPI Agent"
     }
   ]
 }
