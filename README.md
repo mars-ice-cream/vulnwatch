@@ -58,6 +58,8 @@ L'installation crée 16 tables `glpi_plugin_vulnwatch_*`, deux droits de profil,
 
 Commande manuelle : `php bin/console plugins:vulnwatch:run --step=collect|analyze|all`. Sur un serveur partagé, la lancer en basse priorité : `nice -n 19 ionice -c3 php bin/console plugins:vulnwatch:run --step=analyze`.
 
+**Mise à jour vers 1.5 sur un gros parc** : après « Mettre à jour » dans *Configuration > Plugins*, lancer une fois `php bin/console plugins:vulnwatch:run --step=purge` (en basse priorité, hors heures de travail) pour supprimer d'un coup les résultats inutiles accumulés par les versions précédentes, puis `--step=analyze`. Les dates enregistrées par le plugin (`date_eval`, `date_first_seen`…) suivent le fuseau du PHP du serveur GLPI, souvent UTC : en tenir compte dans une requête de suivi.
+
 Les boutons « Lancer l'analyse / la collecte maintenant » ne font pas le travail dans la page (limites de temps et de mémoire du web) : ils déposent une demande que `vulnwatchVerify` exécute dans les 2 minutes, à toute heure. Le cron de GLPI doit donc tourner (mode CLI conseillé).
 
 Aucune action automatique ne crée de ticket : les tickets ne naissent que d'un clic sur une alerte.
@@ -299,7 +301,7 @@ echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de t
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.5.0) : 214 tests unitaires et 240 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.4.0 → 1.5.0 vérifiée sur les deux, pages contrôlées en navigateur en français et en anglais sans erreur PHP.
+Résultats actuels (1.5.0) : 214 tests unitaires et 243 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.4.0 → 1.5.0 vérifiée sur les deux, pages contrôlées en navigateur en français et en anglais sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

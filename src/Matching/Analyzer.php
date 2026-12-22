@@ -34,6 +34,8 @@ final class Analyzer
     /** Résultats déjà enregistrés pour la version en cours : CVE → id et empreinte @var array<int,array{id:int,eval_hash:string}> */
     private array $findingIndex = [];
     private int $findingIndexVersion = -1;
+    /** @var array<int,int> drapeaux par CVE (CVE_*) */
+    private array $cveMeta = [];
     /** @var array<int,int> */
     private array $rejectedCves = [];
 
@@ -78,7 +80,7 @@ final class Analyzer
         }
 
         // CVE rejetées (NVD « Rejected », CVE.org « REJECTED », description « ** REJECT ** ») et CVE anciennes
-        $cveMeta = $this->cveMeta();
+        $cveMeta = $this->cveMeta = $this->cveMeta();
         $this->rejectedCves = array_filter($cveMeta, static fn(int $f) => ($f & self::CVE_REJECTED) !== 0);
 
         // Filet de sécurité KEV : CVE activement exploitées sans aucune plage de versions (la NVD n'en publie
@@ -208,6 +210,8 @@ final class Analyzer
 
         // Résultats plus produits par l'analyse : association rejetée ou critère retiré par la source
         $this->closeUntouchedFindings($touchedFindings, $allVersionIds);
+        // Avant le rattachement : les anciennes lignes inutiles ne doivent pas être rattachées aux postes
+        $this->stats['purged'] = self::purge(600);
 
         // 2. rattachement aux actifs et suivi des corrections
         $this->attachAndTrack($linksByVersion);
@@ -215,7 +219,6 @@ final class Analyzer
         // 3. Windows lui-même, d'après les bulletins Microsoft (build corrigé / KB)
         $this->stats['windows'] = (new WindowsAnalyzer($this->now))->run();
 
-        $this->stats['purged_not_affected'] = $this->purgeNotAffected();
         Config::set(['analyze_last_run' => $this->now]);
         Logger::log('Analyse : ' . json_encode($this->stats));
         return $this->stats;
@@ -380,6 +383,14 @@ final class Analyzer
             $this->stats['not_affected_skipped'] = ($this->stats['not_affected_skipped'] ?? 0) + 1;
             return 0;
         }
+        if ($row === null && $r['status'] === Evaluator::NOT_EVALUATED && !(($this->cveMeta[$cvePk] ?? 0) & self::CVE_SEVERE)
+            && preg_match('/^(La source désigne les versions par année|Borne de la source non comparable|Version de la source non comparable)/u', (string) ($r['reasons'][0] ?? ''))) {
+            // « Non évalué » à cause de la façon dont la source écrit ses versions (années d'Office, de SQL Server…) :
+            // gardé seulement pour les CVE exploitées ou critiques, sinon une ligne par CVE × version installée.
+            // Une version absente de l'inventaire reste signalée (c'est un défaut de l'inventaire à corriger).
+            $this->stats['not_evaluated_skipped'] = ($this->stats['not_evaluated_skipped'] ?? 0) + 1;
+            return 0;
+        }
         if ($row) {
             // Résultat inchangé : aucune écriture (date_eval = date du dernier changement)
             if ($row['eval_hash'] !== $fields['eval_hash']) {
@@ -401,31 +412,61 @@ final class Analyzer
         /** @var \DBmysql $DB */
         global $DB;
         $installed = array_flip($installedVersionIds);
-        foreach ($DB->request(['SELECT' => ['f.id', 'f.softwareversions_id', 'f.status', 'f.plugin_vulnwatch_mappings_id', 'f.plugin_vulnwatch_cves_id', 'm.status AS mstatus'], 'FROM' => self::T_FINDINGS . ' AS f',
-            'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
-            'WHERE' => [['NOT' => ['f.status' => ['not_affected', 'rejected']]], ['NOT' => ['f.source' => 'msrc']]]]) as $f) {
-            if (isset($touched[$f['id']])) {
-                continue;
+        $reasons = [
+            'stale' => ['not_affected', 'Association logiciel → produit plus proposée par l\'analyse (nom, éditeur ou dictionnaire modifié) : à valider à nouveau si elle était juste'],
+            'rejected' => ['rejected', 'Association logiciel → produit rejetée par un administrateur'],
+            'cve_rejected' => ['not_affected', 'CVE rejetée par la NVD ou CVE.org : ce n\'est pas une vulnérabilité'],
+            'source' => ['not_affected', 'Plus aucun critère exploitable ne couvre cette version (source mise à jour, ou CVE de plus de 2 ans sans version précise)'],
+        ];
+        $pending = array_fill_keys(array_keys($reasons), []);
+        $flush = function (string $k) use (&$pending, $reasons, $DB): void {
+            if ($pending[$k] === []) {
+                return;
             }
-            if (isset($this->staleMappings[(int) $f['plugin_vulnwatch_mappings_id']])) {
-                $DB->update(self::T_FINDINGS, ['status' => 'not_affected', 'date_eval' => $this->now, 'eval_hash' => '',
-                    'reasons' => json_encode(['Association logiciel → produit plus proposée par l\'analyse (nom, éditeur ou dictionnaire modifié) : à valider à nouveau si elle était juste'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
-                continue;
+            [$status, $reason] = $reasons[$k];
+            // Une requête par lot de 1 000 (avant : une validation par ligne, des heures sur des millions de résultats)
+            $DB->update(self::T_FINDINGS, ['status' => $status, 'date_eval' => $this->now, 'eval_hash' => '',
+                'reasons' => json_encode([$reason], JSON_UNESCAPED_UNICODE)], ['id' => $pending[$k]]);
+            $this->stats['closed_findings'] = ($this->stats['closed_findings'] ?? 0) + count($pending[$k]);
+            $pending[$k] = [];
+        };
+        // Lecture par pages (l'ensemble peut compter des millions de lignes : jamais tout en mémoire)
+        $last = 0;
+        do {
+            $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.softwareversions_id', 'f.plugin_vulnwatch_mappings_id', 'f.plugin_vulnwatch_cves_id', 'm.status AS mstatus'],
+                'FROM' => self::T_FINDINGS . ' AS f',
+                'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
+                'WHERE' => ['f.id' => ['>', $last], ['NOT' => ['f.status' => ['not_affected', 'rejected']]], ['NOT' => ['f.source' => 'msrc']]],
+                'ORDER' => 'f.id', 'LIMIT' => 20000]), false);
+            $this->begin();
+            foreach ($page as $f) {
+                $last = (int) $f['id'];
+                if (isset($touched[$f['id']])) {
+                    continue;
+                }
+                if (isset($this->staleMappings[(int) $f['plugin_vulnwatch_mappings_id']])) {
+                    $k = 'stale';
+                } elseif ((int) $f['plugin_vulnwatch_mappings_id'] > 0 && (($f['mstatus'] ?? null) === 'rejected' || $f['mstatus'] === null)) {
+                    // Un résultat issu d'un avis de distribution n'a pas d'association (mappings_id = 0)
+                    $k = 'rejected';
+                } elseif (isset($this->rejectedCves[(int) $f['plugin_vulnwatch_cves_id']])) {
+                    $k = 'cve_rejected';
+                } elseif (isset($installed[$f['softwareversions_id']])) {
+                    // Version toujours installée mais plus couverte par aucun critère : la source a changé
+                    $k = 'source';
+                } else {
+                    continue; // version plus installée nulle part : le suivi par actif décide, la purge nettoie
+                }
+                $pending[$k][] = (int) $f['id'];
+                if (count($pending[$k]) >= 1000) {
+                    $flush($k);
+                }
             }
-            // Un résultat issu d'un avis de distribution n'a pas d'association (mappings_id = 0)
-            if ((int) $f['plugin_vulnwatch_mappings_id'] > 0 && (($f['mstatus'] ?? null) === 'rejected' || $f['mstatus'] === null)) {
-                $DB->update(self::T_FINDINGS, ['status' => 'rejected', 'date_eval' => $this->now,
-                    'reasons' => json_encode(['Association logiciel → produit rejetée par un administrateur'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
-            } elseif (isset($this->rejectedCves[(int) $f['plugin_vulnwatch_cves_id']])) {
-                $DB->update(self::T_FINDINGS, ['status' => 'not_affected', 'date_eval' => $this->now, 'eval_hash' => '',
-                    'reasons' => json_encode(['CVE rejetée par la NVD ou CVE.org : ce n\'est pas une vulnérabilité'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
-            } elseif (isset($installed[$f['softwareversions_id']])) {
-                // Version toujours installée mais plus couverte par aucun critère : la source a changé
-                $DB->update(self::T_FINDINGS, ['status' => 'not_affected', 'date_eval' => $this->now,
-                    'reasons' => json_encode(['Plus aucun critère exploitable ne couvre cette version (source mise à jour, ou CVE de plus de 2 ans sans version précise)'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
+            foreach (array_keys($pending) as $k) {
+                $flush($k);
             }
-            // Version plus installée nulle part : le résultat est conservé, le suivi par actif décide
-        }
+            $this->commit();
+        } while (count($page) === 20000);
     }
 
     /** @param array<int, list<array<string,mixed>>> $linksByVersion */
@@ -613,28 +654,55 @@ final class Analyzer
     }
 
     /**
-     * Anciennes lignes « non affecté » jamais rattachées à un actif (versions < 1.5 : un résultat par CVE × version,
-     * des millions sur un gros parc) : supprimées par lots de 50 000 à chaque analyse, sans rien perdre d'utile
-     * (aucun suivi, aucune alerte). Les résultats Windows (source msrc) ne sont pas concernés.
+     * Résultats inutiles jamais rattachés à un actif (aucun suivi, aucune alerte, aucun ticket : seuls les
+     * rattachements sont liés aux campagnes et aux acceptations de risque) :
+     * - « non affecté » ;
+     * - « non évalué » dû à l'écriture des versions par la source (années d'Office, de SQL Server…), hors CVE
+     *   exploitées (KEV) ou critiques (CVSS ≥ 9) : une ligne par CVE × version installée ;
+     * - résultats d'une version de logiciel supprimée de GLPI.
+     * Supprimés par lots de 1 000, pendant au plus $seconds secondes (0 = jusqu'au bout). Résultats Windows (msrc) exclus.
      */
-    private function purgeNotAffected(int $limit = 50000): int
+    public static function purge(int $seconds = 600, ?callable $progress = null): int
     {
         /** @var \DBmysql $DB */
         global $DB;
-        $ids = [];
-        foreach ($DB->request(['SELECT' => 'f.id', 'FROM' => self::T_FINDINGS . ' AS f',
-            'LEFT JOIN' => [self::T_ITEMS . ' AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
-            'WHERE' => ['f.status' => 'not_affected', 'i.id' => null, 'NOT' => ['f.source' => 'msrc']], 'LIMIT' => $limit]) as $r) {
-            $ids[] = (int) $r['id'];
+        $start = time();
+        $total = 0;
+        $keep = [];
+        foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['OR' => ['is_kev' => 1, 'cvss_score' => ['>=', 9]]]]) as $r) {
+            $keep[(int) $r['id']] = true;
         }
-        foreach (array_chunk($ids, 1000) as $chunk) {
-            $DB->delete(self::T_FINDINGS, ['id' => $chunk]);
-        }
-        return count($ids);
+        $last = 0;
+        do {
+            $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.status', 'f.plugin_vulnwatch_cves_id', 'v.id AS vid',
+                new \Glpi\DBAL\QueryExpression('LEFT(' . $DB->quoteName('f.reasons') . ', 48) AS ' . $DB->quoteName('r'))], 'FROM' => self::T_FINDINGS . ' AS f',
+                'LEFT JOIN' => [self::T_ITEMS . ' AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
+                    'glpi_softwareversions AS v' => ['ON' => ['v' => 'id', 'f' => 'softwareversions_id']]],
+                'WHERE' => ['f.id' => ['>', $last], 'i.id' => null, 'NOT' => ['f.source' => 'msrc']],
+                'ORDER' => 'f.id', 'LIMIT' => 20000]), false);
+            $ids = [];
+            foreach ($page as $f) {
+                $last = (int) $f['id'];
+                if ($f['status'] === 'not_affected' || $f['vid'] === null
+                    || ($f['status'] === 'not_evaluated' && !isset($keep[(int) $f['plugin_vulnwatch_cves_id']])
+                        && preg_match('/^\\["(La source désigne les versions par année|Borne de la source non comparable|Version de la source non comparable)/u', (string) $f['r']))) {
+                    $ids[] = (int) $f['id'];
+                }
+            }
+            foreach (array_chunk($ids, 1000) as $chunk) {
+                $DB->delete(self::T_FINDINGS, ['id' => $chunk]);
+            }
+            $total += count($ids);
+            if ($progress !== null) {
+                $progress($total, $last);
+            }
+        } while (count($page) === 20000 && ($seconds === 0 || time() - $start < $seconds));
+        return $total;
     }
 
     private const CVE_REJECTED = 1;
     private const CVE_OLD_NOT_KEV = 2;
+    private const CVE_SEVERE = 4; // KEV ou CVSS >= 9
 
     /**
      * Drapeaux par CVE : rejetée ; publiée il y a plus de 2 ans et absente du catalogue KEV (une telle CVE
@@ -646,13 +714,17 @@ final class Analyzer
         global $DB;
         $out = [];
         $old = date('Y-m-d H:i:s', strtotime('-2 years'));
-        foreach ($DB->request(['SELECT' => ['id', 'vuln_status', 'date_published', 'is_kev', 'description'], 'FROM' => 'glpi_plugin_vulnwatch_cves']) as $r) {
+        foreach ($DB->request(['SELECT' => ['id', 'vuln_status', 'date_published', 'is_kev', 'cvss_score',
+            new \Glpi\DBAL\QueryExpression('LEFT(' . $DB->quoteName('description') . ', 16) AS ' . $DB->quoteName('description'))], 'FROM' => 'glpi_plugin_vulnwatch_cves']) as $r) {
             $f = 0;
             if (strcasecmp((string) $r['vuln_status'], 'Rejected') === 0 || str_starts_with(ltrim((string) $r['description']), '** REJECT **')) {
                 $f |= self::CVE_REJECTED;
             }
             if (!(int) $r['is_kev'] && $r['date_published'] !== null && $r['date_published'] < $old) {
                 $f |= self::CVE_OLD_NOT_KEV;
+            }
+            if ((int) $r['is_kev'] || (float) $r['cvss_score'] >= 9) {
+                $f |= self::CVE_SEVERE;
             }
             if ($f !== 0) {
                 $out[(int) $r['id']] = $f;

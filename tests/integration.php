@@ -1070,8 +1070,22 @@ $DB->insert('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_cves_id' => $cv
 $oldId = (int) $DB->insertId();
 $withItems = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_findings_items AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]], 'WHERE' => ['f.status' => 'not_affected']])->current()['c'];
 $s = analyze();
-check('purge', 'ligne « non affecté » sans rattachement supprimée', $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $oldId]])->current() === null, $s['purged_not_affected'] ?? null);
+check('purge', 'ligne « non affecté » sans rattachement supprimée', $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $oldId]])->current() === null, $s['purged'] ?? null);
 check('purge', 'les « non affecté » qui ont un historique sur un actif sont gardés', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_findings_items AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]], 'WHERE' => ['f.status' => 'not_affected']])->current()['c'] === $withItems);
+
+$DB->insert('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_cves_id' => $cvePk('CVE-2024-9680'), 'softwareversions_id' => 99999999, 'softwares_id' => 0, 'source' => 'nvd',
+    'status' => 'established', 'confidence' => 90, 'version_found' => 'x', 'rule_text' => 'version supprimée', 'reasons' => '[]', 'eval_hash' => 'x', 'date_eval' => date('Y-m-d H:i:s')]);
+$goneId = (int) $DB->insertId();
+$freeCve = (int) $DB->request(['SELECT' => 'c.id', 'FROM' => 'glpi_plugin_vulnwatch_cves AS c', 'LEFT JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id',
+    ['AND' => ['f.softwareversions_id' => $sv7]]]]], 'WHERE' => ['f.id' => null, 'c.is_kev' => 0, 'c.cvss_score' => ['<', 9]], 'LIMIT' => 1])->current()['id'];
+$DB->insert('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_cves_id' => $freeCve, 'softwareversions_id' => $sv7, 'softwares_id' => 0, 'source' => 'nvd',
+    'status' => 'not_evaluated', 'confidence' => 0, 'version_found' => 'x', 'rule_text' => 'ancien non évalué', 'reasons' => json_encode(['La source désigne les versions par année (2016) et l\'inventaire par numéro de build (16.0) : édition non déterminable'], JSON_UNESCAPED_UNICODE), 'eval_hash' => 'x', 'date_eval' => date('Y-m-d H:i:s')]);
+$neId = (int) $DB->insertId();
+$n = \GlpiPlugin\Vulnwatch\Matching\Analyzer::purge(0);
+check('purge', 'résultat d\'une version supprimée de GLPI, sans rattachement : supprimé', $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $goneId]])->current() === null, $n);
+check('purge', '« non évalué » d\'une CVE ni exploitée ni critique, sans rattachement : supprimé', $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $neId]])->current() === null);
+$s = analyze();
+check('purge', 'analyse suivante : résultats et alertes inchangés', in_array('established', $fStatus('CVE-2018-10115'), true) && $activeItems('CVE-2024-11477') > 0, $s);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";
