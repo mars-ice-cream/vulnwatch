@@ -54,6 +54,11 @@ echo $kpi('Exploitées', $d['kev_cves'], Ui::e('CVE du catalogue CISA KEV sur vo
 echo $kpi('À vérifier', $d['to_check'], Ui::e('détection incertaine, à confirmer'), '#f59f00', 'ti ti-help-circle', Menu::url('cve.php', ['st' => 'to_check']));
 echo $kpi('Régressions', $d['regressions'], Ui::e('vulnérabilité revenue après correction'), '#ae3ec9', 'ti ti-arrow-back-up', Menu::url('cve.php', ['reg' => 1]));
 echo '</div>';
+$eolAssets = \GlpiPlugin\Vulnwatch\Eol::eolAssetCount();
+if ($eolAssets > 0) {
+    echo "<div class='small mb-1'><i class='ti ti-hourglass-empty text-danger'></i> <a href='" . Ui::e(Menu::url('eol.php')) . "'>"
+        . Ui::e(sprintf(__('%d actif(s) avec un système ou un logiciel en fin de vie (plus de correctifs de sécurité)', 'vulnwatch'), $eolAssets)) . '</a></div>';
+}
 echo "<div class='small text-muted mb-3'><i class='ti ti-circle-check text-success'></i> " . Ui::e(sprintf('%d correction(s) constatée(s) ces 30 derniers jours', $fixed30))
     . ($accepted > 0 ? " · <a href='" . Ui::e(Menu::url('exception.php')) . "'>" . Ui::e(sprintf('%d risque(s) accepté(s)', $accepted)) . '</a>' : '')
     . " · <a href='" . Ui::e(Menu::url('stats.php')) . "'>" . __('Indicateurs', 'vulnwatch') . '</a></div>';

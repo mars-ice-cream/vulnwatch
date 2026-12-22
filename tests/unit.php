@@ -307,5 +307,10 @@ $g = \GlpiPlugin\Vulnwatch\Ui::groupByAsset([
 check('regroupement par actif : lignes d\'un même actif contiguës, actif le plus prioritaire d\'abord', array_column($g, 'id') === ['b1', 'b2', 'a1', 'a2'], json_encode(array_column($g, 'id')));
 check('nombre d\'actifs distincts', \GlpiPlugin\Vulnwatch\Ui::assetCount($g) === 2);
 
+// Échappement CPE pour les requêtes NVD par produit
+check('CPE : « & » échappé, le reste inchangé', \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('driver_&_support_assistant') === 'driver_\&_support_assistant'
+    && \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('7-zip') === '7-zip' && \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('node.js') === 'node.js',
+    \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('driver_&_support_assistant'));
+
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);

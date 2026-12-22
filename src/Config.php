@@ -23,8 +23,11 @@ final class Config
         'nvd_incr_index'       => '0',
         'kev_enabled'          => '1',
         'kev_track_all'        => '0',
+        'eol_enabled'          => '1',
+        'eol_url'              => 'https://endoflife.date/api/v1/products',
         'nvd_product_scan'     => '0',  // option : toutes les CVE des produits reconnus dans le parc (envoie éditeur:produit à la NVD)
         'nvd_product_refresh_days' => '7',
+        'nvd_product_source'   => 'dictionary', // dictionary : catalogue figé du plugin (ne révèle rien du parc) | inventory : produits reconnus dans le parc
         'kev_url'              => 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
         'kev_last_sync'        => '',
         'kev_last_error'       => '',

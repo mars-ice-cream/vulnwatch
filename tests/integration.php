@@ -155,7 +155,7 @@ foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_tickets', 'WHERE' => ['
     (new Ticket())->delete(['id' => $t['id']], true);
 }
 Config::installDefaults();
-Config::set(['nvd_url' => FIX . '/nvd', 'kev_url' => FIX . '/kev.json', 'http_internal_allowlist' => '127.0.0.2', 'http_allowed_ports' => '80,443,8099', 'stale_days' => '30', 'kev_last_sync' => '',
+Config::set(['nvd_url' => FIX . '/nvd', 'kev_url' => FIX . '/kev.json', 'eol_url' => FIX . '/eol', 'http_internal_allowlist' => '127.0.0.2', 'http_allowed_ports' => '80,443,8099', 'stale_days' => '30', 'kev_last_sync' => '',
     'epss_url' => FIX . '/epss', 'cve5_url' => FIX . '/cve5', 'osv_url' => FIX . '/osv', 'redhat_url' => FIX . '/redhat', 'alerts_initialized' => '0', 'epss_last_error' => '',
     'epss_enabled' => '1', 'cve5_enabled' => '1', 'distro_enabled' => '1', 'msrc_url' => FIX . '/msrc', 'msrc_enabled' => '1']);
 $DB->delete('glpi_queuednotifications', ['itemtype' => Alert::class]);
@@ -690,6 +690,7 @@ inventory($glpiUrl, pc('VW-PC-OLD7Z', 'windows', [['7-Zip 16.04 (x64)', '16.04',
 moveToEntity('VW-PC-OLD7Z', $entA);
 analyze();
 check('par_produit', 'sans le mode : la vieille CVE 7-Zip est inconnue', !$DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2018-10115']])->current());
+Config::set(['nvd_product_source' => 'inventory']);
 $prods = \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products();
 $vps = array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], $prods);
 $proposedOnly = array_column(iterator_to_array($DB->request(['SELECT' => ['vendor', 'product'], 'FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['status' => 'proposed']]), false), 'product', 'vendor');
@@ -715,7 +716,74 @@ check('par_produit', 'le poste 7-Zip 16.04 remonte sur la vieille faille', (acti
 @unlink('/tmp/vulnwatch_nvd_product_queries');
 $r3 = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(500);
 check('par_produit', 'pas de nouvelle interrogation avant l\'échéance de rafraîchissement', !file_exists('/tmp/vulnwatch_nvd_product_queries'), $r3);
-Config::set(['nvd_product_scan' => '0']);
+// Variante « dictionnaire » (défaut) : catalogue figé, rien ne dépend du parc
+Config::set(['nvd_product_source' => 'dictionary']);
+$dict = array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products());
+$dictCpes = \GlpiPlugin\Vulnwatch\Matching\Dictionary::cpes();
+sort($dict); sort($dictCpes);
+check('par_produit', 'mode dictionnaire par défaut : exactement les produits du dictionnaire livré', $dict === $dictCpes && count($dict) >= 90, count($dict));
+$DB->insert('glpi_plugin_vulnwatch_mappings', ['name_norm' => 'logiciel maison secret', 'manufacturer_norm' => 'interne', 'vendor' => 'acme_interne', 'product' => 'outil_secret',
+    'status' => 'validated', 'confidence' => 100, 'reason' => 'test', 'sample_name' => 'Outil secret', 'sample_manufacturer' => 'Interne', 'date_creation' => date('Y-m-d H:i:s'), 'date_mod' => date('Y-m-d H:i:s')]);
+$dict2 = array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products());
+check('par_produit', 'mode dictionnaire : un produit du parc hors dictionnaire n\'est jamais envoyé', !in_array('acme_interne:outil_secret', $dict2, true) && count($dict2) === count($dict));
+Config::set(['nvd_product_source' => 'inventory']);
+check('par_produit', 'mode parc : le produit du parc est bien interrogé', in_array('acme_interne:outil_secret', array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products()), true));
+$DB->delete('glpi_plugin_vulnwatch_mappings', ['vendor' => 'acme_interne']);
+Config::set(['nvd_product_scan' => '0', 'nvd_product_source' => 'dictionary']);
+
+// ---------------------------------------------------------------------------
+section('Filet de sécurité KEV par le nom');
+Config::set(['kev_track_all' => '1']);
+\GlpiPlugin\Vulnwatch\Source\KevConnector::import(['vulnerabilities' => [
+    ['cveID' => 'CVE-2099-7777', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
+    ['cveID' => 'CVE-2099-7778', 'vendorProject' => 'Acme Corp', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
+    ['cveID' => 'CVE-2024-11477', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
+]]);
+Config::set(['kev_track_all' => '0']);
+analyze();
+$hint = activeItem('VW-PC-OLD7Z', 'CVE-2099-7777');
+check('kev_nom', 'CVE exploitée sans plage de versions, produit et éditeur reconnus : « à vérifier »', ($hint['fstatus'] ?? '') === 'to_check' && (int) $hint['confidence'] === 30
+    && str_contains((string) $hint['reasons'], 'peut-être concerné'), $hint);
+check('kev_nom', 'jamais « établi » ni P1 par ce seul indice', ($hint['fstatus'] ?? '') !== 'established');
+check('kev_nom', 'même nom de produit mais autre éditeur : rien', activeItem('VW-PC-OLD7Z', 'CVE-2099-7778') === null);
+$withData = $DB->request(['SELECT' => ['f.source'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
+    'WHERE' => ['c.cve_id' => 'CVE-2024-11477']])->current();
+check('kev_nom', 'CVE avec plages de versions : le calcul normal s\'applique, pas l\'indice', ($withData['source'] ?? '') !== 'kev_name', $withData);
+
+// ---------------------------------------------------------------------------
+section('Fins de vie (endoflife.date)');
+inventory($glpiUrl, pc('VW-PC-W10', 'windows', [['Mozilla Firefox (x64 fr)', '128.0', 'Mozilla']], '22H2', '10.0.19045', '19045.6456', 'Microsoft Windows 10 Professionnel'));
+inventory($glpiUrl, pc('VW-PC-W11E', 'windows', [['PHP', '7.4.33', 'The PHP Group']], '24H2', '10.0.26100', '26100.7171', 'Microsoft Windows 11 Entreprise'));
+inventory($glpiUrl, pc('VW-PC-W11P', 'windows', [['PHP', '8.3.7', 'The PHP Group']], '24H2', '10.0.26100', '26100.7171', 'Microsoft Windows 11 Professionnel'));
+foreach (['VW-PC-W10', 'VW-PC-W11E', 'VW-PC-W11P'] as $n) {
+    moveToEntity($n, $entA);
+}
+$DB->delete('glpi_plugin_vulnwatch_eolproducts', ['id' => ['>', 0]]);
+@unlink('/tmp/vulnwatch_eol_queries');
+Config::set(['eol_url' => FIX . '/eol', 'eol_enabled' => '1']);
+$re = (new \GlpiPlugin\Vulnwatch\Source\EolConnector())->run(100);
+$q = (string) @file_get_contents('/tmp/vulnwatch_eol_queries');
+$asked = array_filter(explode("\n", trim($q)));
+check('eol', 'requêtes : la liste figée de produits, rien du parc', count($asked) === count(\GlpiPlugin\Vulnwatch\Eol::slugs()) && !str_contains($q, 'VW-') && str_contains($q, '/eol/windows'), [$re, $asked]);
+check('eol', 'produits inconnus d\'endoflife.date notés sans erreur bloquante', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_eolproducts', 'WHERE' => ['status' => 'ok']])->current()['c'] === 4);
+analyze();
+$eolStats = \GlpiPlugin\Vulnwatch\Eol::analyze();
+$eolOf = static function (string $n) use ($DB): array {
+    return iterator_to_array($DB->request(['FROM' => 'glpi_plugin_vulnwatch_eolitems', 'WHERE' => ['itemtype' => 'Computer', 'items_id' => computerId($n)], 'ORDER' => 'kind']), false);
+};
+$w10 = $eolOf('VW-PC-W10');
+check('eol', 'Windows 10 22H2 Pro : fin de vie', in_array('10-22h2-w', array_column($w10, 'release_name'), true) && (int) array_column($w10, 'is_eol', 'release_name')['10-22h2-w'] === 1, $w10);
+check('eol', 'Firefox 128 (ESR) : fin de vie, dernière version de la branche indiquée', ($r128 = array_values(array_filter($w10, static fn($e) => $e['release_name'] === '128'))[0] ?? null) && $r128['latest'] === '128.14.0', $w10);
+$w11e = $eolOf('VW-PC-W11E');
+check('eol', 'Windows 11 24H2 Entreprise : encore supporté (pas listé), PHP 7.4 en fin de vie', !in_array('11-24h2-e', array_column($w11e, 'release_name'), true) && in_array('7.4', array_column($w11e, 'release_name'), true), $w11e);
+$w11p = $eolOf('VW-PC-W11P');
+check('eol', 'Windows 11 24H2 Pro : édition « W » distinguée de l\'Entreprise (fin de vie)', in_array('11-24h2-w', array_column($w11p, 'release_name'), true), $w11p);
+check('eol', 'PHP 8.3 (fin de support dans plus de 6 mois) : rien', !in_array('8.3', array_column($w11p, 'release_name'), true));
+check('eol', 'tableau de bord : nombre d\'actifs en fin de vie', \GlpiPlugin\Vulnwatch\Eol::eolAssetCount() >= 3);
+$before = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_eolproducts', 'WHERE' => ['status' => 'ok']])->current()['c'];
+@unlink('/tmp/vulnwatch_eol_queries');
+(new \GlpiPlugin\Vulnwatch\Source\EolConnector())->run(100);
+check('eol', 'pas de nouveau téléchargement avant une semaine', !file_exists('/tmp/vulnwatch_eol_queries'));
 
 // ---------------------------------------------------------------------------
 section('Dictionnaire et partage des associations');

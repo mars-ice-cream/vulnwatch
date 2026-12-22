@@ -68,6 +68,19 @@ final class AssetTab extends Compat\PluginRightItem
         }
         Html::closeForm();
 
+        // Fin de vie : système ou logiciels dont l'éditeur ne fournit plus (ou bientôt plus) de correctifs
+        $eol = Eol::forAsset($itemtype, $id);
+        if ($eol !== []) {
+            echo "<div class='alert alert-" . (array_filter($eol, static fn($e) => $e['is_eol']) ? 'danger' : 'warning') . " py-2'><strong>" . __('Fin de vie', 'vulnwatch') . '</strong><ul class="mb-0 small">';
+            foreach ($eol as $e) {
+                echo '<li>' . Ui::e($e['software'] . ' ' . $e['version']) . ' — ' . Ui::e($e['product'] . ' ' . ($e['release_label'] ?: $e['release_name'])) . ' : '
+                    . ($e['is_eol'] ? Ui::badge(__('plus de correctifs', 'vulnwatch') . ($e['eol_date'] ? ' ' . __('depuis le', 'vulnwatch') . ' ' . Html::convDate($e['eol_date']) : ''), 'bg-danger')
+                        : Ui::badge(__('fin de support le', 'vulnwatch') . ' ' . Html::convDate($e['eol_date']), 'bg-warning text-dark'))
+                    . '</li>';
+            }
+            echo "</ul><div class='small text-muted mt-1'>" . __('Source : endoflife.date. Une version hors support ne reçoit plus de correctifs de sécurité, même sans CVE connue.', 'vulnwatch') . '</div></div>';
+        }
+
         $rows = Report::items(['i.itemtype' => $itemtype, 'i.items_id' => $id]);
         $active = array_filter($rows, static fn($r) => in_array($r['state'], ['active', 'unverified'], true) && $r['fstatus'] !== 'not_evaluated');
         $notEval = array_filter($rows, static fn($r) => $r['state'] === 'active' && $r['fstatus'] === 'not_evaluated');

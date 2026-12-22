@@ -62,6 +62,15 @@ final class KevConnector implements SourceConnectorInterface
         }
     }
 
+    private static function clean(mixed $s): ?string
+    {
+        if (!is_string($s)) {
+            return null;
+        }
+        $s = trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $s));
+        return $s === '' ? null : mb_substr($s, 0, 128);
+    }
+
     public static function import(array $catalog): int
     {
         /** @var \DBmysql $DB */
@@ -87,6 +96,9 @@ final class KevConnector implements SourceConnectorInterface
                 'kev_date_added' => $v['dateAdded'] ?? null,
                 'kev_due_date'   => $v['dueDate'] ?? null,
                 'kev_ransomware' => isset($v['knownRansomwareCampaignUse']) ? mb_substr($v['knownRansomwareCampaignUse'], 0, 32) : null,
+                // Éditeur et produit tels que la CISA les nomme : texte public, nettoyé et borné
+                'kev_vendor'     => self::clean($v['vendorProject'] ?? null),
+                'kev_product'    => self::clean($v['product'] ?? null),
             ], ['id' => $pk]);
             $n++;
         }

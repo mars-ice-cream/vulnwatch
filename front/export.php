@@ -36,7 +36,7 @@ fputcsv($out, ['Entité', 'CVE', 'Priorité', 'Score', 'CVSS', 'Gravité', 'EPSS
     'Statut détection', 'Confiance (%)', 'Source', 'Suivi', 'Première détection', 'Correction observée', 'Risque accepté jusqu\'au', 'Motif acceptation', 'Ticket'], ';', '"', '');
 $status = ['established' => 'Établie', 'to_check' => 'À vérifier'];
 $state = ['active' => 'Ouverte', 'fixed' => 'Corrigée', 'unverified' => 'Disparition non confirmée', 'out_of_scope' => 'Hors périmètre', 'closed' => 'Close'];
-$source = ['nvd' => 'NVD', 'cve5' => 'CVE.org', 'distro' => 'Avis distribution', 'msrc' => 'Bulletin Microsoft'];
+$source = ['nvd' => 'NVD', 'cve5' => 'CVE.org', 'distro' => 'Avis distribution', 'msrc' => 'Bulletin Microsoft', 'kev_name' => 'CISA KEV (nom du produit)'];
 foreach ($rows as $r) {
     $asset = '';
     if (($item = getItemForItemtype($r['itemtype'])) && $item->getFromDB((int) $r['items_id'])) {

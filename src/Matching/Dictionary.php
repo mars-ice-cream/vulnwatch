@@ -94,6 +94,12 @@ final class Dictionary
     }
 
     /** Le produit CPE figure-t-il dans le dictionnaire livré avec le plugin ? */
+    /** Produits CPE du dictionnaire livré (catalogue figé, indépendant du parc). @return list<string> « éditeur:produit » */
+    public static function cpes(): array
+    {
+        return array_values(array_unique(array_map(static fn($p) => strtolower($p['vendor'] . ':' . $p['product']), self::data()['products'])));
+    }
+
     public static function hasCpe(string $vendor, string $product): bool
     {
         foreach (self::data()['products'] as $p) {

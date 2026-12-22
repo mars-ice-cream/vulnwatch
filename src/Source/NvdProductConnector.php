@@ -42,12 +42,39 @@ final class NvdProductConnector implements SourceConnectorInterface
 
     public function describeOutboundData(): string
     {
-        return 'GET ' . NvdConnector::apiUrl() . '?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=… : la liste des produits reconnus dans le parc '
-            . '(associations automatiques ou validées), sans version, machine ni entité ; en-tête apiKey si configurée.';
+        return self::source() === 'dictionary'
+            ? 'GET ' . NvdConnector::apiUrl() . '?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=… : uniquement les produits du dictionnaire livré avec le plugin '
+                . '(liste figée, la même pour tous), présents ou non dans le parc : rien ne révèle le contenu du parc ; en-tête apiKey si configurée.'
+            : 'GET ' . NvdConnector::apiUrl() . '?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=… : la liste des produits reconnus dans le parc '
+                . '(associations automatiques ou validées), sans version, machine ni entité ; en-tête apiKey si configurée.';
     }
 
-    /** Produits du parc à interroger : associations automatiques ou validées. @return list<array{vendor:string, product:string}> */
+    /** « dictionary » (défaut : catalogue figé, ne révèle rien du parc) ou « inventory » (produits reconnus dans le parc). */
+    public static function source(): string
+    {
+        return Config::get('nvd_product_source') === 'inventory' ? 'inventory' : 'dictionary';
+    }
+
+    /** Produits à interroger selon la source choisie. @return list<array{vendor:string, product:string}> */
     public static function products(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $out = [];
+        if (self::source() === 'dictionary') {
+            foreach (\GlpiPlugin\Vulnwatch\Matching\Dictionary::cpes() as $cpe) {
+                [$v, $p] = array_pad(explode(':', $cpe, 2), 2, '');
+                if (preg_match('/^[a-z0-9._\\-~%!&]+$/', $v) && preg_match('/^[a-z0-9._\\-~%!&]+$/', $p)) {
+                    $out[] = ['vendor' => $v, 'product' => $p];
+                }
+            }
+            return $out;
+        }
+        return self::productsFromInventory();
+    }
+
+    /** Produits reconnus dans le parc : associations automatiques ou validées. @return list<array{vendor:string, product:string}> */
+    public static function productsFromInventory(): array
     {
         /** @var \DBmysql $DB */
         global $DB;
@@ -55,11 +82,17 @@ final class NvdProductConnector implements SourceConnectorInterface
         foreach ($DB->request(['SELECT' => ['vendor', 'product'], 'DISTINCT' => true, 'FROM' => 'glpi_plugin_vulnwatch_mappings',
             'WHERE' => ['status' => ['auto', 'validated']], 'ORDER' => ['vendor', 'product']]) as $r) {
             // Jeu de caractères CPE uniquement : rien d'autre ne part vers la NVD
-            if (preg_match('/^[a-z0-9._\\-~%!]+$/i', $r['vendor']) && preg_match('/^[a-z0-9._\\-~%!]+$/i', $r['product'])) {
+            if (preg_match('/^[a-z0-9._\\-~%!&]+$/i', $r['vendor']) && preg_match('/^[a-z0-9._\\-~%!&]+$/i', $r['product'])) {
                 $out[] = ['vendor' => strtolower($r['vendor']), 'product' => strtolower($r['product'])];
             }
         }
         return $out;
+    }
+
+    /** Échappement CPE 2.3 (chaîne formatée) : tout caractère hors [a-z0-9._-] est précédé d'une barre oblique inverse. */
+    public static function cpeEscape(string $s): string
+    {
+        return (string) preg_replace('/([^a-z0-9._\-])/i', '\\\\$1', $s);
     }
 
     public function run(int $budget): array
@@ -107,7 +140,7 @@ final class NvdProductConnector implements SourceConnectorInterface
                     }
                     $requests++;
                     $url = NvdConnector::apiUrl() . '?' . http_build_query([
-                        'virtualMatchString' => 'cpe:2.3:*:' . $p['vendor'] . ':' . $p['product'],
+                        'virtualMatchString' => 'cpe:2.3:*:' . self::cpeEscape($p['vendor']) . ':' . self::cpeEscape($p['product']),
                         'startIndex' => $index, 'resultsPerPage' => 2000,
                     ]);
                     $resp = $client->get($url, $headers);

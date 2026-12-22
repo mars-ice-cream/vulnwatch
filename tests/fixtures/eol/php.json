@@ -1,0 +1,62 @@
+{
+ "schema_version": "1.2.0",
+ "generated_at": "2026-12-20T00:00:00+00:00",
+ "result": {
+  "name": "php",
+  "label": "PHP",
+  "releases": [
+   {
+    "name": "8.4",
+    "label": "8.4",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": false,
+    "eolFrom": "2028-12-31",
+    "isMaintained": true,
+    "latest": {
+     "name": "8.4.15",
+     "date": null
+    }
+   },
+   {
+    "name": "8.3",
+    "label": "8.3",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": false,
+    "eolFrom": "2027-12-31",
+    "isMaintained": true,
+    "latest": {
+     "name": "8.3.28",
+     "date": null
+    }
+   },
+   {
+    "name": "8.2",
+    "label": "8.2",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": false,
+    "eolFrom": "2026-12-31",
+    "isMaintained": true,
+    "latest": {
+     "name": "8.2.29",
+     "date": null
+    }
+   },
+   {
+    "name": "7.4",
+    "label": "7.4",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": true,
+    "eolFrom": "2022-11-28",
+    "isMaintained": false,
+    "latest": {
+     "name": "7.4.33",
+     "date": null
+    }
+   }
+  ]
+ }
+}

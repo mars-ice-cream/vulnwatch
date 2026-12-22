@@ -53,6 +53,10 @@ final class Analyzer
             $knownProducts[$vp] = Normalizer::tokens($tok);
         }
 
+        // Filet de sécurité KEV : CVE activement exploitées sans aucune plage de versions (la NVD n'en publie
+        // plus pour une partie des CVE récentes). Repérées par le nom du produit, jamais « établies ».
+        $kevHints = $this->kevHints();
+
         // 1. groupes de logiciels
         $groups = [];
         foreach ($installed as $sv) {
@@ -125,6 +129,14 @@ final class Analyzer
                     $mappingId = (int) ($decided[$svid][$cvePk]['mapping_id'] ?? 0);
                     $decided[$svid][$cvePk] = $r + ['mapping_id' => $mappingId, 'criteria_id' => 0, 'source' => 'distro'];
                     $this->stats['distro']++;
+                }
+            }
+            foreach ($this->kevHintsFor($kevHints, $nameNorm, $manufNorm, $mappings) as $cvePk => $hint) {
+                foreach ($group['versions'] as $svid => $sv) {
+                    if (!isset($decided[$svid][$cvePk])) {
+                        $decided[$svid][$cvePk] = $hint + ['mapping_id' => (int) ($mappings[0]['id'] ?? 0)];
+                        $this->stats['kev_name'] = ($this->stats['kev_name'] ?? 0) + 1;
+                    }
                 }
             }
             foreach ($decided as $svid => $byCve) {
@@ -428,5 +440,70 @@ final class Analyzer
             $DB->update(self::T_ITEMS, ['attest_kind' => '', 'attest_reason' => null, 'attest_users_id' => 0, 'attest_date' => null, 'attest_version' => null,
                 'attest_inventory_date' => null, 'attest_validator_id' => 0, 'attest_validation_date' => null], ['id' => $i['id']]);
         }
+    }
+
+    /** CVE KEV sans aucun critère de version, indexées par nom de produit normalisé. @return array<string, list<array<string,mixed>>> */
+    private function kevHints(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $out = [];
+        foreach ($DB->request([
+            'SELECT' => ['c.id', 'c.cve_id', 'c.kev_vendor', 'c.kev_product'],
+            'FROM' => 'glpi_plugin_vulnwatch_cves AS c',
+            'LEFT JOIN' => [self::T_CRITERIA . ' AS k' => ['ON' => ['k' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
+            'WHERE' => ['c.is_kev' => 1, 'NOT' => ['c.kev_product' => null], 'k.id' => null],
+        ]) as $r) {
+            $prod = Normalizer::softwareName((string) $r['kev_product']);
+            if (mb_strlen($prod) < 3) {
+                continue; // nom trop court pour être fiable
+            }
+            $out[$prod][] = $r + ['vendor_norm' => Normalizer::manufacturer((string) $r['kev_vendor']), 'product_norm' => $prod];
+        }
+        return $out;
+    }
+
+    /**
+     * Correspondance stricte : même produit (nom normalisé, ou produit CPE d'une association non rejetée)
+     * ET même éditeur. @return array<int, array<string,mixed>> par CVE
+     */
+    private function kevHintsFor(array $kevHints, string $nameNorm, string $manufNorm, array $mappings): array
+    {
+        if ($kevHints === []) {
+            return [];
+        }
+        $candidates = [$nameNorm => true];
+        $vendors = [$manufNorm => true];
+        foreach ($mappings as $m) {
+            if ($m['status'] === 'rejected') {
+                continue;
+            }
+            $candidates[Normalizer::softwareName(str_replace('_', ' ', (string) $m['product']))] = true;
+            $vendors[Normalizer::manufacturer(str_replace('_', ' ', (string) $m['vendor']))] = true;
+        }
+        $out = [];
+        foreach (array_keys($candidates) as $c) {
+            foreach ($kevHints[$c] ?? [] as $k) {
+                $vendorOk = false;
+                foreach (array_keys($vendors) as $v) {
+                    if ($v !== '' && $k['vendor_norm'] !== '' && (str_contains($v, $k['vendor_norm']) || str_contains($k['vendor_norm'], $v))) {
+                        $vendorOk = true;
+                        break;
+                    }
+                }
+                if (!$vendorOk) {
+                    continue;
+                }
+                $out[(int) $k['id']] = [
+                    'status' => 'to_check', 'confidence' => 30, 'fixed_version' => null, 'criteria_id' => 0, 'source' => 'kev_name',
+                    'rule_text' => sprintf('CISA KEV : %s %s, activement exploitée, sans plage de versions publiée', $k['kev_vendor'], $k['kev_product']),
+                    'reasons' => [
+                        'Produit reconnu par son nom et son éditeur dans le catalogue des failles exploitées (CISA KEV)',
+                        'Aucune source ne publie encore les versions concernées : peut-être concerné, à vérifier dans le bulletin de l\'éditeur',
+                    ],
+                ];
+            }
+        }
+        return $out;
     }
 }
