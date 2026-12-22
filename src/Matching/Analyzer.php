@@ -29,6 +29,8 @@ final class Analyzer
 
     private string $now;
     private bool $ownTx = false;
+    /** @var array<int,int> */
+    private array $rejectedCves = [];
 
     public function __construct()
     {
@@ -69,6 +71,10 @@ final class Analyzer
             $productsByToken[$tok][] = $vp;
             $knownProducts[$vp] = Normalizer::tokens($tok);
         }
+
+        // CVE rejetées (NVD « Rejected », CVE.org « REJECTED », description « ** REJECT ** ») et CVE anciennes
+        $cveMeta = $this->cveMeta();
+        $this->rejectedCves = array_filter($cveMeta, static fn(int $f) => ($f & self::CVE_REJECTED) !== 0);
 
         // Filet de sécurité KEV : CVE activement exploitées sans aucune plage de versions (la NVD n'en publie
         // plus pour une partie des CVE récentes). Repérées par le nom du produit, jamais « établies ».
@@ -132,6 +138,16 @@ final class Analyzer
                     $pending = [];
                     foreach ($active as [$m, $vp]) {
                         foreach ($criteriaCache[$vp] as $c) {
+                            $cvePk = (int) $c['plugin_vulnwatch_cves_id'];
+                            $flags = $cveMeta[$cvePk] ?? 0;
+                            if ($flags & self::CVE_REJECTED) {
+                                continue;
+                            }
+                            // CVE de plus de 2 ans, hors KEV, sans aucune version (ex. Outlook 2000 dans la NVD) :
+                            // rien ne permet d'en tirer une alerte sur une version actuelle
+                            if (($flags & self::CVE_OLD_NOT_KEV) && self::unbounded($c)) {
+                                continue;
+                            }
                             $r = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch']]);
                             $this->stats['evaluations']++;
                             $pending[(int) $c['plugin_vulnwatch_cves_id']][] = $r + ['criteria_id' => (int) $c['id'],
@@ -158,13 +174,16 @@ final class Analyzer
                 if (count($ctx) === 1 && reset($ctx) !== null) {
                     $d = reset($ctx);
                     foreach ($this->distroResults($advisories, $d, $sv) as $cvePk => $r) {
+                        if (($cveMeta[$cvePk] ?? 0) & self::CVE_REJECTED) {
+                            continue;
+                        }
                         $mappingId = (int) ($decided[$cvePk]['mapping_id'] ?? 0);
                         $decided[$cvePk] = $r + ['mapping_id' => $mappingId, 'criteria_id' => 0, 'source' => 'distro'];
                         $this->stats['distro']++;
                     }
                 }
                 foreach ($kevForGroup as $cvePk => $hint) {
-                    if (!isset($decided[$cvePk])) {
+                    if (!isset($decided[$cvePk]) && !(($cveMeta[$cvePk] ?? 0) & self::CVE_REJECTED)) {
                         $decided[$cvePk] = $hint + ['mapping_id' => (int) ($mappings[0]['id'] ?? 0)];
                         $this->stats['kev_name'] = ($this->stats['kev_name'] ?? 0) + 1;
                     }
@@ -245,13 +264,27 @@ final class Analyzer
             $found[(int) $a['plugin_vulnwatch_cves_id']] ??= [$a, $a['package'] === $name ? 'exact' : 'binary'];
         }
         foreach (Distro::sourceCandidates($name) as $i => $candidate) {
+            if ($i > 0 && !Distro::prefixAllowed($name, $candidate)) {
+                continue;
+            }
             foreach ($idx['byPackage'][$base . $candidate] ?? [] as $a) {
+                // Rapprochement par le début du nom : seulement si l'avis ne donne pas la liste de ses paquets
+                // binaires (sinon cette liste fait foi, et notre paquet n'y est pas)
+                if ($i > 0 && $a['binaries'] !== null && $a['binaries'] !== '') {
+                    continue;
+                }
                 $found[(int) $a['plugin_vulnwatch_cves_id']] ??= [$a, $i === 0 ? 'exact' : 'prefix'];
             }
         }
         $out = [];
         foreach ($found as $cvePk => [$a, $kind]) {
-            $out[$cvePk] = Distro::verdict($a, $sv['name'], $sv['version'], $d['derivative'], $kind);
+            $r = Distro::verdict($a, $sv['name'], $sv['version'], $d['derivative'], $kind);
+            if ($kind === 'prefix' && $r['status'] === 'established') {
+                // Rattachement par le nom seulement : jamais une certitude
+                $r['status'] = 'to_check';
+                $r['confidence'] = min((int) $r['confidence'], 50);
+            }
+            $out[$cvePk] = $r;
         }
         return $out;
     }
@@ -328,7 +361,7 @@ final class Analyzer
         /** @var \DBmysql $DB */
         global $DB;
         $installed = array_flip($installedVersionIds);
-        foreach ($DB->request(['SELECT' => ['f.id', 'f.softwareversions_id', 'f.status', 'f.plugin_vulnwatch_mappings_id', 'm.status AS mstatus'], 'FROM' => self::T_FINDINGS . ' AS f',
+        foreach ($DB->request(['SELECT' => ['f.id', 'f.softwareversions_id', 'f.status', 'f.plugin_vulnwatch_mappings_id', 'f.plugin_vulnwatch_cves_id', 'm.status AS mstatus'], 'FROM' => self::T_FINDINGS . ' AS f',
             'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
             'WHERE' => [['NOT' => ['f.status' => ['not_affected', 'rejected']]], ['NOT' => ['f.source' => 'msrc']]]]) as $f) {
             if (isset($touched[$f['id']])) {
@@ -338,10 +371,13 @@ final class Analyzer
             if ((int) $f['plugin_vulnwatch_mappings_id'] > 0 && (($f['mstatus'] ?? null) === 'rejected' || $f['mstatus'] === null)) {
                 $DB->update(self::T_FINDINGS, ['status' => 'rejected', 'date_eval' => $this->now,
                     'reasons' => json_encode(['Association logiciel → produit rejetée par un administrateur'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
+            } elseif (isset($this->rejectedCves[(int) $f['plugin_vulnwatch_cves_id']])) {
+                $DB->update(self::T_FINDINGS, ['status' => 'not_affected', 'date_eval' => $this->now, 'eval_hash' => '',
+                    'reasons' => json_encode(['CVE rejetée par la NVD ou CVE.org : ce n\'est pas une vulnérabilité'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
             } elseif (isset($installed[$f['softwareversions_id']])) {
                 // Version toujours installée mais plus couverte par aucun critère : la source a changé
                 $DB->update(self::T_FINDINGS, ['status' => 'not_affected', 'date_eval' => $this->now,
-                    'reasons' => json_encode(['Plus aucun critère de la source ne couvre cette version (mise à jour de la source)'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
+                    'reasons' => json_encode(['Plus aucun critère exploitable ne couvre cette version (source mise à jour, ou CVE de plus de 2 ans sans version précise)'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
             }
             // Version plus installée nulle part : le résultat est conservé, le suivi par actif décide
         }
@@ -516,6 +552,45 @@ final class Analyzer
     }
 
     /** CVE KEV sans aucun critère de version, indexées par nom de produit normalisé. @return array<string, list<array<string,mixed>>> */
+    /** Critère sans plage ni version précise (« toutes versions »). */
+    public static function unbounded(array $c): bool
+    {
+        foreach (['version_start_including', 'version_start_excluding', 'version_end_including', 'version_end_excluding'] as $k) {
+            if (($c[$k] ?? null) !== null && $c[$k] !== '') {
+                return false;
+            }
+        }
+        return in_array((string) ($c['cpe_version'] ?? '*'), ['*', '-', ''], true);
+    }
+
+    private const CVE_REJECTED = 1;
+    private const CVE_OLD_NOT_KEV = 2;
+
+    /**
+     * Drapeaux par CVE : rejetée ; publiée il y a plus de 2 ans et absente du catalogue KEV (une telle CVE
+     * sans aucune borne de version ne produit plus d'alerte, voir Evaluator). @return array<int,int>
+     */
+    private function cveMeta(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $out = [];
+        $old = date('Y-m-d H:i:s', strtotime('-2 years'));
+        foreach ($DB->request(['SELECT' => ['id', 'vuln_status', 'date_published', 'is_kev', 'description'], 'FROM' => 'glpi_plugin_vulnwatch_cves']) as $r) {
+            $f = 0;
+            if (strcasecmp((string) $r['vuln_status'], 'Rejected') === 0 || str_starts_with(ltrim((string) $r['description']), '** REJECT **')) {
+                $f |= self::CVE_REJECTED;
+            }
+            if (!(int) $r['is_kev'] && $r['date_published'] !== null && $r['date_published'] < $old) {
+                $f |= self::CVE_OLD_NOT_KEV;
+            }
+            if ($f !== 0) {
+                $out[(int) $r['id']] = $f;
+            }
+        }
+        return $out;
+    }
+
     private function kevHints(): array
     {
         /** @var \DBmysql $DB */

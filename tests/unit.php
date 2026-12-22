@@ -325,5 +325,15 @@ check('Windows Server 2012 R2 (build 6.3.9600) reconnu', ($wr['name'] ?? '') ===
 $wr = \GlpiPlugin\Vulnwatch\Eol::windowsRelease($eolRel('windows-server'), 'server', '20348', 'Microsoft Windows Server 2022 Standard');
 check('Windows Server 2022 toujours reconnu', ($wr['name'] ?? '') === '2022', json_encode($wr));
 
+// Rattachement d'un paquet binaire à un paquet source par le début du nom
+$pa = [\GlpiPlugin\Vulnwatch\Matching\Distro::class, 'prefixAllowed'];
+check('nom : openssh-server → openssh autorisé', $pa('openssh-server', 'openssh'));
+check('nom : linux-base → linux (noyau) refusé', !$pa('linux-base', 'linux') && !$pa('linux-firmware', 'linux'));
+check('nom : linux-image-6.8.0-45-generic → linux autorisé', $pa('linux-image-6.8.0-45-generic', 'linux'));
+check('nom : libyaml-tiny-perl → libyaml refusé (module Perl)', !$pa('libyaml-tiny-perl', 'libyaml'));
+check('critère sans version ni plage = « toutes versions »', \GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '*'])
+    && \GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '-']) && !\GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '*', 'version_end_excluding' => '2.0'])
+    && !\GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '2000']));
+
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);

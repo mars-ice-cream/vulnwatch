@@ -129,6 +129,9 @@ final class DistroConnector implements SourceConnectorInterface
     public static function parseOsv(array $osv, string $distro): array
     {
         $out = [];
+        if (!empty($osv['withdrawn'])) {
+            return []; // avis retiré (CVE rejetée ou doublon) : plus aucun paquet concerné
+        }
         foreach ($osv['affected'] ?? [] as $a) {
             $eco = (string) ($a['package']['ecosystem'] ?? '');
             $name = strtolower((string) ($a['package']['name'] ?? ''));

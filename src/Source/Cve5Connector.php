@@ -112,6 +112,7 @@ final class Cve5Connector implements SourceConnectorInterface
         if ($state === 'REJECTED') {
             $DB->delete('glpi_plugin_vulnwatch_criteria', ['plugin_vulnwatch_cves_id' => $pk, 'source' => ['cve5-adp', 'cve5-cna']]);
             self::mark($pk, 'not_found', 'CVE rejetée par CVE.org');
+            $DB->update('glpi_plugin_vulnwatch_cves', ['vuln_status' => 'Rejected'], ['id' => $pk]);
             return 0;
         }
         $containers = $record['containers'] ?? [];

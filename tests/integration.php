@@ -1009,6 +1009,42 @@ $freq = $DB->request(['SELECT' => ['frequency', 'hourmin', 'hourmax'], 'FROM' =>
 check('perf', 'analyse planifiée une fois par jour, la nuit (22 h – 6 h)', (int) $freq['frequency'] === DAY_TIMESTAMP && (int) $freq['hourmin'] === 22 && (int) $freq['hourmax'] === 6, $freq);
 
 // ---------------------------------------------------------------------------
+section('CVE rejetées, CVE anciennes sans version, paquets rattachés par le nom');
+$cvePk = static fn(string $id) => (int) $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => $id]])->current()['id'];
+$fStatus = static fn(string $id) => array_column(iterator_to_array($DB->request(['SELECT' => 'status', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk($id)]]), false), 'status');
+$activeItems = static fn(string $id) => (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk($id), 'state' => 'active']])->current()['c'];
+check('rejected', 'avant : CVE-2024-11477 établie', in_array('established', $fStatus('CVE-2024-11477'), true) && $activeItems('CVE-2024-11477') > 0);
+$DB->update('glpi_plugin_vulnwatch_cves', ['vuln_status' => 'Rejected'], ['cve_id' => 'CVE-2024-11477']);
+analyze();
+check('rejected', 'CVE rejetée par la NVD : plus d\'alerte, rattachements clos', !in_array('established', $fStatus('CVE-2024-11477'), true) && $activeItems('CVE-2024-11477') === 0, [$fStatus('CVE-2024-11477'), $activeItems('CVE-2024-11477')]);
+$DB->update('glpi_plugin_vulnwatch_cves', ['vuln_status' => 'Analyzed'], ['cve_id' => 'CVE-2024-11477']);
+analyze();
+check('rejected', 'CVE de nouveau valide : alerte revenue', in_array('established', $fStatus('CVE-2024-11477'), true) && $activeItems('CVE-2024-11477') > 0);
+check('old', 'CVE ancienne avec une plage de versions (CVE-2018-10115) : toujours signalée', in_array('established', $fStatus('CVE-2018-10115'), true));
+// 7-Zip : une CVE « toutes versions » ancienne et une récente
+$mk = static function (string $id, string $published) use ($DB): int {
+    $DB->insert('glpi_plugin_vulnwatch_cves', ['cve_id' => $id, 'origin' => 'test', 'nvd_status' => 'ok', 'vuln_status' => 'Analyzed', 'date_published' => $published, 'is_kev' => 0]);
+    $pk = (int) $DB->insertId();
+    $DB->insert('glpi_plugin_vulnwatch_criteria', ['plugin_vulnwatch_cves_id' => $pk, 'source' => 'nvd', 'criteria' => 'cpe:2.3:a:7-zip:7-zip:*:*:*:*:*:*:*:*',
+        'part' => 'a', 'vendor' => '7-zip', 'product' => '7-zip', 'cpe_version' => '*', 'cpe_update' => '*', 'target_sw' => '*', 'target_hw' => '*', 'is_vulnerable' => 1]);
+    return $pk;
+};
+$mk('CVE-2009-90001', '2009-01-01 00:00:00');
+$mk('CVE-2026-90002', date('Y-m-d H:i:s', strtotime('-30 days')));
+analyze();
+check('old', 'CVE de plus de 2 ans sans aucune version : aucune alerte', $fStatus('CVE-2009-90001') === [] || !array_intersect(['established', 'to_check'], $fStatus('CVE-2009-90001')), $fStatus('CVE-2009-90001'));
+check('old', 'CVE récente sans version : « À vérifier », jamais établie', in_array('to_check', $fStatus('CVE-2026-90002'), true) && !in_array('established', $fStatus('CVE-2026-90002'), true), $fStatus('CVE-2026-90002'));
+foreach (['CVE-2009-90001', 'CVE-2026-90002'] as $id) {
+    $pk = $cvePk($id);
+    $DB->delete('glpi_plugin_vulnwatch_findings_items', ['plugin_vulnwatch_cves_id' => $pk]);
+    $DB->delete('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_cves_id' => $pk]);
+    $DB->delete('glpi_plugin_vulnwatch_criteria', ['plugin_vulnwatch_cves_id' => $pk]);
+    $DB->delete('glpi_plugin_vulnwatch_cves', ['id' => $pk]);
+}
+check('withdrawn', 'avis OSV retiré (withdrawn) : aucun paquet concerné', \GlpiPlugin\Vulnwatch\Source\DistroConnector::parseOsv(['id' => 'UBUNTU-CVE-2026-1', 'withdrawn' => '2026-01-01T00:00:00Z',
+    'affected' => [['package' => ['ecosystem' => 'Ubuntu:24.04:LTS', 'name' => 'openssl'], 'ranges' => [['type' => 'ECOSYSTEM', 'events' => [['introduced' => '0']]]]]]], 'ubuntu') === []);
+
+// ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";
 file_put_contents(__DIR__ . '/integration-results.json', json_encode(['date' => date('c'), 'glpi' => GLPI_VERSION, 'pass' => $pass, 'fail' => $fail, 'results' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 exit($fail === 0 ? 0 : 1);
