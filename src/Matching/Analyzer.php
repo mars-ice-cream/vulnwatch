@@ -80,72 +80,84 @@ final class Analyzer
         $advisories = $this->loadDistroAdvisories();
 
         $touchedFindings = [];
-        $evalCache = [];
         $criteriaCache = [];
+        $criteriaRows = 0;
         foreach ($groups as $key => $group) {
             [$nameNorm, $manufNorm] = explode('|', $key, 2);
             $mappings = $this->syncMappings($nameNorm, $manufNorm, $group['sample'], $productsByToken, $knownProducts);
-            // Résultats de TOUTES les associations du groupe, combinés par (CVE, version) avant l'écriture :
-            // une association ne doit pas écraser le résultat d'une autre.
-            $pending = [];
+            $active = [];
             foreach ($mappings as $m) {
                 if ($m['status'] === 'rejected') {
                     continue;
                 }
                 $vp = $m['vendor'] . ':' . $m['product'];
-                $criteriaCache[$vp] ??= iterator_to_array($DB->request(['FROM' => self::T_CRITERIA, 'WHERE' => ['vendor' => $m['vendor'], 'product' => $m['product'], 'part' => 'a', 'is_vulnerable' => 1]]), false);
-                foreach ($group['versions'] as $svid => $sv) {
-                    $families = array_keys($osByVersion[$svid] ?? []);
-                    sort($families);
-                    foreach ($criteriaCache[$vp] as $c) {
-                        $ck = $c['id'] . '|' . $sv['version'] . '|' . implode(',', $families) . '|' . $m['status'] . $m['confidence'];
-                        if (isset($evalCache[$ck])) {
-                            $this->stats['cache_hits']++;
-                        } else {
-                            $evalCache[$ck] = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch']])
-                                + ['criteria_id' => (int) $c['id'], 'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd'];
+                if (!isset($criteriaCache[$vp])) {
+                    // Mémoire bornée : avec « toutes les CVE des produits suivis », un produit peut porter des milliers de critères
+                    if ($criteriaRows > 50000) {
+                        $criteriaCache = [];
+                        $criteriaRows = 0;
+                    }
+                    $criteriaCache[$vp] = iterator_to_array($DB->request(['FROM' => self::T_CRITERIA, 'WHERE' => ['vendor' => $m['vendor'], 'product' => $m['product'], 'part' => 'a', 'is_vulnerable' => 1]]), false);
+                    $criteriaRows += count($criteriaCache[$vp]);
+                }
+                $active[] = [$m, $vp];
+            }
+            $kevForGroup = $this->kevHintsFor($kevHints, $nameNorm, $manufNorm, $mappings);
+            // Une version à la fois : seuls ses résultats sont en mémoire. Les versions identiques (même numéro,
+            // mêmes familles d'OS) du groupe partagent la même évaluation.
+            $evalByVersion = [];
+            foreach ($group['versions'] as $svid => $sv) {
+                $families = array_keys($osByVersion[$svid] ?? []);
+                sort($families);
+                $vk = $sv['version'] . '|' . implode(',', $families) . '|' . $sv['arch'];
+                if (!isset($evalByVersion[$vk])) {
+                    $pending = [];
+                    foreach ($active as [$m, $vp]) {
+                        foreach ($criteriaCache[$vp] as $c) {
+                            $r = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch']]);
                             $this->stats['evaluations']++;
+                            $pending[(int) $c['plugin_vulnwatch_cves_id']][] = $r + ['criteria_id' => (int) $c['id'],
+                                'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd', 'mapping_id' => (int) $m['id']];
                         }
-                        $pending[$svid][(int) $c['plugin_vulnwatch_cves_id']][] = $evalCache[$ck] + ['mapping_id' => (int) $m['id']];
+                    }
+                    $combined = [];
+                    foreach ($pending as $cvePk => $results) {
+                        $combined[$cvePk] = Evaluator::combine($results);
+                    }
+                    unset($pending);
+                    if (count($evalByVersion) >= 32) {
+                        $evalByVersion = []; // mémoire bornée
+                    }
+                    $evalByVersion[$vk] = $combined;
+                } else {
+                    $this->stats['cache_hits']++;
+                }
+                $decided = $evalByVersion[$vk];
+                // Avis de distribution : pour un paquet d'une Debian, Ubuntu ou RHEL identifiée, ils remplacent
+                // les plages amont de la NVD (ils tiennent compte des rétroportages) et couvrent aussi les
+                // paquets que la NVD ne sait pas rattacher.
+                $ctx = $distroByVersion[$svid] ?? [];
+                if (count($ctx) === 1 && reset($ctx) !== null) {
+                    $d = reset($ctx);
+                    foreach ($this->distroResults($advisories, $d, $sv) as $cvePk => $r) {
+                        $mappingId = (int) ($decided[$cvePk]['mapping_id'] ?? 0);
+                        $decided[$cvePk] = $r + ['mapping_id' => $mappingId, 'criteria_id' => 0, 'source' => 'distro'];
+                        $this->stats['distro']++;
                     }
                 }
-            }
-            $decided = [];
-            foreach ($pending as $svid => $byCve) {
-                foreach ($byCve as $cvePk => $results) {
-                    $decided[$svid][$cvePk] = Evaluator::combine($results);
-                }
-            }
-            // Avis de distribution : pour un paquet d'une Debian, Ubuntu ou RHEL identifiée, ils remplacent
-            // les plages amont de la NVD (ils tiennent compte des rétroportages) et couvrent aussi les
-            // paquets que la NVD ne sait pas rattacher.
-            foreach ($group['versions'] as $svid => $sv) {
-                $ctx = $distroByVersion[$svid] ?? [];
-                if (count($ctx) !== 1 || reset($ctx) === null) {
-                    continue; // OS inconnu, non Linux, ou plusieurs distributions pour cette version
-                }
-                $d = reset($ctx);
-                foreach ($this->distroResults($advisories, $d, $sv) as $cvePk => $r) {
-                    $mappingId = (int) ($decided[$svid][$cvePk]['mapping_id'] ?? 0);
-                    $decided[$svid][$cvePk] = $r + ['mapping_id' => $mappingId, 'criteria_id' => 0, 'source' => 'distro'];
-                    $this->stats['distro']++;
-                }
-            }
-            foreach ($this->kevHintsFor($kevHints, $nameNorm, $manufNorm, $mappings) as $cvePk => $hint) {
-                foreach ($group['versions'] as $svid => $sv) {
-                    if (!isset($decided[$svid][$cvePk])) {
-                        $decided[$svid][$cvePk] = $hint + ['mapping_id' => (int) ($mappings[0]['id'] ?? 0)];
+                foreach ($kevForGroup as $cvePk => $hint) {
+                    if (!isset($decided[$cvePk])) {
+                        $decided[$cvePk] = $hint + ['mapping_id' => (int) ($mappings[0]['id'] ?? 0)];
                         $this->stats['kev_name'] = ($this->stats['kev_name'] ?? 0) + 1;
                     }
                 }
-            }
-            foreach ($decided as $svid => $byCve) {
-                foreach ($byCve as $cvePk => $best) {
-                    $fid = $this->upsertFinding($cvePk, $group['versions'][$svid], $best['mapping_id'], $best);
+                foreach ($decided as $cvePk => $best) {
+                    $fid = $this->upsertFinding($cvePk, $sv, $best['mapping_id'], $best);
                     $touchedFindings[$fid] = true;
                 }
             }
         }
+        unset($criteriaCache, $groups, $installed);
 
         // Résultats plus produits par l'analyse : association rejetée ou critère retiré par la source
         $this->closeUntouchedFindings($touchedFindings, $allVersionIds);

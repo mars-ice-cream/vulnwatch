@@ -33,6 +33,21 @@ final class Cron extends \CommonGLPI
             'comment' => 'VulnWatch : vérification des tickets de campagne passés en « Résolu » (inventaire forcé)']);
     }
 
+    /**
+     * Programme une action automatique « dès que possible » (prochain passage du cron de GLPI), au lieu de
+     * l'exécuter dans la requête web : sur un gros parc, l'analyse dépasse les limites de temps et de
+     * mémoire d'une page (30 s, 128 Mo par défaut). @return int|null état de la tâche (CronTask::STATE_*), null si introuvable
+     */
+    public static function requestRun(string $name): ?int
+    {
+        $task = new CronTask();
+        if (!$task->getFromDBbyName(self::class, $name)) {
+            return null;
+        }
+        $task->resetDate();
+        return (int) $task->fields['state'];
+    }
+
     public static function cronInfo(string $name): array
     {
         return match ($name) {

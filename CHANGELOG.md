@@ -9,6 +9,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 - **Filet de sécurité KEV par le nom** : une faille du catalogue CISA KEV (donc activement exploitée) sans plage de versions publiée par la NVD ou CVE.org est rapprochée par le nom du produit et de l'éditeur. Toujours *À vérifier* (confiance 30), jamais établie, et seulement pour les logiciels qui n'ont pas déjà un résultat sur cette CVE.
 - **Version anglaise** : toute l'interface (pages, onglets, tableaux, configuration, notifications, export CSV) suit la langue de l'utilisateur GLPI. Les variantes du français (France, Canada, Belgique) restent en français. Les explications détaillées enregistrées à l'analyse (« Version 128.0 dans la plage affectée »…) restent en français pour l'instant.
 
+### Corrigé
+- **Analyse sur un gros parc** : l'analyse gardait en mémoire tous les résultats d'un logiciel d'un coup (toutes ses versions × toutes les CVE du produit). Avec « toutes les CVE des produits suivis », elle pouvait dépasser 1 Go. Elle traite maintenant une version à la fois : mesuré sur 2 500 postes avec 4 500 critères Firefox, plus de 1 Go avant, environ 300 Mo après.
+- **Boutons « Lancer l'analyse / la collecte maintenant »** : ils ne lancent plus le travail dans la page (limites de 30 s et 128 Mo, d'où l'erreur « Allowed memory size exhausted »), ils le programment pour le prochain passage du cron de GLPI. Le résultat est dans *Configuration > Actions automatiques*.
+- Fins de vie : Windows 10 LTSC Entreprise n'est plus confondu avec LTSC IoT ; Windows Server 2012 R2 est reconnu.
+
 ### Modifié
 - **Toutes les CVE des produits suivis** : par défaut, la NVD n'est plus interrogée qu'avec les **95 produits du dictionnaire du plugin** (liste figée, la même pour tous, présents ou non dans le parc) : rien ne révèle le contenu du parc. L'ancien comportement (produits reconnus dans le parc, plus complet mais la NVD reçoit la liste) reste disponible dans la configuration, *Produits interrogés*. Les installations qui utilisaient l'option passent au dictionnaire sauf choix contraire.
 - Produits CPE contenant `&` (Veeam Backup & Replication, Intel Driver & Support Assistant) correctement échappés dans les requêtes NVD.

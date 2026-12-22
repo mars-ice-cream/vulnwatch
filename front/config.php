@@ -3,7 +3,6 @@
 use GlpiPlugin\Vulnwatch\Config;
 use GlpiPlugin\Vulnwatch\Cron;
 use GlpiPlugin\Vulnwatch\Logger;
-use GlpiPlugin\Vulnwatch\Matching\Analyzer;
 use GlpiPlugin\Vulnwatch\Menu;
 use GlpiPlugin\Vulnwatch\Ui;
 
@@ -48,14 +47,17 @@ if (!empty($_POST)) {
         Config::set($in);
         Logger::decision('config_update', 'config', 0, array_diff_key($in, array_flip(Config::SECRETS)));
         Session::addMessageAfterRedirect(__('Configuration enregistrée.', 'vulnwatch'));
-    } elseif (isset($_POST['run_collect'])) {
-        Cron::cronVulnwatchCollect();
-        Session::addMessageAfterRedirect(__('Collecte exécutée (voir le journal vulnwatch.log).', 'vulnwatch'));
-    } elseif (isset($_POST['run_analyze'])) {
-        $s = (new Analyzer())->run();
-        $s['alerts'] = \GlpiPlugin\Vulnwatch\Alert::detect();
-        $s['notified'] = \GlpiPlugin\Vulnwatch\Alert::notifyPending();
-        Session::addMessageAfterRedirect(htmlescape('Analyse : ' . json_encode($s)));
+    } elseif (isset($_POST['run_collect']) || isset($_POST['run_analyze'])) {
+        // Jamais dans la requête web : programmé pour le prochain passage du cron de GLPI
+        $analyze = isset($_POST['run_analyze']);
+        $state = Cron::requestRun($analyze ? 'vulnwatchAnalyze' : 'vulnwatchCollect');
+        if ($state === \CronTask::STATE_DISABLE || $state === null) {
+            Session::addMessageAfterRedirect(htmlescape(__("L'action automatique est désactivée : activez-la dans Configuration > Actions automatiques.", 'vulnwatch')), false, WARNING);
+        } else {
+            Session::addMessageAfterRedirect(htmlescape(($analyze ? __("Analyse programmée : elle démarre au prochain passage du cron de GLPI (en général dans la minute). Résultat dans Configuration > Actions automatiques > vulnwatchAnalyze.", 'vulnwatch')
+                : __('Collecte programmée : elle démarre au prochain passage du cron de GLPI (en général dans la minute).', 'vulnwatch'))
+                . ' ' . __('Sur un très gros parc : php bin/console plugins:vulnwatch:run', 'vulnwatch')));
+        }
     }
     Html::back();
 }
