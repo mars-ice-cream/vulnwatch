@@ -423,7 +423,7 @@ final class Verification
             if (!in_array($i['state'], self::OPEN_STATES, true)) {
                 $why = 'Alerte corrigée ou close : déclaration plus nécessaire';
             } elseif ($i['attest_date'] !== null && strtotime((string) $i['attest_date']) < time() - $maxDays * 86400) {
-                $why = sprintf('Déclaration échue (plus de %d jours) : à reconfirmer', $maxDays);
+                $why = sprintf(__('Déclaration échue (plus de %d jours) : à reconfirmer', 'vulnwatch'), $maxDays);
             } elseif ($i['attest_kind'] === 'no_inventory') {
                 $asset = Inventory::assetState($i['itemtype'], (int) $i['items_id']);
                 if ($asset['last_inventory_update'] !== null && ($i['attest_inventory_date'] === null
@@ -584,12 +584,12 @@ final class Verification
     public static function renderResult(bool $ok, array $summary, array $remaining, array $declared): string
     {
         $h = static fn($s) => htmlspecialchars((string) $s, ENT_QUOTES);
-        $head = sprintf('%d/%d actif(s) corrigé(s)', $summary['fixed'], $summary['total']);
+        $head = sprintf(__('%d/%d actif(s) corrigé(s)', 'vulnwatch'), $summary['fixed'], $summary['total']);
         if ($summary['accepted'] > 0) {
-            $head .= sprintf(', %d en risque accepté', $summary['accepted']);
+            $head .= sprintf(__(', %d en risque accepté', 'vulnwatch'), $summary['accepted']);
         }
         if ($summary['declared'] > 0) {
-            $head .= sprintf(', %d déclaré(s) corrigé(s) par un technicien', $summary['declared']);
+            $head .= sprintf(__(', %d déclaré(s) corrigé(s) par un technicien', 'vulnwatch'), $summary['declared']);
         }
         if ($ok) {
             $html = '<p><strong>VulnWatch — vérification réussie.</strong> ' . $h($head) . '. Ticket clos.</p>';

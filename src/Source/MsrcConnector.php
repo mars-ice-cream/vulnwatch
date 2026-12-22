@@ -29,7 +29,7 @@ final class MsrcConnector implements SourceConnectorInterface
 
     public function getLabel(): string
     {
-        return 'Bulletins Microsoft (MSRC)';
+        return __('Bulletins Microsoft (MSRC)', 'vulnwatch');
     }
 
     public function isEnabled(): bool
@@ -39,7 +39,7 @@ final class MsrcConnector implements SourceConnectorInterface
 
     public function describeOutboundData(): string
     {
-        return 'GET ' . Config::get('msrc_url') . '/AAAA/msrc_cve-aaaa-nnnn.json (identifiant CVE uniquement), seulement pour les CVE Windows et si des postes Windows sont inventoriés.';
+        return sprintf(__('GET %s/AAAA/msrc_cve-aaaa-nnnn.json (identifiant CVE uniquement), seulement pour les CVE Windows et si des postes Windows sont inventoriés.', 'vulnwatch'), Config::get('msrc_url'));
     }
 
     public function run(int $budget): array

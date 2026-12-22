@@ -191,7 +191,7 @@ final class Feed extends Compat\ConfigRightDbtm
         } catch (\Throwable $e) {
             $result['error'] = mb_substr($e->getMessage(), 0, 1000);
             $update += ['last_status' => 'error', 'last_error' => $result['error'], 'last_error_date' => $now];
-            Logger::log(sprintf('Flux #%d "%s" en erreur : %s', $feed['id'], $feed['name'], $result['error']));
+            Logger::log(sprintf(__('Flux #%d "%s" en erreur : %s', 'vulnwatch'), $feed['id'], $feed['name'], $result['error']));
         }
         $DB->update(self::getTable(), $update, ['id' => $feed['id']]);
         return $result;
@@ -315,7 +315,7 @@ final class Feed extends Compat\ConfigRightDbtm
             $values = [$field => $values];
         }
         if ($field === 'last_status') {
-            return \Dropdown::showFromArray($name, ['ok' => 'OK', 'error' => 'Erreur', 'never' => 'Jamais synchronisé'], ['value' => $values[$field], 'display' => false]);
+            return \Dropdown::showFromArray($name, ['ok' => 'OK', 'error' => 'Erreur', 'never' => __('Jamais synchronisé', 'vulnwatch')], ['value' => $values[$field], 'display' => false]);
         }
         return parent::getSpecificValueToSelect($field, $name, $values, $options);
     }

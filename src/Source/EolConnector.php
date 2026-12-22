@@ -24,7 +24,7 @@ final class EolConnector implements SourceConnectorInterface
 
     public function getLabel(): string
     {
-        return 'endoflife.date – fins de vie';
+        return __('endoflife.date – fins de vie', 'vulnwatch');
     }
 
     public function isEnabled(): bool
@@ -34,7 +34,7 @@ final class EolConnector implements SourceConnectorInterface
 
     public function describeOutboundData(): string
     {
-        return 'GET ' . Config::get('eol_url') . '/{produit} pour une liste figée de ' . count(Eol::slugs()) . ' produits (la même pour tous, présents ou non dans le parc), une fois par semaine.';
+        return sprintf(__('GET %s/{produit} pour une liste figée de %d produits (la même pour tous, présents ou non dans le parc), une fois par semaine.', 'vulnwatch'), Config::get('eol_url'), count(Eol::slugs()));
     }
 
     public function run(int $budget): array

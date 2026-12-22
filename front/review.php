@@ -33,7 +33,7 @@ if (isset($_POST['review_action'])) {
             }
         }
         if ($ok > 0) {
-            $upd += ['review_status' => 'linked', 'cve_count' => $b['cve_count'] + $ok, 'review_reason' => 'CVE associée(s) manuellement'];
+            $upd += ['review_status' => 'linked', 'cve_count' => $b['cve_count'] + $ok, 'review_reason' => __('CVE associée(s) manuellement', 'vulnwatch')];
         }
     } elseif (in_array($action, ['processed', 'dismissed'], true)) {
         $upd += ['review_status' => $action, 'review_reason' => mb_substr((string) ($_POST['comment'] ?? ''), 0, 255)];
@@ -47,12 +47,12 @@ Ui::header(__('Veille à vérifier', 'vulnwatch'), 'review');
 $status = in_array($_GET['status'] ?? '', ['to_review', 'linked', 'processed', 'dismissed'], true) ? $_GET['status'] : 'to_review';
 echo "<div class='container-fluid'><p class='small text-muted'>" . __('Un bulletin qui cite une CVE ou un produit est un signal de veille : il ne suffit pas à déclarer une installation vulnérable. Les bulletins sans CVE ou sans données suffisantes arrivent ici.', 'vulnwatch') . '</p>';
 echo "<div class='btn-group mb-2'>";
-foreach (['to_review' => 'À vérifier', 'linked' => 'Liés à des CVE', 'processed' => 'Traités', 'dismissed' => 'Écartés'] as $k => $l) {
+foreach (['to_review' => __('À vérifier', 'vulnwatch'), 'linked' => __('Liés à des CVE', 'vulnwatch'), 'processed' => __('Traités', 'vulnwatch'), 'dismissed' => __('Écartés', 'vulnwatch')] as $k => $l) {
     echo "<a class='btn btn-sm " . ($k === $status ? 'btn-primary' : 'btn-outline-primary') . "' href='" . Ui::e(Menu::url('review.php', ['status' => $k])) . "'>" . Ui::e($l) . '</a>';
 }
 echo '</div>';
 $canUpdate = Session::haveRight(Menu::$rightname, UPDATE);
-echo "<table class='table table-sm'><thead><tr><th>Date</th><th>Flux</th><th>Bulletin</th><th>CVE</th><th>Raison</th>" . ($canUpdate ? '<th>Action</th>' : '') . '</tr></thead><tbody>';
+echo "<table class='table table-sm'><thead><tr><th>" . __('Date', 'vulnwatch') . "</th><th>" . __('Flux', 'vulnwatch') . "</th><th>" . __('Bulletin', 'vulnwatch') . "</th><th>CVE</th><th>" . __('Raison', 'vulnwatch') . "</th>" . ($canUpdate ? '<th>' . __('Action', 'vulnwatch') . '</th>' : '') . '</tr></thead><tbody>';
 foreach ($DB->request(['SELECT' => ['b.*', 'fe.name AS feed'], 'FROM' => 'glpi_plugin_vulnwatch_bulletins AS b',
     'INNER JOIN' => ['glpi_plugin_vulnwatch_feeds AS fe' => ['ON' => ['b' => 'plugin_vulnwatch_feeds_id', 'fe' => 'id']]],
     'WHERE' => ['b.review_status' => $status, $scope], 'ORDER' => 'b.date_published DESC', 'LIMIT' => 500]) as $b) {
@@ -63,14 +63,14 @@ foreach ($DB->request(['SELECT' => ['b.*', 'fe.name AS feed'], 'FROM' => 'glpi_p
     }
     echo '<tr><td class="small">' . Ui::e($b['date_published']) . '</td><td>' . Ui::e($b['feed']) . '</td><td>'
         . ($b['link'] ? "<a target='_blank' rel='noopener noreferrer' href='" . Ui::e($b['link']) . "'>" . Ui::e($b['title']) . '</a>' : Ui::e($b['title']))
-        . "<details><summary class='small'>Résumé</summary><div class='small' style='white-space:pre-wrap'>" . Ui::e($b['summary']) . '</div></details></td><td>' . (implode('<br>', $cves) ?: '—')
+        . "<details><summary class='small'>" . __('Résumé', 'vulnwatch') . "</summary><div class='small' style='white-space:pre-wrap'>" . Ui::e($b['summary']) . '</div></details></td><td>' . (implode('<br>', $cves) ?: '—')
         . '</td><td class="small">' . Ui::e($b['review_reason']) . '</td>';
     if ($canUpdate) {
         echo "<td><form method='post' action='" . Ui::e(Menu::url('review.php')) . "' class='d-flex flex-column gap-1'>" . Html::hidden('bulletin_id', ['value' => $b['id']])
             . "<input class='form-control form-control-sm' name='cve_ids' placeholder='CVE-…'>"
             . "<input class='form-control form-control-sm' name='comment' placeholder='Commentaire'>"
-            . "<div class='btn-group btn-group-sm'><button class='btn btn-outline-primary' name='review_action' value='link_cve'>Lier CVE</button>"
-            . "<button class='btn btn-outline-success' name='review_action' value='processed'>Traité</button><button class='btn btn-outline-secondary' name='review_action' value='dismissed'>Écarter</button></div>";
+            . "<div class='btn-group btn-group-sm'><button class='btn btn-outline-primary' name='review_action' value='link_cve'>" . __('Lier CVE', 'vulnwatch') . "</button>"
+            . "<button class='btn btn-outline-success' name='review_action' value='processed'>" . __('Traité', 'vulnwatch') . "</button><button class='btn btn-outline-secondary' name='review_action' value='dismissed'>" . __('Écarter', 'vulnwatch') . "</button></div>";
         Html::closeForm();
         echo '</td>';
     }

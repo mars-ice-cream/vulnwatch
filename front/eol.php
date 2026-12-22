@@ -29,7 +29,7 @@ foreach (['os' => __('Systèmes', 'vulnwatch'), 'software' => __('Logiciels', 'v
         echo "<div class='card-body text-muted small'>" . __('Rien en fin de vie dans votre périmètre.', 'vulnwatch') . '</div></div>';
         continue;
     }
-    echo "<div class='table-responsive'><table class='table table-sm table-hover align-middle mb-0'><thead><tr><th>Produit</th><th>Version</th><th>État</th><th>Dernière version de la branche</th><th>Actifs</th></tr></thead><tbody>";
+    echo "<div class='table-responsive'><table class='table table-sm table-hover align-middle mb-0'><thead><tr><th>" . __('Produit', 'vulnwatch') . "</th><th>" . __('Version', 'vulnwatch') . "</th><th>" . __('État', 'vulnwatch') . "</th><th>" . __('Dernière version de la branche', 'vulnwatch') . "</th><th>" . __('Actifs', 'vulnwatch') . "</th></tr></thead><tbody>";
     foreach ($list as $r) {
         $state = $r['is_eol']
             ? Ui::badge(__('plus de correctifs', 'vulnwatch') . ($r['eol_date'] ? ' ' . __('depuis le', 'vulnwatch') . ' ' . Html::convDate($r['eol_date']) : ''), 'bg-danger')

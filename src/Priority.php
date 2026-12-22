@@ -32,7 +32,7 @@ final class Priority
     {
         $f = [];
         if ($cve['cvss_score'] !== null && $cve['cvss_score'] !== '') {
-            $f[] = [sprintf('CVSS %s %.1f (%s)', $cve['cvss_version'] ?? '', $cve['cvss_score'], Cve::severityLabel($cve['severity'] ?? null)), (int) round(((float) $cve['cvss_score']) * 5), 'CVSS ' . $cve['cvss_score']];
+            $f[] = [sprintf(__('CVSS %s %.1f (%s)', 'vulnwatch'), $cve['cvss_version'] ?? '', $cve['cvss_score'], Cve::severityLabel($cve['severity'] ?? null)), (int) round(((float) $cve['cvss_score']) * 5), 'CVSS ' . $cve['cvss_score']];
         } else {
             $f[] = ['Gravité inconnue (CVSS absent)', 15, 'CVSS ?'];
         }
@@ -41,10 +41,10 @@ final class Priority
         }
         if (isset($cve['epss_score']) && $cve['epss_score'] !== null && $cve['epss_score'] !== '') {
             $e = (float) $cve['epss_score'];
-            $pct = isset($cve['epss_percentile']) && $cve['epss_percentile'] !== null ? sprintf(', centile %d', (int) floor((float) $cve['epss_percentile'] * 100)) : '';
-            $label = sprintf('EPSS %s %% de probabilité d\'exploitation à 30 jours%s', rtrim(rtrim(number_format($e * 100, 2, ',', ''), '0'), ','), $pct);
+            $pct = isset($cve['epss_percentile']) && $cve['epss_percentile'] !== null ? sprintf(__(', centile %d', 'vulnwatch'), (int) floor((float) $cve['epss_percentile'] * 100)) : '';
+            $label = sprintf(__('EPSS %s %% de probabilité d\'exploitation à 30 jours%s', 'vulnwatch'), rtrim(rtrim(number_format($e * 100, 2, ',', ''), '0'), ','), $pct);
             $points = $e >= 0.5 ? 20 : ($e >= 0.1 ? 10 : ($e >= 0.01 ? 3 : 0));
-            $f[] = [$label, $points, sprintf('EPSS %s %%', rtrim(rtrim(number_format($e * 100, 1, ',', ''), '0'), ','))];
+            $f[] = [$label, $points, sprintf(__('EPSS %s %%', 'vulnwatch'), rtrim(rtrim(number_format($e * 100, 1, ',', ''), '0'), ','))];
         }
         $crit = (int) ($asset['criticality'] ?? 0);
         if ($crit > 0) {
@@ -68,12 +68,12 @@ final class Priority
 
     public static function criticalityLabel(int $c): string
     {
-        return [0 => 'non renseignée', 1 => 'faible', 2 => 'moyenne', 3 => 'haute'][$c] ?? 'non renseignée';
+        return [0 => __('non renseignée', 'vulnwatch'), 1 => 'faible', 2 => 'moyenne', 3 => 'haute'][$c] ?? 'non renseignée';
     }
 
     public static function exposureLabel(int $e): string
     {
-        return [0 => 'inconnue', 1 => 'interne', 2 => 'exposé Internet'][$e] ?? 'inconnue';
+        return [0 => 'inconnue', 1 => 'interne', 2 => __('exposé Internet', 'vulnwatch')][$e] ?? 'inconnue';
     }
 
     /** @return array{criticality:int, exposure:int} */

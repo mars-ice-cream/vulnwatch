@@ -181,11 +181,11 @@ final class AiReview
         $key = ['name_norm' => mb_substr($name, 0, 255), 'manufacturer_norm' => mb_substr($manuf, 0, 255), 'vendor' => $vendor, 'product' => $product];
         $row = $DB->request(['FROM' => self::T, 'WHERE' => $key])->current() ?: null;
         if ($row !== null && in_array($row['status'], ['validated', 'rejected'], true)) {
-            throw new \RuntimeException(sprintf('Association %s → %s:%s déjà %s par une personne : un avis de l\'assistant ne s\'ajoute pas à une décision humaine.',
+            throw new \RuntimeException(sprintf(__('Association %s → %s:%s déjà %s par une personne : un avis de l\'assistant ne s\'ajoute pas à une décision humaine.', 'vulnwatch'),
                 $row['sample_name'], $vendor, $product, $row['status'] === 'validated' ? 'validée' : 'rejetée'));
         }
         if ($row === null && $verdict === 'reject') {
-            throw new \RuntimeException(sprintf('Aucune association %s → %s:%s à rejeter.', $sample, $vendor, $product));
+            throw new \RuntimeException(sprintf(__('Aucune association %s → %s:%s à rejeter.', 'vulnwatch'), $sample, $vendor, $product));
         }
         return [
             'key' => $key, 'verdict' => $verdict, 'reason' => mb_substr($reason, 0, 1000),

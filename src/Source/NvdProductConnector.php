@@ -32,7 +32,7 @@ final class NvdProductConnector implements SourceConnectorInterface
 
     public function getLabel(): string
     {
-        return 'NVD – CVE par produit du parc';
+        return __('NVD – CVE par produit du parc', 'vulnwatch');
     }
 
     public function isEnabled(): bool
@@ -43,10 +43,8 @@ final class NvdProductConnector implements SourceConnectorInterface
     public function describeOutboundData(): string
     {
         return self::source() === 'dictionary'
-            ? 'GET ' . NvdConnector::apiUrl() . '?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=… : uniquement les produits du dictionnaire livré avec le plugin '
-                . '(liste figée, la même pour tous), présents ou non dans le parc : rien ne révèle le contenu du parc ; en-tête apiKey si configurée.'
-            : 'GET ' . NvdConnector::apiUrl() . '?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=… : la liste des produits reconnus dans le parc '
-                . '(associations automatiques ou validées), sans version, machine ni entité ; en-tête apiKey si configurée.';
+            ? sprintf(__('GET %s?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=… : uniquement les produits du dictionnaire livré avec le plugin (liste figée, la même pour tous), présents ou non dans le parc : rien ne révèle le contenu du parc ; en-tête apiKey si configurée.', 'vulnwatch'), NvdConnector::apiUrl())
+            : sprintf(__('GET %s?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=… : la liste des produits reconnus dans le parc (associations automatiques ou validées), sans version, machine ni entité ; en-tête apiKey si configurée.', 'vulnwatch'), NvdConnector::apiUrl());
     }
 
     /** « dictionary » (défaut : catalogue figé, ne révèle rien du parc) ou « inventory » (produits reconnus dans le parc). */

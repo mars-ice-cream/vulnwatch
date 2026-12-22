@@ -12,7 +12,7 @@ class NotificationTargetAlert extends NotificationTarget
 {
     public function getEvents()
     {
-        return Alert::EVENTS;
+        return Alert::events();
     }
 
     public function addDataForTemplate($event, $options = [])
@@ -21,16 +21,16 @@ class NotificationTargetAlert extends NotificationTarget
         global $DB, $CFG_GLPI;
         $ids = array_map('intval', $options['alerts'] ?? [$this->obj->getID()]);
         $titles = [
-            'new_p1'            => 'Nouvelle(s) vulnérabilité(s) P1',
-            'kev_added'         => 'CVE du parc exploitée(s) activement (CISA KEV)',
-            'regression'        => 'Régression(s) : version vulnérable réapparue',
-            'exception_expired' => 'Acceptation(s) de risque échue(s)',
+            'new_p1'            => __('Nouvelle(s) vulnérabilité(s) P1', 'vulnwatch'),
+            'kev_added'         => __('CVE du parc exploitée(s) activement (CISA KEV)', 'vulnwatch'),
+            'regression'        => __('Régression(s) : version vulnérable réapparue', 'vulnwatch'),
+            'exception_expired' => __('Acceptation(s) de risque échue(s)', 'vulnwatch'),
         ];
         $intro = [
-            'new_p1'            => 'De nouvelles alertes de priorité P1 viennent d\'être établies sur des actifs de votre périmètre.',
-            'kev_added'         => 'Des CVE présentes sur votre parc viennent d\'entrer au catalogue CISA des vulnérabilités exploitées.',
-            'regression'        => 'Une version vulnérable a réapparu sur des actifs où la correction avait été constatée.',
-            'exception_expired' => 'Des acceptations de risque sont arrivées à échéance : les alertes concernées redeviennent à traiter.',
+            'new_p1'            => __('De nouvelles alertes de priorité P1 viennent d\'être établies sur des actifs de votre périmètre.', 'vulnwatch'),
+            'kev_added'         => __('Des CVE présentes sur votre parc viennent d\'entrer au catalogue CISA des vulnérabilités exploitées.', 'vulnwatch'),
+            'regression'        => __('Une version vulnérable a réapparu sur des actifs où la correction avait été constatée.', 'vulnwatch'),
+            'exception_expired' => __('Des acceptations de risque sont arrivées à échéance : les alertes concernées redeviennent à traiter.', 'vulnwatch'),
         ];
         $entity = (int) ($options['entities_id'] ?? $this->obj->fields['entities_id'] ?? 0);
         $this->data['##vulnwatch.title##'] = $titles[$event] ?? $event;
@@ -74,15 +74,15 @@ class NotificationTargetAlert extends NotificationTarget
     public function getTags()
     {
         $tags = [
-            'vulnwatch.title' => 'Titre de l\'alerte', 'vulnwatch.intro' => 'Introduction', 'vulnwatch.entity' => 'Entité',
-            'vulnwatch.url' => 'Lien vers VulnWatch', 'vulnwatch.count' => 'Nombre d\'alertes',
-            'alert.cve' => 'CVE', 'alert.cveurl' => 'Lien vers la CVE', 'alert.asset' => 'Actif', 'alert.software' => 'Logiciel et version',
-            'alert.priority' => 'Priorité', 'alert.summary' => 'Détail',
+            'vulnwatch.title' => __('Titre de l\'alerte', 'vulnwatch'), 'vulnwatch.intro' => 'Introduction', 'vulnwatch.entity' => __('Entité', 'vulnwatch'),
+            'vulnwatch.url' => __('Lien vers VulnWatch', 'vulnwatch'), 'vulnwatch.count' => __('Nombre d\'alertes', 'vulnwatch'),
+            'alert.cve' => 'CVE', 'alert.cveurl' => __('Lien vers la CVE', 'vulnwatch'), 'alert.asset' => 'Actif', 'alert.software' => __('Logiciel et version', 'vulnwatch'),
+            'alert.priority' => __('Priorité', 'vulnwatch'), 'alert.summary' => __('Détail', 'vulnwatch'),
         ];
         foreach ($tags as $tag => $label) {
             $this->addTagToList(['tag' => $tag, 'label' => $label, 'value' => true, 'events' => array_keys(Alert::EVENTS)]);
         }
-        $this->addTagToList(['tag' => 'alerts', 'label' => 'Liste des alertes', 'value' => false, 'foreach' => true, 'events' => array_keys(Alert::EVENTS)]);
+        $this->addTagToList(['tag' => 'alerts', 'label' => __('Liste des alertes', 'vulnwatch'), 'value' => false, 'foreach' => true, 'events' => array_keys(Alert::EVENTS)]);
         asort($this->tag_descriptions);
     }
 }

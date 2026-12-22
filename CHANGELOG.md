@@ -2,6 +2,17 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Versions testées sur GLPI 11 et GLPI 12.
 
+## [1.5.0] – 2026-12-22
+
+### Ajouté
+- **Fins de vie** (nouvelle page *Fins de vie*, source endoflife.date) : systèmes (Windows 10/11 par version et édition, LTSC compris, Windows Server) et logiciels (Firefox, Thunderbird, PHP, Python, Node.js, Java, .NET, PostgreSQL, MySQL, MariaDB, Tomcat, Apache, nginx, OpenSSL, LibreOffice, VirtualBox, Git, Veeam, VMware Workstation, TeamViewer, PowerShell) qui ne reçoivent plus de correctifs de sécurité, ou plus dans les 6 mois. Affiché par branche avec la dernière version de la branche et la liste des actifs, rappelé sur le tableau de bord et dans l'onglet de chaque actif. Liste de produits figée, la même pour tous : rien ne sort du parc. Pas d'alerte ni de ticket automatique.
+- **Filet de sécurité KEV par le nom** : une faille du catalogue CISA KEV (donc activement exploitée) sans plage de versions publiée par la NVD ou CVE.org est rapprochée par le nom du produit et de l'éditeur. Toujours *À vérifier* (confiance 30), jamais établie, et seulement pour les logiciels qui n'ont pas déjà un résultat sur cette CVE.
+- **Version anglaise** : toute l'interface (pages, onglets, tableaux, configuration, notifications, export CSV) suit la langue de l'utilisateur GLPI. Les variantes du français (France, Canada, Belgique) restent en français. Les explications détaillées enregistrées à l'analyse (« Version 128.0 dans la plage affectée »…) restent en français pour l'instant.
+
+### Modifié
+- **Toutes les CVE des produits suivis** : par défaut, la NVD n'est plus interrogée qu'avec les **95 produits du dictionnaire du plugin** (liste figée, la même pour tous, présents ou non dans le parc) : rien ne révèle le contenu du parc. L'ancien comportement (produits reconnus dans le parc, plus complet mais la NVD reçoit la liste) reste disponible dans la configuration, *Produits interrogés*. Les installations qui utilisaient l'option passent au dictionnaire sauf choix contraire.
+- Produits CPE contenant `&` (Veeam Backup & Replication, Intel Driver & Support Assistant) correctement échappés dans les requêtes NVD.
+
 ## [1.4.0] – 2026-12-21
 
 ### Ajouté

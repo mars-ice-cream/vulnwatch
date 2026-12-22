@@ -28,7 +28,7 @@ final class Cve5Connector implements SourceConnectorInterface
 
     public function getLabel(): string
     {
-        return 'CVE.org (format CVE 5) – données éditeur et CISA Vulnrichment';
+        return __('CVE.org (format CVE 5) – données éditeur et CISA Vulnrichment', 'vulnwatch');
     }
 
     public function isEnabled(): bool
@@ -38,7 +38,7 @@ final class Cve5Connector implements SourceConnectorInterface
 
     public function describeOutboundData(): string
     {
-        return 'GET ' . Config::get('cve5_url') . '/CVE-AAAA-NNNN (identifiant CVE uniquement), seulement pour les CVE sans critères NVD.';
+        return sprintf(__('GET %s/CVE-AAAA-NNNN (identifiant CVE uniquement), seulement pour les CVE sans critères NVD.', 'vulnwatch'), Config::get('cve5_url'));
     }
 
     public function run(int $budget): array

@@ -33,7 +33,7 @@ final class RiskAcceptance
             return ['accepted' => 0, 'skipped' => 0, 'error' => 'L\'échéance doit être une date future.'];
         }
         if ($d > $today->modify('+' . self::MAX_DAYS . ' days')) {
-            return ['accepted' => 0, 'skipped' => 0, 'error' => sprintf('L\'échéance ne peut pas dépasser %d jours : le risque doit être réexaminé.', self::MAX_DAYS)];
+            return ['accepted' => 0, 'skipped' => 0, 'error' => sprintf(__('L\'échéance ne peut pas dépasser %d jours : le risque doit être réexaminé.', 'vulnwatch'), self::MAX_DAYS)];
         }
         $validator = new \User();
         if ($validatorId <= 0 || !$validator->getFromDB($validatorId)) {
@@ -140,7 +140,7 @@ final class RiskAcceptance
                 Alert::record('exception_expired', (int) $e['entities_id'], 'exp|' . (int) $e['id'], [
                     'cves_id' => (int) $e['plugin_vulnwatch_cves_id'], 'findings_items_id' => (int) $e['plugin_vulnwatch_findings_items_id'],
                     'itemtype' => $e['itemtype'], 'items_id' => (int) $e['items_id'],
-                    'summary' => sprintf('Risque accepté jusqu\'au %s (%s) — %s', $e['date_end'], $cve['cve_id'] ?? '', $e['reason']),
+                    'summary' => sprintf(__('Risque accepté jusqu\'au %s (%s) — %s', 'vulnwatch'), $e['date_end'], $cve['cve_id'] ?? '', $e['reason']),
                 ], $silent);
             }
             $n++;

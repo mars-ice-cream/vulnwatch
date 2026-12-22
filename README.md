@@ -78,7 +78,7 @@ Pour vérifier un autre correctif de GLPI : `php tests/load_classes.php /chemin/
 - **NVD** : clé d'API facultative (augmente le débit autorisé). Deux modes :
   - *CVE citées* (par défaut) : seules les CVE citées par les flux ou ajoutées à la main sont demandées, une par une ;
   - *incrémental* : toutes les CVE modifiées depuis la dernière synchronisation (il part de 7 jours en arrière et ne rattrape pas l'historique).
-  En complément, l'option **Toutes les CVE des produits du parc** (désactivée par défaut) part du parc au lieu de l'actualité : pour chaque produit reconnu (association automatique ou validée), VulnWatch demande à la NVD toutes ses CVE, puis les rafraîchit tous les 7 jours. Une vieille faille WinRAR ou 7-Zip que personne ne cite plus remonte ainsi quand même. **Contrepartie : la NVD reçoit la liste des produits reconnus** (`rarlab:winrar`, `mozilla:firefox`…), sans version, machine ni entité ; les associations seulement proposées ne partent pas. Une clé d'API est vivement conseillée (0,7 s entre deux requêtes au lieu de 6 s). L'avancement est mémorisé produit par produit et page par page.
+  En complément, l'option **Toutes les CVE des produits suivis** (désactivée par défaut) part des produits au lieu de l'actualité : VulnWatch demande à la NVD toutes leurs CVE, puis les rafraîchit tous les 7 jours. Une vieille faille WinRAR ou 7-Zip que personne ne cite plus remonte ainsi quand même. Deux choix pour *Produits interrogés* : **le dictionnaire du plugin** (par défaut : 95 produits, liste figée, la même pour tous, présents ou non dans le parc, donc rien n'est révélé) ou **les produits reconnus dans le parc** (associations automatiques ou validées : couvre tout ce qui est reconnu, mais la NVD reçoit la liste, `rarlab:winrar`, `mozilla:firefox`…, sans version, machine ni entité). Une clé d'API est vivement conseillée (0,7 s entre deux requêtes au lieu de 6 s). L'avancement est mémorisé produit par produit et page par page.
   L'URL de l'API peut pointer vers un miroir interne.
 - **CISA KEV** : met à jour les CVE déjà suivies. L'option « suivre toutes » importe tout le catalogue.
 - **Inventaire ancien** : 30 jours par défaut.
@@ -129,11 +129,12 @@ Valider ou rejeter une association est une décision tracée, réutilisée par t
 
 | Source | Apport | Quand elle est interrogée |
 |---|---|---|
-| NVD | critères CPE et plages de versions, CVSS | CVE citées par les flux (ou toutes les CVE modifiées en mode incrémental, et toutes les CVE des produits du parc si l'option est activée) |
+| NVD | critères CPE et plages de versions, CVSS | CVE citées par les flux (ou toutes les CVE modifiées en mode incrémental, et toutes les CVE des produits suivis si l'option est activée) |
 | CVE.org (CVE 5) | critères de l'éditeur (CNA) et de la CISA (*Vulnrichment*, ADP), CVSS, description | seulement pour les CVE que la NVD n'a pas encore analysées ; les critères NVD remplacent ceux de CVE.org dès qu'ils arrivent |
 | Avis Debian / Ubuntu (OSV) et Red Hat (Security Data API) | version corrigée **par la distribution**, rétroportages compris, paquets binaires | seulement pour les distributions présentes dans l'inventaire ; Rocky, Alma, Oracle Linux et CentOS Stream utilisent les avis Red Hat avec une confiance réduite |
 | Bulletins Microsoft (avis CSAF du MSRC) | pour chaque version de Windows, build qui corrige et KB | seulement pour les CVE Windows, et seulement si des postes Windows sont inventoriés |
-| CISA KEV | exploitation active confirmée | catalogue complet |
+| CISA KEV | exploitation active confirmée ; si aucune plage de versions n'est publiée, rapprochement par le nom du produit et de l'éditeur (*À vérifier*, jamais établi) | catalogue complet |
+| endoflife.date | fin de support des systèmes et logiciels (page *Fins de vie*) | une fois par semaine, pour une liste figée de produits |
 | EPSS (FIRST) | probabilité d'exploitation dans les 30 jours et centile | une fois par jour, par lots de 100 CVE |
 | Flux RSS / Atom | CVE citées, bulletins sans CVE à relire | selon la fréquence de chaque flux |
 
@@ -230,7 +231,9 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 | Flux | `GET` de l'URL du flux (en-têtes If-None-Match / If-Modified-Since) |
 | NVD, mode par défaut | `GET …/cves/2.0?cveId=CVE-AAAA-NNNN` + en-tête `apiKey` si configurée |
 | NVD, mode incrémental | `GET …/cves/2.0?lastModStartDate=…&lastModEndDate=…&startIndex=…` |
-| NVD, option « produits du parc » | `GET …/cves/2.0?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=…` : **liste des produits reconnus dans le parc**, sans version, machine ni entité |
+| NVD, option « toutes les CVE des produits suivis », dictionnaire (par défaut) | `GET …/cves/2.0?virtualMatchString=cpe:2.3:*:éditeur:produit&startIndex=…` pour les 95 produits du dictionnaire du plugin, présents ou non dans le parc : ne révèle rien |
+| NVD, même option, « produits reconnus dans le parc » | même requête pour la **liste des produits reconnus dans le parc**, sans version, machine ni entité |
+| endoflife.date | `GET https://endoflife.date/api/v1/products/{produit}` pour une liste figée d'une vingtaine de produits, la même pour tous |
 | KEV | `GET` du catalogue JSON complet, sans paramètre |
 | CVE.org | `GET …/api/cve/CVE-AAAA-NNNN`, seulement pour les CVE sans critères NVD |
 | Avis Debian / Ubuntu | `GET https://api.osv.dev/v1/vulns/DEBIAN-CVE-…` ou `UBUNTU-CVE-…`, seulement pour les distributions présentes dans le parc |
@@ -240,7 +243,7 @@ Le rapprochement est **entièrement local** : aucun nom de logiciel, version, ma
 
 **Relecture par un assistant IA** (GLPI MCP, désactivée par défaut) : quand un administrateur l'active, les **noms de logiciels, éditeurs et versions inventoriés** (et le nombre d'actifs) sont lus par l'assistant IA, donc envoyés au fournisseur de l'IA utilisée. Jamais les noms de machines, les entités ni les personnes. C'est un flux distinct de celui des sources ci-dessus, à valider selon votre politique.
 
-Hors option « produits du parc », toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la source Debian, Ubuntu ou Red Hat révèle seulement qu'au moins une machine de cette famille existe. Chaque source se désactive et son URL se remplace (miroir interne) dans la configuration.
+Hors choix « produits reconnus dans le parc », toutes ces requêtes ne portent que des identifiants CVE publics. Le choix de la source Debian, Ubuntu ou Red Hat révèle seulement qu'au moins une machine de cette famille existe. Chaque source se désactive et son URL se remplace (miroir interne) dans la configuration.
 
 ## Sécurité
 
@@ -253,9 +256,27 @@ Hors option « produits du parc », toutes ces requêtes ne portent que des iden
 - **Courriels** : les valeurs venues de l'inventaire (noms de logiciels, de machines) sont échappées par GLPI dans les notifications HTML (vérifié sur GLPI 11 et 12).
 - Aucune modification du cœur de GLPI.
 
+## Fins de vie
+
+La page *Fins de vie* liste les systèmes et logiciels dont l'éditeur ne publie plus de correctifs de sécurité, ou n'en publiera plus dans les 6 mois : c'est un risque même sans CVE connue (Windows 10 22H2 depuis octobre 2025, PHP 7.4, Firefox ESR 115…). La branche est déterminée à partir de l'inventaire : version et édition de Windows (Famille/Pro ou Entreprise/Éducation, LTSC), branche majeure ou majeure.mineure des logiciels. Chaque ligne indique la date de fin, la dernière version publiée de la branche et les actifs concernés ; le tableau de bord et l'onglet de l'actif le rappellent.
+
+Les données viennent de [endoflife.date](https://endoflife.date) pour une **liste figée de produits** (la même pour toutes les instances, présents ou non dans le parc) : rien ne sort de l'inventaire. Un produit indisponible garde ses données précédentes. Désactivable dans la configuration ; l'URL se remplace par un miroir.
+
+## Langues
+
+Interface en français et en anglais, selon la langue de l'utilisateur GLPI (les variantes du français restent en français). Les chaînes sont dans `locales/` ; après une modification :
+
+```bash
+pip install polib
+python3 tools/i18n.py build    # extrait les chaînes (locales/vulnwatch.pot), met à jour les .po et compile les .mo
+python3 tools/i18n.py check    # échoue si une chaîne n'est pas traduite en anglais
+```
+
+Les explications enregistrées au moment de l'analyse (raisons d'un rapprochement, détail d'une correction) restent en français dans cette version.
+
 ## Couverture actuelle (V1) et suite
 
-**Évalué** : logiciels inventoriés sur ordinateurs et téléphones, comparés à la NVD et à CVE.org (CPE et plages de versions), paquets Debian, Ubuntu et Red Hat (et dérivées) comparés aux avis de leur distribution, Windows comparé aux bulletins Microsoft (build, filières standard et hotpatch, KB cumulatives), enrichis par KEV, EPSS et les flux, avec cibles et fin de support.
+**Évalué** : logiciels inventoriés sur ordinateurs et téléphones, comparés à la NVD et à CVE.org (CPE et plages de versions), paquets Debian, Ubuntu et Red Hat (et dérivées) comparés aux avis de leur distribution, Windows comparé aux bulletins Microsoft (build, filières standard et hotpatch, KB cumulatives), enrichis par KEV (y compris par le nom pour les failles exploitées sans plage de versions), EPSS et les flux, avec cibles, fin de support et fins de vie (endoflife.date).
 
 **Modélisé et affiché, mais « Non évalué »** :
 - Microsoft Office : ses versions (16.0.x) ne se comparent pas aux produits CPE de la NVD ; classé « sans données comparables » ;
@@ -269,14 +290,14 @@ Hors option « produits du parc », toutes ces requêtes ne portent que des iden
 ```bash
 php tests/unit.php                                       # logique pure, sans GLPI
 php tests/load_classes.php /chemin/glpi                  # compatibilité des classes avec ce cœur GLPI
-php -S 127.0.0.2:8099 tests/fixture_router.php &         # serveur de jeux de test (NVD, CVE.org, OSV, Red Hat, MSRC, EPSS, KEV, flux)
+php -S 127.0.0.2:8099 tests/fixture_router.php &         # serveur de jeux de test (NVD, CVE.org, OSV, Red Hat, MSRC, EPSS, KEV, endoflife.date, flux)
 php -S 127.0.0.3:62354 tests/fake_agent.php &            # faux agent GLPI qui accepte la demande d'inventaire
 php -S 127.0.0.3:62355 tests/fake_agent.php &            # faux agent qui la refuse (403)
 echo '127.0.0.3 VW-PC-V1 VW-PC-V2 VW-PC-V3' >> /etc/hosts # noms des postes de test → faux agents
 php tests/integration.php /chemin/glpi http://127.0.0.1:8088   # instance de TEST uniquement
 ```
 
-Résultats actuels (1.3.0) : 157 tests unitaires et 207 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.2.0 → 1.3.0 vérifiée sur les deux, pages et onglet du ticket contrôlés en navigateur sans erreur PHP.
+Résultats actuels (1.5.0) : 158 tests unitaires et 223 tests d'intégration réussis sur GLPI 11.0.14 comme sur GLPI 12.0.3, mise à jour 1.4.0 → 1.5.0 vérifiée sur les deux, pages contrôlées en navigateur en français et en anglais sans erreur PHP.
 
 Le test d'intégration vide les tables du plugin et crée des entités et actifs « VW » : **ne jamais le lancer en production**.
 

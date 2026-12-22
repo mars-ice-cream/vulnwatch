@@ -26,7 +26,7 @@ final class EpssConnector implements SourceConnectorInterface
 
     public function getLabel(): string
     {
-        return 'EPSS (FIRST) – probabilité d\'exploitation';
+        return __('EPSS (FIRST) – probabilité d\'exploitation', 'vulnwatch');
     }
 
     public function isEnabled(): bool
@@ -36,7 +36,7 @@ final class EpssConnector implements SourceConnectorInterface
 
     public function describeOutboundData(): string
     {
-        return 'GET ' . Config::get('epss_url') . '?cve=CVE-…,CVE-… (identifiants CVE uniquement, 100 par requête, une fois par jour).';
+        return sprintf(__('GET %s?cve=CVE-…,CVE-… (identifiants CVE uniquement, 100 par requête, une fois par jour).', 'vulnwatch'), Config::get('epss_url'));
     }
 
     /** @param int $budget nombre de requêtes (lots de 100 CVE) */

@@ -24,7 +24,7 @@ final class KevConnector implements SourceConnectorInterface
 
     public function getLabel(): string
     {
-        return 'CISA KEV – vulnérabilités exploitées';
+        return __('CISA KEV – vulnérabilités exploitées', 'vulnwatch');
     }
 
     public function isEnabled(): bool
@@ -34,7 +34,7 @@ final class KevConnector implements SourceConnectorInterface
 
     public function describeOutboundData(): string
     {
-        return 'GET ' . Config::get('kev_url') . ' (téléchargement du catalogue complet, aucun paramètre).';
+        return sprintf(__('GET %s (téléchargement du catalogue complet, aucun paramètre).', 'vulnwatch'), Config::get('kev_url'));
     }
 
     public function run(int $budget): array

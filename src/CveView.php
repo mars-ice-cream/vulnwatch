@@ -50,7 +50,7 @@ final class CveView
         }
         if ($limit === null && $total > $perPage) {
             $pages = (int) ceil($total / $perPage);
-            echo "<nav class='my-2 d-flex flex-wrap gap-1 align-items-center small'>" . Ui::e(sprintf('%d CVE — page %d/%d :', $total, $page, $pages));
+            echo "<nav class='my-2 d-flex flex-wrap gap-1 align-items-center small'>" . Ui::e(sprintf(__('%d CVE — page %d/%d :', 'vulnwatch'), $total, $page, $pages));
             for ($p = 1; $p <= $pages; $p++) {
                 echo $p === $page ? " <strong class='px-1'>$p</strong>" : " <a class='px-1' href='" . Ui::e(Menu::url('cve.php', array_merge(array_diff_key($_GET, ['p' => 1]), ['p' => $p]))) . "'>$p</a>";
             }
@@ -135,7 +135,7 @@ final class CveView
         $c = $g['cve'];
         $id = 'vwcve' . (int) $c['plugin_vulnwatch_cves_id'];
         $summary = [];
-        foreach (['established' => 'établi(s)', 'to_check' => 'à vérifier', 'not_evaluated' => 'non évalué(s)'] as $st => $label) {
+        foreach (['established' => __('établi(s)', 'vulnwatch'), 'to_check' => __('à vérifier', 'vulnwatch'), 'not_evaluated' => __('non évalué(s)', 'vulnwatch')] as $st => $label) {
             if ($g['count'][$st] > 0) {
                 $summary[] = $g['count'][$st] . ' ' . $label;
             }
@@ -145,20 +145,20 @@ final class CveView
         echo Ui::priorityBadge($g['max']);
         echo "<strong class='fs-3'>" . Ui::cveLink($c['cve_id'], (int) $c['plugin_vulnwatch_cves_id']) . '</strong>';
         if ($c['is_kev']) {
-            echo Ui::badge('Exploitée (KEV)', 'bg-dark');
+            echo Ui::badge(__('Exploitée (KEV)', 'vulnwatch'), 'bg-dark');
         }
-        echo "<span class='text-muted'>" . Ui::e($c['cvss_score'] !== null ? 'CVSS ' . $c['cvss_score'] . ' · ' . Cve::severityLabel($c['severity']) : 'CVSS inconnu') . '</span>';
+        echo "<span class='text-muted'>" . Ui::e($c['cvss_score'] !== null ? 'CVSS ' . $c['cvss_score'] . ' · ' . Cve::severityLabel($c['severity']) : __('CVSS inconnu', 'vulnwatch')) . '</span>';
         echo Ui::epssBadge($c['epss_score'] ?? null, $c['epss_percentile'] ?? null);
         echo '<span>' . Ui::e(implode(', ', array_keys($g['software']))) . '</span>';
-        echo "<span class='ms-auto'><strong>" . count($g['assets']) . ' actif(s)</strong> — ' . Ui::e(implode(', ', $summary))
-            . ($g['fixed'] !== [] ? ' — corrigé en ' . Ui::e(implode(', ', array_keys($g['fixed']))) : '') . '</span>';
+        echo "<span class='ms-auto'><strong>" . Ui::e(sprintf(__('%d actif(s)', 'vulnwatch'), count($g['assets']))) . '</strong> — ' . Ui::e(implode(', ', $summary))
+            . ($g['fixed'] !== [] ? ' — ' . Ui::e(__('corrigé en', 'vulnwatch')) . ' ' . Ui::e(implode(', ', array_keys($g['fixed']))) : '') . '</span>';
         echo '</summary>';
 
         echo "<div class='card-body p-0'><div class='table-responsive'><table class='table table-sm table-hover align-middle mb-0'><thead><tr>";
         if ($canTicket) {
             echo "<th><input type='checkbox' class='form-check-input' title='Tout cocher' onclick=\"document.querySelectorAll('#" . $id . " input[name=&quot;finding_items[]&quot;]').forEach(c=>c.checked=this.checked)\"></th>";
         }
-        echo '<th>Actif</th><th>Entité</th><th>Dernier inventaire</th><th>Logiciel / version</th><th>Statut</th><th>Confiance</th><th>Pourquoi</th><th>Suivi</th></tr></thead><tbody>';
+        echo '<th>' . __('Actif', 'vulnwatch') . '</th><th>' . __('Entité', 'vulnwatch') . '</th><th>' . __('Dernier inventaire', 'vulnwatch') . '</th><th>' . __('Logiciel / version', 'vulnwatch') . '</th><th>' . __('Statut', 'vulnwatch') . '</th><th>' . __('Confiance', 'vulnwatch') . '</th><th>' . __('Pourquoi', 'vulnwatch') . '</th><th>' . __('Suivi', 'vulnwatch') . '</th></tr></thead><tbody>';
         usort($g['rows'], static fn($a, $b) => [$b['priority']['score'], $b['confidence']] <=> [$a['priority']['score'], $a['confidence']]);
         // Une ligne par actif : ses différents logiciels concernés sont regroupés dedans
         $rowsByAsset = Ui::groupByAsset($g['rows']);
@@ -179,7 +179,7 @@ final class CveView
             $reasons = json_decode((string) $r['reasons'], true) ?: [];
             $rs = $span[$k] > 1 ? " rowspan='" . $span[$k] . "'" : '';
             echo ($first ? "<td$rs>" . Ui::itemLink($r['itemtype'], (int) $r['items_id'])
-                    . ($span[$k] > 1 ? "<div class='small text-muted'>" . Ui::e(sprintf('%d logiciels concernés', $span[$k])) . '</div>' : '') . '</td>'
+                    . ($span[$k] > 1 ? "<div class='small text-muted'>" . Ui::e(sprintf(__('%d logiciels concernés', 'vulnwatch'), $span[$k])) . '</div>' : '') . '</td>'
                 . "<td class='small'$rs>" . Ui::e(\Dropdown::getDropdownName('glpi_entities', (int) $r['entities_id'])) . '</td>'
                 . "<td$rs>" . Ui::staleBadge($inv) . '</td>' : '')
                 . '<td>' . Ui::e($r['software']) . ' <code>' . Ui::e($r['version_found']) . '</code></td>'

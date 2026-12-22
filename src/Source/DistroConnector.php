@@ -32,7 +32,7 @@ final class DistroConnector implements SourceConnectorInterface
 
     public function getLabel(): string
     {
-        return 'Avis des distributions Linux (Debian, Ubuntu, Red Hat)';
+        return __('Avis des distributions Linux (Debian, Ubuntu, Red Hat)', 'vulnwatch');
     }
 
     public function isEnabled(): bool
@@ -42,8 +42,7 @@ final class DistroConnector implements SourceConnectorInterface
 
     public function describeOutboundData(): string
     {
-        return 'GET ' . Config::get('osv_url') . '/DEBIAN-CVE-AAAA-NNNN et /UBUNTU-CVE-AAAA-NNNN, GET ' . Config::get('redhat_url')
-            . '/CVE-AAAA-NNNN.json (identifiant CVE uniquement), seulement pour les distributions présentes dans l\'inventaire.';
+        return sprintf(__("GET %s/DEBIAN-CVE-AAAA-NNNN et /UBUNTU-CVE-AAAA-NNNN, GET %s/CVE-AAAA-NNNN.json (identifiant CVE uniquement), seulement pour les distributions présentes dans l'inventaire.", 'vulnwatch'), Config::get('osv_url'), Config::get('redhat_url'));
     }
 
     public function run(int $budget): array

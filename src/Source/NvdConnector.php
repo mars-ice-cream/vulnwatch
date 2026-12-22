@@ -36,7 +36,7 @@ final class NvdConnector implements SourceConnectorInterface
 
     public function getLabel(): string
     {
-        return 'NVD (NIST) – API CVE 2.0';
+        return __('NVD (NIST) – API CVE 2.0', 'vulnwatch');
     }
 
     public function isEnabled(): bool
@@ -47,8 +47,8 @@ final class NvdConnector implements SourceConnectorInterface
     public function describeOutboundData(): string
     {
         return Config::get('nvd_mode') === 'incremental'
-            ? 'GET ' . self::apiUrl() . '?lastModStartDate=…&lastModEndDate=…&startIndex=… (dates uniquement) ; en-tête apiKey si configurée.'
-            : 'GET ' . self::apiUrl() . '?cveId=CVE-AAAA-NNNN (identifiant CVE uniquement) ; en-tête apiKey si configurée.';
+            ? sprintf(__('GET %s?lastModStartDate=…&lastModEndDate=…&startIndex=… (dates uniquement) ; en-tête apiKey si configurée.', 'vulnwatch'), self::apiUrl())
+            : sprintf(__('GET %s?cveId=CVE-AAAA-NNNN (identifiant CVE uniquement) ; en-tête apiKey si configurée.', 'vulnwatch'), self::apiUrl());
     }
 
     public function run(int $budget): array

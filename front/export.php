@@ -32,11 +32,10 @@ $cell = static function (mixed $v): string {
     // Pas d'interprétation de formule à l'ouverture dans un tableur
     return preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
 };
-fputcsv($out, ['Entité', 'CVE', 'Priorité', 'Score', 'CVSS', 'Gravité', 'EPSS (%)', 'Exploitée (KEV)', 'Actif', 'Type', 'Logiciel', 'Version', 'Version corrigée',
-    'Statut détection', 'Confiance (%)', 'Source', 'Suivi', 'Première détection', 'Correction observée', 'Risque accepté jusqu\'au', 'Motif acceptation', 'Ticket'], ';', '"', '');
-$status = ['established' => 'Établie', 'to_check' => 'À vérifier'];
-$state = ['active' => 'Ouverte', 'fixed' => 'Corrigée', 'unverified' => 'Disparition non confirmée', 'out_of_scope' => 'Hors périmètre', 'closed' => 'Close'];
-$source = ['nvd' => 'NVD', 'cve5' => 'CVE.org', 'distro' => 'Avis distribution', 'msrc' => 'Bulletin Microsoft', 'kev_name' => 'CISA KEV (nom du produit)'];
+fputcsv($out, [__('Entité', 'vulnwatch'), 'CVE', __('Priorité', 'vulnwatch'), 'Score', 'CVSS', __('Gravité', 'vulnwatch'), 'EPSS (%)', __('Exploitée (KEV)', 'vulnwatch'), __('Actif', 'vulnwatch'), __('Type', 'vulnwatch'), __('Logiciel', 'vulnwatch'), __('Version', 'vulnwatch'), __('Version corrigée', 'vulnwatch'), __('Statut détection', 'vulnwatch'), __('Confiance (%)', 'vulnwatch'), 'Source', __('Suivi', 'vulnwatch'), __('Première détection', 'vulnwatch'), __('Correction observée', 'vulnwatch'), __('Risque accepté jusqu\'au', 'vulnwatch'), __('Motif acceptation', 'vulnwatch'), 'Ticket'], ';', '"', '');
+$status = ['established' => __('Établie', 'vulnwatch'), 'to_check' => __('À vérifier', 'vulnwatch')];
+$state = ['active' => __('Ouverte', 'vulnwatch'), 'fixed' => __('Corrigée', 'vulnwatch'), 'unverified' => __('Disparition non confirmée', 'vulnwatch'), 'out_of_scope' => __('Hors périmètre', 'vulnwatch'), 'closed' => __('Close', 'vulnwatch')];
+$source = ['nvd' => 'NVD', 'cve5' => 'CVE.org', 'distro' => __('Avis distribution', 'vulnwatch'), 'msrc' => __('Bulletin Microsoft', 'vulnwatch'), 'kev_name' => __('CISA KEV (nom du produit)', 'vulnwatch')];
 foreach ($rows as $r) {
     $asset = '';
     if (($item = getItemForItemtype($r['itemtype'])) && $item->getFromDB((int) $r['items_id'])) {
