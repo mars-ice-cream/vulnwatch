@@ -21,7 +21,32 @@ final class Evaluator
         'windows' => 'windows', 'microsoft_windows' => 'windows',
         'linux' => 'linux', 'linux_kernel' => 'linux',
         'macos' => 'macos', 'mac_os_x' => 'macos', 'mac_os' => 'macos', 'macos_x' => 'macos',
+        'android' => 'android', 'iphone_os' => 'ios', 'ios' => 'ios', 'ipados' => 'ios', 'ipad_os' => 'ios',
     ];
+
+    /** Systèmes cités dans les conditions de la NVD (« avec l'un de : … ») → famille d'OS. */
+    private const OS_CPE_FAMILY = [
+        'microsoft:windows' => 'windows', 'apple:macos' => 'macos', 'apple:mac_os_x' => 'macos', 'apple:mac_os' => 'macos',
+        'apple:iphone_os' => 'ios', 'apple:ipados' => 'ios', 'google:android' => 'android',
+        'linux:linux_kernel' => 'linux', 'canonical:ubuntu_linux' => 'linux', 'debian:debian_linux' => 'linux',
+        'redhat:enterprise_linux' => 'linux', 'fedoraproject:fedora' => 'linux', 'suse:linux_enterprise_server' => 'linux',
+    ];
+
+    /**
+     * Famille d'OS d'un élément de condition (« microsoft:windows_11_23h2 ≥ … », « apple:macos »), null si ce
+     * n'est pas un système connu.
+     */
+    public static function conditionOsFamily(string $item): ?string
+    {
+        $vp = strtolower(trim(explode(' ', trim($item), 2)[0]));
+        if (isset(self::OS_CPE_FAMILY[$vp])) {
+            return self::OS_CPE_FAMILY[$vp];
+        }
+        if (str_starts_with($vp, 'microsoft:windows')) {
+            return 'windows';
+        }
+        return null;
+    }
 
     /**
      * @param array<string,mixed> $criterion ligne de glpi_plugin_vulnwatch_criteria
@@ -122,7 +147,7 @@ final class Evaluator
         // Plateforme cible (target_sw) : vérifiable seulement si l'OS des actifs est connu
         $target = strtolower((string) ($criterion['target_sw'] ?? '*'));
         if ($target !== '*' && $target !== '-' && $target !== '') {
-            $family = self::TARGET_SW_FAMILY[$target] ?? null;
+            $family = self::TARGET_SW_FAMILY[$target] ?? (str_starts_with($target, 'windows') ? 'windows' : null);
             $families = array_values(array_unique($context['os_families'] ?? []));
             if ($family === null || $families === [] || in_array('unknown', $families, true)) {
                 $reasons[] = 'Condition non vérifiable : plateforme cible « ' . $target . ' »';
@@ -148,9 +173,43 @@ final class Evaluator
         }
 
         if (!empty($criterion['conditions'])) {
-            $reasons[] = 'Conditions de configuration non vérifiables depuis l\'inventaire : ' . str_replace("\n", ' ; ', (string) $criterion['conditions']);
-            $confidence -= 30;
-            $unverifiable = true;
+            // Conditions « système » (« avec l'un de : microsoft:windows… | apple:macos ») : vérifiées par l'OS
+            // inventorié. Les autres (logiciel associé, négation…) restent non vérifiables.
+            $families = array_values(array_unique($context['os_families'] ?? []));
+            $known = $families !== [] && !in_array('unknown', $families, true);
+            $other = [];
+            foreach (explode("\n", (string) $criterion['conditions']) as $line) {
+                $line = trim($line);
+                if (!preg_match('/^avec l\'un de : (.+)$/u', $line, $mm) || !$known) {
+                    $other[] = $line;
+                    continue;
+                }
+                $truncated = str_ends_with($mm[1], ' …');
+                $items = array_map('trim', explode(' | ', preg_replace('/ …$/u', '', $mm[1])));
+                $fams = array_map([self::class, 'conditionOsFamily'], $items);
+                if (in_array(null, $fams, true)) {
+                    $other[] = $line; // pas seulement des systèmes
+                    continue;
+                }
+                $match = array_intersect(array_unique($fams), $families);
+                if ($match === [] && !$truncated) {
+                    return self::out(self::NOT_AFFECTED, $confidence, $rule, ['Ne concerne que ' . implode(', ', array_unique($fams)) . ' : système des actifs différent (' . implode(', ', $families) . ')'], null);
+                }
+                if ($match === []) {
+                    $other[] = $line;
+                } elseif (count($families) > 1) {
+                    $reasons[] = 'Système requis (' . implode(', ', array_unique($fams)) . ') présent sur une partie des actifs seulement';
+                    $confidence -= 10;
+                    $unverifiable = true;
+                } else {
+                    $reasons[] = 'Système requis (' . implode(', ', array_unique($fams)) . ') vérifié par l\'OS inventorié';
+                }
+            }
+            if ($other !== []) {
+                $reasons[] = 'Conditions de configuration non vérifiables depuis l\'inventaire : ' . implode(' ; ', $other);
+                $confidence -= 30;
+                $unverifiable = true;
+            }
         }
 
         if ($distro) {
@@ -277,6 +336,8 @@ final class Evaluator
         return match (true) {
             $n === '' => 'unknown',
             str_contains($n, 'windows') => 'windows',
+            str_contains($n, 'android') => 'android',
+            (bool) preg_match('/\b(ios|ipados|iphone)\b/', $n) => 'ios',
             str_contains($n, 'mac') || str_contains($n, 'darwin') => 'macos',
             (bool) preg_match('/linux|ubuntu|debian|centos|red ?hat|rhel|fedora|suse|alma|rocky|mint|arch/', $n) => 'linux',
             default => 'other',

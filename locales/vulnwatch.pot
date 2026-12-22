@@ -43,6 +43,12 @@ msgid ""
 "déjà rattachée(s) ou hors périmètre. Tickets : %5$s"
 msgstr ""
 
+#: src/AssetTab.php:90
+msgid "%d CVE"
+msgid_plural "%d CVE"
+msgstr[0] ""
+msgstr[1] ""
+
 #: front/cve.php:144
 msgid "%d CVE citées par vos flux sans actif concerné dans votre périmètre"
 msgstr ""
@@ -96,7 +102,7 @@ msgstr ""
 msgid "%d ligne(s) de plus : voir tous les actifs de cette CVE"
 msgstr ""
 
-#: src/AssetTab.php:201
+#: src/AssetTab.php:224
 msgid ""
 "%d logiciel(s) inventorié(s), %d rapproché(s) d'un produit connu des "
 "sources, %d non évalué(s) (produit non reconnu ou absent des CVE suivies)."
@@ -106,8 +112,12 @@ msgstr ""
 msgid "%d logiciels"
 msgstr ""
 
-#: src/AssetTab.php:147 src/CveView.php:182
+#: src/AssetTab.php:166 src/CveView.php:182
 msgid "%d logiciels concernés"
+msgstr ""
+
+#: src/AssetTab.php:91 src/AssetTab.php:172
+msgid "%d logiciels ou versions"
 msgstr ""
 
 #: front/dashboard.php:143
@@ -192,7 +202,7 @@ msgid "Accepter le risque…"
 msgstr ""
 
 #: front/exception.php:21 front/export.php:35 src/Alert.php:196
-#: src/AssetTab.php:121 src/Campaign.php:219 src/CveView.php:161
+#: src/AssetTab.php:123 src/Campaign.php:219 src/CveView.php:161
 #: src/TicketTab.php:85
 msgid "Actif"
 msgstr ""
@@ -330,7 +340,7 @@ msgstr ""
 msgid "Aucune association %s → %s:%s à rejeter."
 msgstr ""
 
-#: src/AssetTab.php:91
+#: src/AssetTab.php:93
 msgid ""
 "Aucune correspondance active. Ce résultat ne vaut que pour la couverture ci-"
 "dessous."
@@ -496,7 +506,7 @@ msgstr ""
 msgid "Collecte des sources de vulnérabilités"
 msgstr ""
 
-#: front/mapping.php:191 src/AssetTab.php:124 src/CveView.php:161
+#: front/mapping.php:191 src/AssetTab.php:126 src/CveView.php:161
 msgid "Confiance"
 msgstr ""
 
@@ -552,7 +562,7 @@ msgstr ""
 msgid "Correction proposée :"
 msgstr ""
 
-#: src/AssetTab.php:104
+#: src/AssetTab.php:106
 msgid "Corrections observées et historique"
 msgstr ""
 
@@ -568,7 +578,7 @@ msgstr ""
 msgid "Corrigé dans le build"
 msgstr ""
 
-#: front/cve.php:49 src/AssetTab.php:124
+#: front/cve.php:49 src/AssetTab.php:126
 msgid "Corrigé en"
 msgstr ""
 
@@ -592,7 +602,7 @@ msgstr ""
 msgid "Corrigées (12 mois)"
 msgstr ""
 
-#: src/AssetTab.php:174
+#: src/AssetTab.php:197
 msgid "Couverture de l'analyse pour cet actif"
 msgstr ""
 
@@ -612,7 +622,7 @@ msgstr ""
 msgid "Critères d'applicabilité (source)"
 msgstr ""
 
-#: src/AssetTab.php:165
+#: src/AssetTab.php:188
 msgid "Créer ou compléter le ticket de campagne"
 msgstr ""
 
@@ -1065,7 +1075,7 @@ msgstr ""
 msgid "Indicateurs"
 msgstr ""
 
-#: src/AssetTab.php:121
+#: src/AssetTab.php:123
 msgid "Inventaire"
 msgstr ""
 
@@ -1079,7 +1089,7 @@ msgid ""
 "prochaine analyse."
 msgstr ""
 
-#: src/AssetTab.php:158
+#: src/AssetTab.php:181
 msgid "Inventaire du %s, évalué le %s"
 msgstr ""
 
@@ -1095,7 +1105,7 @@ msgstr ""
 msgid "Journal des décisions"
 msgstr ""
 
-#: front/cve.php:146 src/AssetTab.php:150
+#: front/cve.php:146 src/AssetTab.php:171
 msgid "KEV"
 msgstr ""
 
@@ -1210,7 +1220,7 @@ msgstr ""
 msgid "Logiciel / version"
 msgstr ""
 
-#: src/AssetTab.php:123
+#: src/AssetTab.php:125
 msgid "Logiciel / version relevée"
 msgstr ""
 
@@ -1222,7 +1232,7 @@ msgstr ""
 msgid "Logiciels"
 msgstr ""
 
-#: src/AssetTab.php:176
+#: src/AssetTab.php:199
 msgid "Logiciels : non évalués pour ce type d'actif en V1."
 msgstr ""
 
@@ -1233,7 +1243,7 @@ msgid ""
 "sans données publiques sont exclus de cette liste."
 msgstr ""
 
-#: src/AssetTab.php:204
+#: src/AssetTab.php:227
 msgid "Logiciels non évalués"
 msgstr ""
 
@@ -1339,7 +1349,7 @@ msgstr ""
 msgid "Non renseignée"
 msgstr ""
 
-#: src/AssetTab.php:97 src/AssetTab.php:210 src/AssetTab.php:222
+#: src/AssetTab.php:99 src/AssetTab.php:233 src/AssetTab.php:245
 #: src/Ui.php:199
 msgid "Non évalué"
 msgstr ""
@@ -1437,7 +1447,7 @@ msgid ""
 "conseillée."
 msgstr ""
 
-#: src/AssetTab.php:216
+#: src/AssetTab.php:239
 msgid "Partiel"
 msgstr ""
 
@@ -1466,7 +1476,7 @@ msgstr ""
 msgid "Ports d'agent autorisés"
 msgstr ""
 
-#: src/AssetTab.php:124 src/CveView.php:161
+#: src/AssetTab.php:126 src/CveView.php:161
 msgid "Pourquoi"
 msgstr ""
 
@@ -1474,7 +1484,7 @@ msgstr ""
 msgid "Première détection"
 msgstr ""
 
-#: front/export.php:35 src/Alert.php:196 src/AssetTab.php:123
+#: front/export.php:35 src/Alert.php:196 src/AssetTab.php:125
 #: src/NotificationTargetAlert.php:80
 msgid "Priorité"
 msgstr ""
@@ -1662,7 +1672,7 @@ msgstr ""
 msgid "Sous la version cible"
 msgstr ""
 
-#: src/AssetTab.php:123 src/CveView.php:161
+#: src/AssetTab.php:125 src/CveView.php:161
 msgid "Statut"
 msgstr ""
 
@@ -1674,7 +1684,7 @@ msgstr ""
 msgid "Statut détection"
 msgstr ""
 
-#: front/export.php:35 src/AssetTab.php:124 src/CveView.php:161
+#: front/export.php:35 src/AssetTab.php:126 src/CveView.php:161
 msgid "Suivi"
 msgstr ""
 
@@ -1694,7 +1704,7 @@ msgstr ""
 msgid "Synchronisé : %d article(s), %d nouveau(x)."
 msgstr ""
 
-#: src/AssetTab.php:221
+#: src/AssetTab.php:244
 msgid "Système :"
 msgstr ""
 
@@ -1979,7 +1989,7 @@ msgstr ""
 msgid "Vulnérabilités (consultation, décisions, tickets)"
 msgstr ""
 
-#: src/AssetTab.php:89
+#: src/AssetTab.php:90
 msgid "Vulnérabilités concernant cet actif"
 msgstr ""
 
@@ -2022,11 +2032,11 @@ msgstr ""
 msgid "activé"
 msgstr ""
 
-#: src/AssetTab.php:156
+#: src/AssetTab.php:179
 msgid "avis de la distribution"
 msgstr ""
 
-#: src/AssetTab.php:156
+#: src/AssetTab.php:179
 msgid "bulletin Microsoft"
 msgstr ""
 
@@ -2169,7 +2179,7 @@ msgstr ""
 msgid "ouvertes"
 msgstr ""
 
-#: src/AssetTab.php:218
+#: src/AssetTab.php:241
 msgid "paquets comparés aux avis de la distribution"
 msgstr ""
 
@@ -2187,17 +2197,17 @@ msgstr ""
 msgid "product CPE"
 msgstr ""
 
-#: src/AssetTab.php:222
+#: src/AssetTab.php:245
 msgid "prévu en phase 2 (donnée dépendante de l'agent ou de la collecte SNMP)"
 msgstr ""
 
-#: src/AssetTab.php:216
+#: src/AssetTab.php:239
 msgid ""
 "révision du build inconnue (GLPI Agent 1.5+ la remonte) : évaluation par les"
 " KB inventoriées, alertes « à vérifier » au mieux"
 msgstr ""
 
-#: src/AssetTab.php:210
+#: src/AssetTab.php:233
 msgid "système non pris en charge (hors Windows, Debian, Ubuntu et Red Hat)"
 msgstr ""
 
@@ -2284,7 +2294,7 @@ msgstr ""
 msgid "État de synchronisation"
 msgstr ""
 
-#: src/AssetTab.php:215 src/AssetTab.php:218
+#: src/AssetTab.php:238 src/AssetTab.php:241
 msgid "Évalué"
 msgstr ""
 

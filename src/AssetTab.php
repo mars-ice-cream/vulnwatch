@@ -86,7 +86,9 @@ final class AssetTab extends Compat\PluginRightItem
         $notEval = array_filter($rows, static fn($r) => $r['state'] === 'active' && $r['fstatus'] === 'not_evaluated');
         $history = array_filter($rows, static fn($r) => !in_array($r['state'], ['active', 'unverified'], true));
 
-        echo '<h3>' . __('Vulnérabilités concernant cet actif', 'vulnwatch') . ' (' . count($active) . ')</h3>';
+        $nCve = count(array_unique(array_column($active, 'plugin_vulnwatch_cves_id')));
+        echo '<h3>' . __('Vulnérabilités concernant cet actif', 'vulnwatch') . ' (' . Ui::e(sprintf(_n('%d CVE', '%d CVE', $nCve, 'vulnwatch'), $nCve))
+            . ($nCve !== count($active) ? ', ' . Ui::e(sprintf(__('%d logiciels ou versions', 'vulnwatch'), count($active))) : '') . ')</h3>';
         if ($active === []) {
             echo "<p class='text-muted'>" . __('Aucune correspondance active. Ce résultat ne vaut que pour la couverture ci-dessous.', 'vulnwatch') . '</p>';
         } else {
@@ -131,11 +133,28 @@ final class AssetTab extends Compat\PluginRightItem
                 $span[$k] = ($span[$k] ?? 0) + 1;
             }
         }
+        // Fiche d'un actif : une CVE qui touche plusieurs logiciels ou versions (runtime 8 et 10, doublon
+        // d'inventaire 10.0.14 / 10.0.14.50000…) est regroupée sur une seule cellule CVE
+        $cveSpan = [];
+        if (!$assetColumn) {
+            $max = [];
+            foreach ($rows as $r) {
+                $max[$r['cve_id']] = max($max[$r['cve_id']] ?? 0, (float) ($r['priority']['score'] ?? 0));
+            }
+            usort($rows, static fn($a, $b) => [$max[$b['cve_id']], $a['cve_id'], (float) ($b['priority']['score'] ?? 0)]
+                <=> [$max[$a['cve_id']], $b['cve_id'], (float) ($a['priority']['score'] ?? 0)]);
+            foreach ($rows as $r) {
+                $cveSpan[$r['cve_id']] = ($cveSpan[$r['cve_id']] ?? 0) + 1;
+            }
+        }
         $prev = null;
+        $prevCve = null;
         foreach ($rows as $r) {
             $k = $r['itemtype'] . '|' . $r['items_id'];
             $first = $k !== $prev;
             $prev = $k;
+            $firstCve = $r['cve_id'] !== $prevCve;
+            $prevCve = $r['cve_id'];
             echo '<tr' . ($assetColumn && $first ? " style='border-top:2px solid var(--tblr-border-color-dark, #ccc)'" : '') . '>';
             if ($withCheckbox) {
                 $ok = $r['state'] === 'active' && in_array($r['fstatus'], ['established', 'to_check'], true);
@@ -147,7 +166,11 @@ final class AssetTab extends Compat\PluginRightItem
                     . ($span[$k] > 1 ? "<div class='small text-muted'>" . Ui::e(sprintf(__('%d logiciels concernés', 'vulnwatch'), $span[$k])) . '</div>' : '') . '</td>'
                     . "<td$rs>" . Ui::staleBadge(Inventory::assetState($r['itemtype'], (int) $r['items_id'])['last_inventory_update']) . '</td>';
             }
-            echo '<td>' . Ui::cveLink($r['cve_id'], (int) $r['plugin_vulnwatch_cves_id']) . ($r['is_kev'] ? ' ' . Ui::badge(__('KEV', 'vulnwatch'), 'bg-dark') : '') . '</td>';
+            if ($assetColumn || $firstCve) {
+                $cs = !$assetColumn && $cveSpan[$r['cve_id']] > 1 ? " rowspan='" . $cveSpan[$r['cve_id']] . "'" : '';
+                echo "<td$cs>" . Ui::cveLink($r['cve_id'], (int) $r['plugin_vulnwatch_cves_id']) . ($r['is_kev'] ? ' ' . Ui::badge(__('KEV', 'vulnwatch'), 'bg-dark') : '')
+                    . ($cs !== '' ? "<div class='small text-muted'>" . Ui::e(sprintf(__('%d logiciels ou versions', 'vulnwatch'), $cveSpan[$r['cve_id']])) . '</div>' : '') . '</td>';
+            }
             echo '<td>' . Ui::e($r['software']) . ' <code>' . Ui::e($r['version_found']) . '</code>'
                 . (($r['vendor'] ?? null) !== null ? '<div class="small text-muted">' . Ui::e($r['vendor'] . ':' . $r['product']) . ' — association ' . Ui::e($r['mstatus'] ?? '?') . '</div>' : '') . '</td>';
             echo '<td>' . Ui::findingBadge($r['fstatus']) . Ui::sourceBadge($r['source'] ?? 'nvd') . '</td>';

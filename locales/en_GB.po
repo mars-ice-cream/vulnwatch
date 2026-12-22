@@ -106,7 +106,7 @@ msgid "Accepter le risque…"
 msgstr "Accept the risk…"
 
 #: front/exception.php:21 front/export.php:35 src/Alert.php:196
-#: src/AssetTab.php:121 src/Campaign.php:219 src/CveView.php:161
+#: src/AssetTab.php:123 src/Campaign.php:219 src/CveView.php:161
 #: src/TicketTab.php:85
 msgid "Actif"
 msgstr "Asset"
@@ -182,7 +182,7 @@ msgstr "No acceptance in your scope."
 msgid "Aucune alerte pour l'instant."
 msgstr "No alert yet."
 
-#: src/AssetTab.php:91
+#: src/AssetTab.php:93
 msgid ""
 "Aucune correspondance active. Ce résultat ne vaut que pour la couverture ci-"
 "dessous."
@@ -247,7 +247,7 @@ msgstr "Tick at least one row."
 msgid "Collecte des sources de vulnérabilités"
 msgstr "Collection of vulnerability sources"
 
-#: front/mapping.php:191 src/AssetTab.php:124 src/CveView.php:161
+#: front/mapping.php:191 src/AssetTab.php:126 src/CveView.php:161
 msgid "Confiance"
 msgstr "Confidence"
 
@@ -271,15 +271,15 @@ msgstr "Context saved."
 msgid "Correctifs Windows (bulletin Microsoft)"
 msgstr "Windows fixes (Microsoft advisory)"
 
-#: src/AssetTab.php:104
+#: src/AssetTab.php:106
 msgid "Corrections observées et historique"
 msgstr "Observed fixes and history"
 
-#: front/cve.php:49 src/AssetTab.php:124
+#: front/cve.php:49 src/AssetTab.php:126
 msgid "Corrigé en"
 msgstr "Fixed in"
 
-#: src/AssetTab.php:174
+#: src/AssetTab.php:197
 msgid "Couverture de l'analyse pour cet actif"
 msgstr "Analysis coverage for this asset"
 
@@ -299,7 +299,7 @@ msgstr "Critical"
 msgid "Critères d'applicabilité (source)"
 msgstr "Applicability criteria (source)"
 
-#: src/AssetTab.php:165
+#: src/AssetTab.php:188
 msgid "Créer ou compléter le ticket de campagne"
 msgstr "Create or update the campaign ticket"
 
@@ -519,7 +519,7 @@ msgstr "Unknown"
 msgid "Indicateurs"
 msgstr "Metrics"
 
-#: src/AssetTab.php:121
+#: src/AssetTab.php:123
 msgid "Inventaire"
 msgstr "Inventory"
 
@@ -599,7 +599,7 @@ msgstr "Software"
 msgid "Logiciel (nom tel qu'inventorié)"
 msgstr "Software (name as inventoried)"
 
-#: src/AssetTab.php:123
+#: src/AssetTab.php:125
 msgid "Logiciel / version relevée"
 msgstr "Software / reported version"
 
@@ -607,7 +607,7 @@ msgstr "Software / reported version"
 msgid "Logiciels"
 msgstr "Software"
 
-#: src/AssetTab.php:176
+#: src/AssetTab.php:199
 msgid "Logiciels : non évalués pour ce type d'actif en V1."
 msgstr "Software: not evaluated for this asset type in V1."
 
@@ -621,7 +621,7 @@ msgstr ""
 " are not analysed. Drivers, runtimes, KB updates and software without public"
 " data are left out of this list."
 
-#: src/AssetTab.php:204
+#: src/AssetTab.php:227
 msgid "Logiciels non évalués"
 msgstr "Software not evaluated"
 
@@ -653,7 +653,7 @@ msgstr ""
 msgid "Nom, vendor et product CPE obligatoires (format CPE)."
 msgstr "Name, CPE vendor and product are required (CPE format)."
 
-#: src/AssetTab.php:97 src/AssetTab.php:210 src/AssetTab.php:222
+#: src/AssetTab.php:99 src/AssetTab.php:233 src/AssetTab.php:245
 #: src/Ui.php:199
 msgid "Non évalué"
 msgstr "Not evaluated"
@@ -704,11 +704,11 @@ msgstr ""
 msgid "Plus rien d'ouvert dans cette campagne (corrigé ou risque accepté)."
 msgstr "Nothing left open in this campaign (fixed or accepted risk)."
 
-#: src/AssetTab.php:124 src/CveView.php:161
+#: src/AssetTab.php:126 src/CveView.php:161
 msgid "Pourquoi"
 msgstr "Why"
 
-#: front/export.php:35 src/Alert.php:196 src/AssetTab.php:123
+#: front/export.php:35 src/Alert.php:196 src/AssetTab.php:125
 #: src/NotificationTargetAlert.php:80
 msgid "Priorité"
 msgstr "Priority"
@@ -793,11 +793,11 @@ msgstr "Source switched off in the configuration."
 msgid "Sources à jour"
 msgstr "Sources up to date"
 
-#: src/AssetTab.php:123 src/CveView.php:161
+#: src/AssetTab.php:125 src/CveView.php:161
 msgid "Statut"
 msgstr "Status"
 
-#: front/export.php:35 src/AssetTab.php:124 src/CveView.php:161
+#: front/export.php:35 src/AssetTab.php:126 src/CveView.php:161
 msgid "Suivi"
 msgstr "Follow-up"
 
@@ -974,7 +974,7 @@ msgstr "Vulnerabilities"
 msgid "Vulnérabilités (consultation, décisions, tickets)"
 msgstr "Vulnerabilities (view, decisions, tickets)"
 
-#: src/AssetTab.php:89
+#: src/AssetTab.php:90
 msgid "Vulnérabilités concernant cet actif"
 msgstr "Vulnerabilities of this asset"
 
@@ -1075,7 +1075,7 @@ msgstr "%d asset(s) to fix first"
 msgid "%d correction(s) constatée(s) ces 30 derniers jours"
 msgstr "%d fix(es) seen in the last 30 days"
 
-#: src/AssetTab.php:201
+#: src/AssetTab.php:224
 msgid ""
 "%d logiciel(s) inventorié(s), %d rapproché(s) d'un produit connu des "
 "sources, %d non évalué(s) (produit non reconnu ou absent des CVE suivies)."
@@ -1087,7 +1087,7 @@ msgstr ""
 msgid "%d logiciels"
 msgstr "%d software"
 
-#: src/AssetTab.php:147 src/CveView.php:182
+#: src/AssetTab.php:166 src/CveView.php:182
 msgid "%d logiciels concernés"
 msgstr "%d affected software"
 
@@ -1135,7 +1135,7 @@ msgstr "Affected by a CVE"
 msgid "Alertes ouvertes"
 msgstr "Open alerts"
 
-#: src/AiReview.php:184
+#: src/AiReview.php:186
 msgid ""
 "Association %s → %s:%s déjà %s par une personne : un avis de l'assistant ne "
 "s'ajoute pas à une décision humaine."
@@ -1147,7 +1147,7 @@ msgstr ""
 msgid "Associer à un produit CPE (vendor / product)"
 msgstr "Map to a CPE product (vendor / product)"
 
-#: src/AiReview.php:188
+#: src/AiReview.php:190
 msgid "Aucune association %s → %s:%s à rejeter."
 msgstr "No mapping %s → %s:%s to reject."
 
@@ -1273,7 +1273,7 @@ msgstr "Feed"
 msgid "Flux #%d \"%s\" en erreur : %s"
 msgstr "Feed #%d \"%s\" in error: %s"
 
-#: src/AssetTab.php:158
+#: src/AssetTab.php:181
 msgid "Inventaire du %s, évalué le %s"
 msgstr "Inventory of %s, evaluated on %s"
 
@@ -1285,7 +1285,7 @@ msgstr "Never inventoried by an agent"
 msgid "Jamais synchronisé"
 msgstr "Never synced"
 
-#: front/cve.php:146 src/AssetTab.php:150
+#: front/cve.php:146 src/AssetTab.php:171
 msgid "KEV"
 msgstr "KEV"
 
@@ -1356,7 +1356,7 @@ msgstr "Oldest P1"
 msgid "Paquet source"
 msgstr "Source package"
 
-#: src/AssetTab.php:216
+#: src/AssetTab.php:239
 msgid "Partiel"
 msgstr "Partial"
 
@@ -1455,15 +1455,15 @@ msgstr "%d-day-old inventory"
 msgid "médiane %s · %d correction(s)"
 msgstr "median %s · %d fix(es)"
 
-#: src/AssetTab.php:218
+#: src/AssetTab.php:241
 msgid "paquets comparés aux avis de la distribution"
 msgstr "packages compared with the distribution advisories"
 
-#: src/AssetTab.php:222
+#: src/AssetTab.php:245
 msgid "prévu en phase 2 (donnée dépendante de l'agent ou de la collecte SNMP)"
 msgstr "planned for phase 2 (depends on the agent or SNMP collection)"
 
-#: src/AssetTab.php:216
+#: src/AssetTab.php:239
 msgid ""
 "révision du build inconnue (GLPI Agent 1.5+ la remonte) : évaluation par les"
 " KB inventoriées, alertes « à vérifier » au mieux"
@@ -1471,7 +1471,7 @@ msgstr ""
 "build revision unknown (GLPI Agent 1.5+ reports it): evaluated from the "
 "inventoried KBs, \"to check\" alerts at best"
 
-#: src/AssetTab.php:210
+#: src/AssetTab.php:233
 msgid "système non pris en charge (hors Windows, Debian, Ubuntu et Red Hat)"
 msgstr "system not supported (other than Windows, Debian, Ubuntu and Red Hat)"
 
@@ -1500,7 +1500,7 @@ msgstr "Publisher"
 msgid "État"
 msgstr "State"
 
-#: src/AssetTab.php:215 src/AssetTab.php:218
+#: src/AssetTab.php:238 src/AssetTab.php:241
 msgid "Évalué"
 msgstr "Evaluated"
 
@@ -1770,7 +1770,7 @@ msgstr "Summary"
 msgid "Statut détection"
 msgstr "Detection status"
 
-#: src/AssetTab.php:221
+#: src/AssetTab.php:244
 msgid "Système :"
 msgstr "System:"
 
@@ -1826,11 +1826,11 @@ msgstr "VulnWatch: new items attached to this campaign."
 msgid "VulnWatch — corrigé depuis la dernière analyse :"
 msgstr "VulnWatch — fixed since the last analysis:"
 
-#: src/AssetTab.php:156
+#: src/AssetTab.php:179
 msgid "avis de la distribution"
 msgstr "distribution advisory"
 
-#: src/AssetTab.php:156
+#: src/AssetTab.php:179
 msgid "bulletin Microsoft"
 msgstr "Microsoft advisory"
 
@@ -2454,3 +2454,13 @@ msgid ""
 msgstr ""
 "The vulnwatchVerify automatic action, which handles manual requests, is "
 "disabled: enable it in Setup > Automatic actions."
+
+#: src/AssetTab.php:90
+msgid "%d CVE"
+msgid_plural "%d CVE"
+msgstr[0] "%d CVE"
+msgstr[1] "%d CVEs"
+
+#: src/AssetTab.php:91 src/AssetTab.php:172
+msgid "%d logiciels ou versions"
+msgstr "%d software or versions"

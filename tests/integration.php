@@ -299,7 +299,7 @@ check('version_inconnue', 'Notepad++ sans version → non évalué (jamais étab
 $i = activeItem('VW-PC-A1', 'CVE-2023-4863');
 check('nom_ambigu', '« Chrome » d\'Acme Labs → à vérifier, confiance ≤ 50', ($i['fstatus'] ?? '') === 'to_check' && $i['confidence'] <= 50, $i);
 $i = activeItem('VW-PC-A1', 'CVE-2024-4577');
-check('conditions', 'PHP 8.3.7 avec condition Windows (AND) → à vérifier', ($i['fstatus'] ?? '') === 'to_check' && str_contains((string) $i['reasons'], 'microsoft:windows'), $i);
+check('conditions', 'PHP 8.3.7 avec condition « Windows » (AND) sur un poste Windows → établi, système vérifié', ($i['fstatus'] ?? '') === 'established' && str_contains((string) $i['reasons'], 'windows) vérifié'), $i);
 check('backport', 'OpenSSH Ubuntu 1:9.6p1-3ubuntu13.5 ≥ correctif Ubuntu 13.3 → aucune alerte (rétroportage reconnu)', activeItem('VW-SRV-B1', 'CVE-2024-6387') === null, itemsFor('VW-SRV-B1', 'CVE-2024-6387'));
 $f = $DB->request(['SELECT' => ['f.status', 'f.source', 'f.rule_text'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_softwareversions AS v' => ['ON' => ['f' => 'softwareversions_id', 'v' => 'id']]],
     'WHERE' => ['v.name' => '1:9.6p1-3ubuntu13.5']])->current();

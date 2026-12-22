@@ -29,6 +29,23 @@ final class Inventory
      * Logiciels installés (au moins un lien actif vers un actif pris en charge).
      * @return list<array{softwares_id:int,name:string,manufacturer:string,softwareversions_id:int,version:string,arch:string,installs:int}>
      */
+    /**
+     * Version réelle quand l'inventaire remonte un numéro d'installeur sans rapport : les runtimes .NET
+     * (« Microsoft .NET Runtime - 8.0.34 (x64) ») sont inventoriés avec la version de leur paquet WiX
+     * (64.136.61665), sans lien avec 8.0.34. On prend alors la version écrite dans le nom.
+     */
+    public static function effectiveVersion(string $name, string $version): string
+    {
+        if (preg_match('/(\.net|asp\.net|windows desktop runtime|dotnet)/i', $name)
+            && preg_match('/(?<![\d.])(\d{1,2})\.(\d+)\.(\d+)(?:\.\d+)?(?![\d.])/', $name, $m)) {
+            $invMajor = (int) explode('.', $version)[0];
+            if ($version === '' || $invMajor !== (int) $m[1]) {
+                return $m[1] . '.' . $m[2] . '.' . $m[3];
+            }
+        }
+        return $version;
+    }
+
     public static function installedSoftwareVersions(): array
     {
         /** @var \DBmysql $DB */
@@ -54,7 +71,7 @@ final class Inventory
         foreach ($rows as $r) {
             $out[] = [
                 'softwares_id' => (int) $r['softwares_id'], 'name' => (string) $r['name'], 'manufacturer' => (string) ($r['manufacturer'] ?? ''),
-                'softwareversions_id' => (int) $r['softwareversions_id'], 'version' => (string) $r['version'], 'arch' => (string) ($r['arch'] ?? ''),
+                'softwareversions_id' => (int) $r['softwareversions_id'], 'version' => self::effectiveVersion((string) $r['name'], (string) $r['version']), 'arch' => (string) ($r['arch'] ?? ''),
                 'installs' => (int) $r['installs'],
             ];
         }

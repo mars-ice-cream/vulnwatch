@@ -390,5 +390,25 @@ check('critère sans version ni plage = « toutes versions »', \GlpiPlugin\Vuln
     && \GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '-']) && !\GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '*', 'version_end_excluding' => '2.0'])
     && !\GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '2000']));
 
+// Version réelle des runtimes .NET (l'inventaire remonte la version du paquet WiX)
+$ev = [\GlpiPlugin\Vulnwatch\Inventory::class, 'effectiveVersion'];
+check('.NET Runtime 8.0.34 inventorié 64.136.61665 → 8.0.34', $ev('Microsoft .NET Runtime - 8.0.34 (x64)', '64.136.61665') === '8.0.34');
+check('Desktop Runtime 10.0.16 inventorié 80.64.63230 → 10.0.16', $ev('Microsoft Windows Desktop Runtime - 10.0.16 (x64)', '80.64.63230') === '10.0.16');
+check('ASP.NET Core 8.0.11.24521 : gardée (même majeure)', $ev('Microsoft ASP.NET Core 8.0.11 - Shared Framework (x64)', '8.0.11.24521') === '8.0.11.24521');
+check('Desktop Runtime 10.0.14.50000 : gardée', $ev('Microsoft Windows Desktop Runtime - 10.0.14 (x64)', '10.0.14.50000') === '10.0.14.50000');
+check('Firefox : jamais touché', $ev('Mozilla Firefox 128.0 (x64 fr)', '128.0') === '128.0');
+// Conditions « système » de la NVD vérifiées par l'OS inventorié
+$cn = ['vendor' => 'microsoft', 'product' => '.net', 'criteria' => 'cpe:2.3:a:microsoft:.net:*:*:*:*:*:*:*:*', 'cpe_version' => '*', 'cpe_update' => '*', 'target_sw' => '*',
+    'version_start_including' => '8.0', 'version_start_excluding' => null, 'version_end_including' => null, 'version_end_excluding' => '8.0.20', 'conditions' => "avec l'un de : apple:macos | linux:linux_kernel"];
+$val = ['status' => 'validated', 'confidence' => 100];
+$r = Evaluator::evaluate($cn, '8.0.10', $val, ['os_families' => ['windows']]);
+check('CVE macOS/Linux seulement, poste Windows → non affecté', $r['status'] === 'not_affected', json_encode($r));
+$r = Evaluator::evaluate(['conditions' => "avec l'un de : microsoft:windows | apple:macos"] + $cn, '8.0.10', $val, ['os_families' => ['windows']]);
+check('condition Windows sur un poste Windows → établi, plus « non vérifiable »', $r['status'] === 'established', json_encode($r));
+$r = Evaluator::evaluate(['conditions' => "avec l'un de : microsoft:visual_studio_2022"] + $cn, '8.0.10', $val, ['os_families' => ['windows']]);
+check('condition sur un autre logiciel (Visual Studio) → à vérifier', $r['status'] === 'to_check', json_encode($r));
+$r = Evaluator::evaluate(['target_sw' => 'android', 'conditions' => null] + $cn, '8.0.10', $val, ['os_families' => ['windows']]);
+check('Outlook pour Android face à un poste Windows → non affecté', $r['status'] === 'not_affected', json_encode($r));
+
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);
