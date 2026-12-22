@@ -155,7 +155,7 @@ foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_tickets', 'WHERE' => ['
     (new Ticket())->delete(['id' => $t['id']], true);
 }
 Config::installDefaults();
-Config::set(['nvd_url' => FIX . '/nvd', 'kev_url' => FIX . '/kev.json', 'eol_url' => FIX . '/eol', 'http_internal_allowlist' => '127.0.0.2', 'http_allowed_ports' => '80,443,8099', 'stale_days' => '30', 'kev_last_sync' => '',
+Config::set(['proposed_mappings_alert' => '1', 'exclude_stale_days' => '0', 'exclude_states' => '', 'nvd_url' => FIX . '/nvd', 'kev_url' => FIX . '/kev.json', 'eol_url' => FIX . '/eol', 'http_internal_allowlist' => '127.0.0.2', 'http_allowed_ports' => '80,443,8099', 'stale_days' => '30', 'kev_last_sync' => '',
     'epss_url' => FIX . '/epss', 'cve5_url' => FIX . '/cve5', 'osv_url' => FIX . '/osv', 'redhat_url' => FIX . '/redhat', 'alerts_initialized' => '0', 'epss_last_error' => '',
     'epss_enabled' => '1', 'cve5_enabled' => '1', 'distro_enabled' => '1', 'msrc_url' => FIX . '/msrc', 'msrc_enabled' => '1']);
 $DB->delete('glpi_queuednotifications', ['itemtype' => Alert::class]);
@@ -1116,6 +1116,47 @@ check('maint', 'action automatique hebdomadaire de nuit enregistrée', (int) ($D
 $DB->delete('glpi_plugin_vulnwatch_findings_items', ['id' => [$withException, $recent]]);
 $DB->delete('glpi_plugin_vulnwatch_alerts', ['id' => $activeAlert]);
 check('maint', 'résultats et alertes de l\'analyse inchangés après l\'entretien', in_array('established', $fStatus('CVE-2018-10115'), true) && $activeItems('CVE-2024-11477') > 0);
+
+section('Associations proposées sans alerte, actifs exclus');
+$activeOnProposed = static fn() => (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
+    'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
+        'glpi_plugin_vulnwatch_mappings AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
+    'WHERE' => ['i.state' => 'active', 'm.status' => 'proposed', 'f.status' => ['established', 'to_check']]])->current()['c'];
+$before = $activeOnProposed();
+Config::set(['proposed_mappings_alert' => '0']);
+analyze();
+check('proposed', 'association seulement proposée : plus aucune alerte (réglage par défaut)', $activeOnProposed() === 0, [$before, $activeOnProposed()]);
+check('proposed', 'rattachements clos avec le motif « à valider »', $before === 0 || (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['fix_kind' => 'mapping_pending']])->current()['c'] > 0);
+check('proposed', 'les associations automatiques continuent d\'alerter', in_array('established', $fStatus('CVE-2018-10115'), true));
+Config::set(['proposed_mappings_alert' => '1']);
+analyze();
+check('proposed', 'option réactivée : les alertes « à vérifier » reviennent', $activeOnProposed() === $before, [$before, $activeOnProposed()]);
+
+$DB->insert('glpi_states', ['name' => 'Archivé VW', 'completename' => 'Archivé VW', 'entities_id' => 0, 'is_recursive' => 1]);
+$stArch = (int) $DB->insertId();
+$pc = $DB->request(['SELECT' => 'i.items_id', 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i', 'WHERE' => ['i.state' => 'active', 'i.itemtype' => 'Computer'], 'LIMIT' => 1])->current()['items_id'];
+$activeOn = static fn() => (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['itemtype' => 'Computer', 'items_id' => $pc, 'state' => 'active']])->current()['c'];
+$n0 = $activeOn();
+$DB->update('glpi_computers', ['states_id' => $stArch], ['id' => $pc]);
+Config::set(['exclude_states' => (string) $stArch]);
+\GlpiPlugin\Vulnwatch\Inventory::prefetch([['itemtype' => 'Computer', 'items_id' => $pc]]);
+check('exclude', 'actif au statut exclu reconnu', \GlpiPlugin\Vulnwatch\Inventory::isExcluded(\GlpiPlugin\Vulnwatch\Inventory::assetState('Computer', (int) $pc)));
+analyze();
+check('exclude', 'actif au statut exclu : plus aucune alerte active, rattachements « hors périmètre »', $n0 > 0 && $activeOn() === 0
+    && (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['itemtype' => 'Computer', 'items_id' => $pc, 'state' => 'out_of_scope']])->current()['c'] > 0, [$n0, $activeOn()]);
+$DB->update('glpi_computers', ['states_id' => 0], ['id' => $pc]);
+Config::set(['exclude_states' => '']);
+analyze();
+check('exclude', 'statut retiré : les alertes reviennent', $activeOn() === $n0, [$n0, $activeOn()]);
+$DB->update('glpi_computers', ['last_inventory_update' => date('Y-m-d H:i:s', strtotime('-200 days'))], ['id' => $pc]);
+Config::set(['exclude_stale_days' => '90']);
+analyze();
+check('exclude', 'actif sans inventaire depuis plus de 90 j : exclu', $activeOn() === 0);
+Config::set(['exclude_stale_days' => '0']);
+$DB->update('glpi_computers', ['last_inventory_update' => date('Y-m-d H:i:s')], ['id' => $pc]);
+analyze();
+check('exclude', 'option désactivée : alertes revenues', $activeOn() === $n0, [$n0, $activeOn()]);
+$DB->delete('glpi_states', ['id' => $stArch]);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";

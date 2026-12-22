@@ -87,17 +87,10 @@ final class Analyzer
         // plus pour une partie des CVE récentes). Repérées par le nom du produit, jamais « établies ».
         $kevHints = $this->kevHints();
 
-        // 1. groupes de logiciels
-        $groups = [];
-        foreach ($installed as $sv) {
-            $key = Normalizer::softwareName($sv['name']) . '|' . Normalizer::manufacturer($sv['manufacturer']);
-            $groups[$key]['sample'] ??= $sv;
-            $groups[$key]['versions'][$sv['softwareversions_id']] = $sv;
-        }
-
-        // Contexte OS par version (pour target_sw)
-        $allVersionIds = array_map(static fn($s) => $s['softwareversions_id'], $installed);
-        $links = Inventory::linksForVersions($allVersionIds);
+        // Postes réellement concernés (actif ni supprimé, ni modèle, ni exclu par son statut ou son ancienneté
+        // d'inventaire) : une version installée seulement sur des postes écartés n'est pas évaluée, sinon ses
+        // résultats resteraient « actifs » sans aucun poste rattaché
+        $links = Inventory::linksForVersions(array_map(static fn($s) => $s['softwareversions_id'], $installed));
         $osByVersion = [];
         $linksByVersion = [];
         $distroByVersion = [];
@@ -106,6 +99,18 @@ final class Analyzer
             $linksByVersion[$l['softwareversions_id']][] = $l;
             $d = Distro::detect($l['os'], $l['osversion'] ?? '');
             $distroByVersion[$l['softwareversions_id']][$d === null ? 'none' : $d['distro'] . '|' . $d['release'] . '|' . ($d['derivative'] ?? '')] = $d;
+        }
+        unset($links);
+        $installed = array_values(array_filter($installed, static fn($s) => isset($linksByVersion[$s['softwareversions_id']])));
+        $allVersionIds = array_map(static fn($s) => $s['softwareversions_id'], $installed);
+        $this->stats['versions'] = count($installed);
+
+        // 1. groupes de logiciels
+        $groups = [];
+        foreach ($installed as $sv) {
+            $key = Normalizer::softwareName($sv['name']) . '|' . Normalizer::manufacturer($sv['manufacturer']);
+            $groups[$key]['sample'] ??= $sv;
+            $groups[$key]['versions'][$sv['softwareversions_id']] = $sv;
         }
         $advisories = $this->loadDistroAdvisories();
 
@@ -117,8 +122,8 @@ final class Analyzer
             $mappings = $this->syncMappings($nameNorm, $manufNorm, $group['sample'], $productsByToken, $knownProducts);
             $active = [];
             foreach ($mappings as $m) {
-                if ($m['status'] === 'rejected') {
-                    continue;
+                if ($m['status'] === 'rejected' || ($m['status'] === 'proposed' && Config::get('proposed_mappings_alert') !== '1')) {
+                    continue; // une association seulement « proposée » attend une validation : pas d'alerte
                 }
                 $vp = $m['vendor'] . ':' . $m['product'];
                 if (!isset($criteriaCache[$vp])) {
@@ -417,6 +422,7 @@ final class Analyzer
             'rejected' => ['rejected', 'Association logiciel → produit rejetée par un administrateur'],
             'cve_rejected' => ['not_affected', 'CVE rejetée par la NVD ou CVE.org : ce n\'est pas une vulnérabilité'],
             'source' => ['not_affected', 'Plus aucun critère exploitable ne couvre cette version (source mise à jour, ou CVE de plus de 2 ans sans version précise)'],
+            'pending' => ['not_affected', 'Association logiciel → produit seulement proposée : à valider dans Associations pour produire des alertes'],
         ];
         $pending = array_fill_keys(array_keys($reasons), []);
         $flush = function (string $k) use (&$pending, $reasons, $DB): void {
@@ -451,6 +457,8 @@ final class Analyzer
                     $k = 'rejected';
                 } elseif (isset($this->rejectedCves[(int) $f['plugin_vulnwatch_cves_id']])) {
                     $k = 'cve_rejected';
+                } elseif (($f['mstatus'] ?? null) === 'proposed' && Config::get('proposed_mappings_alert') !== '1') {
+                    $k = 'pending';
                 } elseif (isset($installed[$f['softwareversions_id']])) {
                     // Version toujours installée mais plus couverte par aucun critère : la source a changé
                     $k = 'source';
@@ -537,7 +545,7 @@ final class Analyzer
         $this->commit();
 
         // Rattachements actifs non revus : déterminer pourquoi
-        foreach ($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.softwares_id', 'f.softwareversions_id', 'f.version_found', 'f.plugin_vulnwatch_mappings_id', 'm.name_norm', 'm.manufacturer_norm'],
+        foreach ($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.softwares_id', 'f.softwareversions_id', 'f.version_found', 'f.plugin_vulnwatch_mappings_id', 'm.name_norm', 'm.manufacturer_norm', 'm.status AS mstatus'],
             'FROM' => self::T_ITEMS . ' AS i', 'INNER JOIN' => [self::T_FINDINGS . ' AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
             'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
             'WHERE' => ['i.state' => ['active', 'unverified'], 'NOT' => ['f.source' => 'msrc']]]) as $i) {
@@ -556,6 +564,10 @@ final class Analyzer
             $this->stats['closed']++;
             return ['state' => 'closed', 'fix_kind' => 'mapping_stale', 'fix_detail' => 'Association logiciel → produit plus proposée par l\'analyse (nom, éditeur ou dictionnaire modifié)', 'date_fixed' => $this->now];
         }
+        if ($i['fstatus'] === 'not_affected' && ($i['mstatus'] ?? null) === 'proposed') {
+            $this->stats['closed']++;
+            return ['state' => 'closed', 'fix_kind' => 'mapping_pending', 'fix_detail' => 'Association seulement proposée : pas d\'alerte tant qu\'elle n\'est pas validée', 'date_fixed' => $this->now];
+        }
         if ($i['fstatus'] === 'not_affected') {
             $this->stats['closed']++;
             return ['state' => 'closed', 'fix_kind' => 'source_update', 'fix_detail' => 'La source ne considère plus cette version comme affectée', 'date_fixed' => $this->now];
@@ -568,6 +580,10 @@ final class Analyzer
         if (!$asset['exists'] || $asset['deleted']) {
             $this->stats['closed']++;
             return ['state' => 'out_of_scope', 'fix_detail' => 'Actif supprimé ou mis à la corbeille', 'date_fixed' => null];
+        }
+        if (Inventory::isExcluded($asset)) {
+            $this->stats['closed']++;
+            return ['state' => 'out_of_scope', 'fix_detail' => 'Actif exclu de l\'analyse (statut GLPI exclu ou inventaire trop ancien) : voir la liste des actifs exclus', 'date_fixed' => null];
         }
         $newer = $asset['last_inventory_update'] !== null && $i['inventory_date'] !== null
             ? strtotime($asset['last_inventory_update']) > strtotime($i['inventory_date'])

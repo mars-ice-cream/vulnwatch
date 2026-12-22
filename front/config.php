@@ -16,7 +16,7 @@ if (!empty($_POST)) {
         $in = array_intersect_key($_POST, Config::DEFAULTS);
         unset($in['official_feeds_seeded'], $in['nvd_last_sync'], $in['nvd_incr_window_end'], $in['nvd_incr_index'], $in['kev_last_sync'], $in['kev_last_error'],
             $in['epss_last_error'], $in['alerts_initialized'], $in['secrets_encrypted']);
-        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'eol_enabled', 'nvd_product_scan', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled', 'attest_require_validation', 'maintenance_optimize'] as $b) {
+        foreach (['nvd_enabled', 'kev_enabled', 'kev_track_all', 'eol_enabled', 'nvd_product_scan', 'epss_enabled', 'cve5_enabled', 'distro_enabled', 'msrc_enabled', 'verify_enabled', 'attest_require_validation', 'maintenance_optimize', 'proposed_mappings_alert'] as $b) {
             $in[$b] = !empty($_POST[$b]) ? '1' : '0';
         }
         foreach (Config::SECRETS as $secret) {
@@ -33,6 +33,8 @@ if (!empty($_POST)) {
         foreach (['retention_history_months' => [3, 120, 13], 'retention_alerts_months' => [1, 120, 6], 'retention_bulletins_months' => [1, 120, 12], 'retention_logs_months' => [6, 240, 36]] as $k => [$lo, $hi, $def]) {
             $in[$k] = (string) max($lo, min($hi, (int) ($in[$k] ?? $def)));
         }
+        $in['exclude_stale_days'] = (string) max(0, min(3650, (int) ($in['exclude_stale_days'] ?? 0)));
+        $in['exclude_states'] = implode(',', array_unique(array_filter(array_map('intval', (array) ($_POST['exclude_states_list'] ?? [])), static fn($i) => $i > 0)));
         unset($in['maintenance_last_run'], $in['maintenance_last_stats'], $in['run_request_collect'], $in['run_request_analyze'], $in['run_request_maintenance'], $in['analyze_last_run']);
         $in['verify_agent_ports'] = implode(',', array_unique(array_filter(array_map('intval', preg_split('/[\s,;]+/', (string) ($in['verify_agent_ports'] ?? '62354')) ?: []), static fn($p) => $p > 0 && $p < 65536))) ?: '62354';
         // Réseaux d'agents : CIDR valides uniquement ; « 0.0.0.0/0 » et « ::/0 » refusés (tout Internet)
@@ -110,6 +112,27 @@ echo $row($t('Bulletins Microsoft : correctifs de Windows (build corrigé, KB)')
 echo $row($t('URL des avis CSAF Microsoft'), $txt('msrc_url'));
 echo '</table><h3>' . $t('Analyse') . "</h3><table class='table table-sm w-auto'>";
 echo $row($t('Inventaire considéré comme ancien après (jours)'), $txt('stale_days', 'number'));
+echo $row($t('Associations seulement « proposées » : produire des alertes « à vérifier »'), $box('proposed_mappings_alert'), $hint("décoché (conseillé) : seules les associations automatiques sûres et celles validées par une personne produisent des alertes ; les proposées attendent leur validation dans Associations"));
+echo $row($t('Exclure les actifs sans inventaire depuis (jours, 0 = jamais)'), $txt('exclude_stale_days', 'number'), $hint("postes éteints, sortis du parc ou archivés : ils ne produisent plus d'alerte et sont listés à part ci-dessous"));
+$stOpts = '';
+$exSt = \GlpiPlugin\Vulnwatch\Inventory::excludedStates();
+global $DB;
+foreach ($DB->request(['SELECT' => ['id', 'completename'], 'FROM' => 'glpi_states', 'ORDER' => 'completename']) as $st) {
+    $stOpts .= "<label class='d-block'><input type='checkbox' class='form-check-input me-1' name='exclude_states_list[]' value='" . (int) $st['id'] . "'"
+        . (in_array((int) $st['id'], $exSt, true) ? ' checked' : '') . '> ' . Ui::e((string) $st['completename']) . '</label>';
+}
+echo $row($t('Exclure les actifs ayant le statut GLPI'), $stOpts !== '' ? $stOpts : "<span class='text-muted small'>" . $t('aucun statut défini dans GLPI (Configuration > Intitulés > Statuts des éléments)') . '</span>',
+    $hint('par exemple : archivé, rebut, en stock, conteneur'));
+
+$excluded = \GlpiPlugin\Vulnwatch\Inventory::excludedAssets(1000);
+if ($excluded !== []) {
+    echo "<tr><td colspan='2'><details><summary>" . Ui::e(sprintf(__('%d actif(s) exclu(s) de l\'analyse', 'vulnwatch'), count($excluded))) . "</summary><table class='table table-sm small'><thead><tr><th>"
+        . $t('Actif') . '</th><th>' . $t('Statut') . '</th><th>' . $t('Dernier inventaire') . '</th></tr></thead><tbody>';
+    foreach ($excluded as $x) {
+        echo '<tr><td>' . Ui::itemLink($x['itemtype'], $x['id']) . '</td><td>' . Ui::e($x['state']) . '</td><td>' . Ui::e($x['last_inventory_update'] ? Html::convDateTime($x['last_inventory_update']) : '—') . '</td></tr>';
+    }
+    echo '</tbody></table></details></td></tr>';
+}
 echo '</table><h3>' . $t('Vérification des campagnes') . "</h3><p class='small'>"
     . $t("Quand un ticket de campagne passe en « Résolu », VulnWatch demande un inventaire immédiat aux agents des postes concernés (comme le bouton « Forcer l'inventaire » de GLPI), relance l'analyse, puis clôt le ticket si tout est corrigé ou le remet en cours avec la liste de ce qui reste.") . ' '
     . $t('Côté agent : serveur HTTP actif (port 62354 par défaut), joignable depuis le serveur GLPI, et adresse du serveur GLPI dans httpd-trust.') . ' '

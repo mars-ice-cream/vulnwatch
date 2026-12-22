@@ -238,6 +238,10 @@ final class WindowsAnalyzer
                 $DB->update(self::T_ITEMS, ['state' => 'out_of_scope', 'fix_detail' => 'Actif supprimé ou mis à la corbeille'], ['id' => $i['id']]);
                 continue;
             }
+            if (Inventory::isExcluded($asset)) {
+                $DB->update(self::T_ITEMS, ['state' => 'out_of_scope', 'fix_detail' => 'Actif exclu de l\'analyse (statut GLPI exclu ou inventaire trop ancien) : voir la liste des actifs exclus'], ['id' => $i['id']]);
+                continue;
+            }
             // Même CVE toujours ouverte sur l'actif par un autre résultat (build désormais connu) : suivi repris
             $still = (int) $DB->request(['COUNT' => 'c', 'FROM' => self::T_ITEMS, 'WHERE' => ['plugin_vulnwatch_cves_id' => $i['plugin_vulnwatch_cves_id'],
                 'itemtype' => $i['itemtype'], 'items_id' => $i['items_id'], 'state' => 'active', 'NOT' => ['id' => $i['id']]]])->current()['c'] > 0;

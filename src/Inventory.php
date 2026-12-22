@@ -126,7 +126,7 @@ final class Inventory
                         'glpi_items_softwareversions.is_template_item' => 0,
                         "$table.is_deleted" => 0,
                         "$table.is_template" => 0,
-                    ],
+                    ] + self::exclusionCriteria($table),
                 ]);
                 foreach ($rows as $r) {
                     $out[] = [
@@ -202,7 +202,7 @@ final class Inventory
                     'glpi_operatingsystemarchitectures' => ['ON' => ['glpi_items_operatingsystems' => 'operatingsystemarchitectures_id', 'glpi_operatingsystemarchitectures' => 'id']],
                 ],
                 'WHERE' => ['glpi_items_operatingsystems.is_deleted' => 0, "$table.is_deleted" => 0, "$table.is_template" => 0,
-                    'glpi_operatingsystems.name' => ['LIKE', '%windows%']],
+                    'glpi_operatingsystems.name' => ['LIKE', '%windows%']] + self::exclusionCriteria($table),
             ]) as $r) {
                 $out[] = ['itemtype' => $itemtype] + $r;
             }
@@ -266,11 +266,11 @@ final class Inventory
         foreach ($ids as $itemtype => $set) {
             foreach (array_chunk(array_keys($set), 1000) as $chunk) {
                 foreach ($chunk as $id) {
-                    self::$stateCache[$itemtype . '|' . $id] = ['exists' => false, 'deleted' => false, 'last_inventory_update' => null, 'entities_id' => 0, 'name' => ''];
+                    self::$stateCache[$itemtype . '|' . $id] = ['exists' => false, 'deleted' => false, 'last_inventory_update' => null, 'entities_id' => 0, 'name' => '', 'states_id' => 0];
                 }
-                foreach ($DB->request(['SELECT' => ['id', 'is_deleted', 'last_inventory_update', 'entities_id', 'name'], 'FROM' => getTableForItemType($itemtype), 'WHERE' => ['id' => $chunk]]) as $row) {
+                foreach ($DB->request(['SELECT' => ['id', 'is_deleted', 'last_inventory_update', 'entities_id', 'name', 'states_id'], 'FROM' => getTableForItemType($itemtype), 'WHERE' => ['id' => $chunk]]) as $row) {
                     self::$stateCache[$itemtype . '|' . $row['id']] = ['exists' => true, 'deleted' => (bool) $row['is_deleted'], 'last_inventory_update' => $row['last_inventory_update'],
-                        'entities_id' => (int) $row['entities_id'], 'name' => (string) $row['name']];
+                        'entities_id' => (int) $row['entities_id'], 'name' => (string) $row['name'], 'states_id' => (int) $row['states_id']];
                 }
             }
         }
@@ -301,6 +301,75 @@ final class Inventory
                     && Matching\Normalizer::manufacturer((string) ($r['manufacturer'] ?? '')) === (string) $manufNorm);
             if ($same) {
                 $out[] = ['id' => (int) $r['id'], 'name' => (string) $r['name']];
+            }
+        }
+        return $out;
+    }
+
+    /** Statuts GLPI exclus de l'analyse (archivé, rebut, stock, conteneur…). @return list<int> */
+    public static function excludedStates(): array
+    {
+        return array_values(array_filter(array_map('intval', preg_split('/[\s,;]+/', (string) Config::get('exclude_states')) ?: []), static fn($i) => $i > 0));
+    }
+
+    /** Date limite d'inventaire en deçà de laquelle un actif est exclu, null si l'option est désactivée. */
+    public static function excludeBefore(): ?string
+    {
+        $days = Config::getInt('exclude_stale_days');
+        return $days > 0 ? date('Y-m-d H:i:s', time() - $days * 86400) : null;
+    }
+
+    /**
+     * Actif exclu de l'analyse : statut GLPI exclu, ou dernier inventaire par agent plus ancien que la limite.
+     * Un actif jamais inventorié par agent (saisie manuelle) n'est pas exclu par la date.
+     * @param array{states_id?:int,last_inventory_update?:?string} $asset
+     */
+    public static function isExcluded(array $asset): bool
+    {
+        if (in_array((int) ($asset['states_id'] ?? 0), self::excludedStates(), true)) {
+            return true;
+        }
+        $before = self::excludeBefore();
+        return $before !== null && !empty($asset['last_inventory_update']) && $asset['last_inventory_update'] < $before;
+    }
+
+    /** Critères SQL qui écartent les actifs exclus (pour une table d'actifs). */
+    public static function exclusionCriteria(string $table): array
+    {
+        $w = [];
+        if (($states = self::excludedStates()) !== []) {
+            $w[] = ['NOT' => ["$table.states_id" => $states]];
+        }
+        if (($before = self::excludeBefore()) !== null) {
+            $w[] = ['OR' => [["$table.last_inventory_update" => null], ["$table.last_inventory_update" => ['>=', $before]]]];
+        }
+        return $w;
+    }
+
+    /** Actifs exclus de l'analyse (pour les lister à part). @return list<array{itemtype:string,id:int,name:string,entities_id:int,last_inventory_update:?string,state:string}> */
+    public static function excludedAssets(int $limit = 1000): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $states = self::excludedStates();
+        $before = self::excludeBefore();
+        if ($states === [] && $before === null) {
+            return [];
+        }
+        $or = [];
+        if ($states !== []) {
+            $or[] = ['t.states_id' => $states];
+        }
+        if ($before !== null) {
+            $or[] = ['AND' => [['NOT' => ['t.last_inventory_update' => null]], ['t.last_inventory_update' => ['<', $before]]]];
+        }
+        $out = [];
+        foreach (self::SOFTWARE_ITEMTYPES as $itemtype) {
+            foreach ($DB->request(['SELECT' => ['t.id', 't.name', 't.entities_id', 't.last_inventory_update', 's.completename AS state'], 'FROM' => getTableForItemType($itemtype) . ' AS t',
+                'LEFT JOIN' => ['glpi_states AS s' => ['ON' => ['s' => 'id', 't' => 'states_id']]],
+                'WHERE' => ['t.is_deleted' => 0, 't.is_template' => 0, 'OR' => $or] + Ui::entityCriteria('t'), 'ORDER' => 't.name', 'LIMIT' => $limit]) as $r) {
+                $out[] = ['itemtype' => $itemtype, 'id' => (int) $r['id'], 'name' => (string) $r['name'], 'entities_id' => (int) $r['entities_id'],
+                    'last_inventory_update' => $r['last_inventory_update'], 'state' => (string) ($r['state'] ?? '')];
             }
         }
         return $out;

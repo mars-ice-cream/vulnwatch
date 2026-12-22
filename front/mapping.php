@@ -103,7 +103,9 @@ if (isset($_POST['mapping_action'])) {
 Ui::header(__('Associations logiciel → produit', 'vulnwatch'), 'mapping');
 $status = in_array($_GET['status'] ?? '', ['proposed', 'auto', 'validated', 'rejected', 'ai', 'unmapped', 'exchange'], true) ? $_GET['status'] : 'proposed';
 $canUpdate = Session::haveRight('plugin_vulnwatch_config', UPDATE);
-echo "<div class='container-fluid'><p class='small text-muted'>" . __('Les associations « proposées » produisent uniquement des résultats « À vérifier ». Une décision (valider/rejeter) est conservée et réutilisée par toutes les analyses suivantes.', 'vulnwatch') . '</p>';
+echo "<div class='container-fluid'><p class='small text-muted'>" . (\GlpiPlugin\Vulnwatch\Config::get('proposed_mappings_alert') === '1'
+    ? __('Les associations « proposées » produisent uniquement des résultats « À vérifier ». Une décision (valider/rejeter) est conservée et réutilisée par toutes les analyses suivantes.', 'vulnwatch')
+    : __('Les associations « proposées » ne produisent aucune alerte tant qu\'elles ne sont pas validées. Une décision (valider/rejeter) est conservée et réutilisée par toutes les analyses suivantes.', 'vulnwatch')) . '</p>';
 echo "<div class='btn-group mb-2'>";
 $nAi = (int) $DB->request(['COUNT' => 'c', 'FROM' => $T, 'WHERE' => ['status' => ['proposed', 'auto'], 'NOT' => ['ai_verdict' => '']]])->current()['c'];
 foreach (['proposed' => __('Proposées (ambiguës)', 'vulnwatch'), 'auto' => __('Automatiques', 'vulnwatch'), 'validated' => __('Validées', 'vulnwatch'), 'rejected' => __('Rejetées', 'vulnwatch'), 'ai' => sprintf(__("Avis de l'IA (%d)", 'vulnwatch'), $nAi), 'unmapped' => __('Non reconnus', 'vulnwatch'), 'exchange' => __('Import / export', 'vulnwatch')] as $k => $l) {

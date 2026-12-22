@@ -34,6 +34,9 @@ final class Config
         'run_request_collect'  => '',   // demande manuelle (bouton), prise par vulnwatchVerify
         'run_request_analyze'  => '',
         'run_request_maintenance' => '',
+        'proposed_mappings_alert' => '0',   // une association seulement « proposée » produit-elle des alertes « à vérifier » ?
+        'exclude_stale_days'      => '0',   // actifs sans inventaire par agent depuis N jours exclus de l'analyse (0 = jamais)
+        'exclude_states'          => '',    // statuts GLPI exclus (ids séparés par des virgules : archivé, rebut, stock…)
         // Entretien de la base (action vulnwatchMaintenance, chaque semaine la nuit)
         'retention_history_months'   => '13',  // historique clos des actifs (corrigé, désinstallé…) ; 13 mois = statistiques sur 12 mois justes
         'retention_alerts_months'    => '6',   // alertes déjà envoyées, rattachement plus actif
