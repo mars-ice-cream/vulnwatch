@@ -82,7 +82,7 @@ final class Inventory
      * Logiciels installés côte à côte par conception (plusieurs branches utilisées en même temps) :
      * on garde la plus récente de chaque branche (Java 8 et Java 17), pas seulement la plus récente.
      */
-    private const SIDE_BY_SIDE = '/\b(java|jre|jdk|openjdk|temurin|corretto|zulu|\.net|dotnet|asp ?net|python|visual c\+\+|vc\+\+|vcredist|redistributable|node(\.?js)?|php|powershell|windows sdk|sql server|visual studio|postgresql|mysql|mariadb|perl|ruby|go programming|golang)\b/i';
+    private const SIDE_BY_SIDE = '/(?<![a-z0-9])(java|jre|jdk|openjdk|temurin|corretto|zulu|\.net|dotnet|asp[ .]?net|python|visual c\+\+|vc\+\+|vcredist|redistributable|node(\.?js)?|php|powershell|windows sdk|sql server|visual studio|postgresql|mysql|mariadb|perl|ruby|go programming|golang|desktop runtime|windowsdesktop|\.net host|hosting bundle)(?![a-z0-9])/i';
 
     /**
      * Ne garder, pour un même logiciel sur un même poste, que la version la plus récente (la plus récente de

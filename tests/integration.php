@@ -1222,6 +1222,11 @@ check('derniere_version', 'logiciels côte à côte : Java 8 et Java 17 gardés,
 [$keptPy] = \GlpiPlugin\Vulnwatch\Inventory::dropSuperseded([['softwareversions_id' => 5, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 6, 'itemtype' => 'Computer', 'items_id' => 1]],
     [5 => ['name' => 'Python 3.10.11 (64-bit)', 'manufacturer' => 'Python Software Foundation', 'version' => '3.10.11150.0'], 6 => ['name' => 'Python 3.12.4 (64-bit)', 'manufacturer' => 'Python Software Foundation', 'version' => '3.12.4150.0']]);
 check('derniere_version', 'Python 3.10 et 3.12 côte à côte : les deux gardés', count($keptPy) === 2, $keptPy);
+$net = static fn(string $v) => ['name' => 'Microsoft .NET Runtime - ' . $v . ' (x64)', 'manufacturer' => 'Microsoft Corporation', 'version' => $v];
+[$keptNetB, $dropNetB] = \GlpiPlugin\Vulnwatch\Inventory::dropSuperseded([['softwareversions_id' => 7, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 8, 'itemtype' => 'Computer', 'items_id' => 1],
+    ['softwareversions_id' => 9, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 10, 'itemtype' => 'Computer', 'items_id' => 1]],
+    [7 => $net('8.0.19'), 8 => $net('9.0.7'), 9 => $net('10.0.11'), 10 => $net('8.0.11')]);
+check('derniere_version', '.NET 8.0.19, 9.0.7 et 10.0.11 côte à côte : les trois gardés, seul l\'ancien 8.0.11 écarté', array_column($keptNetB, 'softwareversions_id') === [7, 8, 9] && array_keys($dropNetB) === ['Computer|1|10'], [$keptNetB, $dropNetB]);
 
 // Condition de système évaluée poste par poste : un serveur Linux avec la même version de PHP ne fait plus
 // passer les postes Windows en « à vérifier », et n'est pas lui-même signalé pour une faille propre à Windows
@@ -1320,6 +1325,11 @@ $agg2 = Analyzer::aggregate([
     ['id' => 2, 'plugin_vulnwatch_cves_id' => 11, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '2.0', 'version_found' => '1.0', 'is_kev' => 0, 'cvss_score' => 7.5, 'epss_score' => 0.1, 'cve_id' => 'CVE-2024-2'],
 ]);
 check('par_logiciel', 'version cible : couvre toutes les CVE (1.1 et 2.0 → 2.0)', $agg2['target_version'] === '2.0', $agg2);
+$agg3 = Analyzer::aggregate([
+    ['id' => 1, 'plugin_vulnwatch_cves_id' => 10, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '1.3.8.1', 'version_found' => '1.3.6', 'is_kev' => 0, 'cvss_score' => 9.8, 'epss_score' => 0.1, 'cve_id' => 'CVE-2024-1'],
+    ['id' => 2, 'plugin_vulnwatch_cves_id' => 11, 'softwares_id' => 1, 'status' => 'established', 'fixed_version' => '> 1.8.2.2', 'version_found' => '1.3.6', 'is_kev' => 0, 'cvss_score' => 7.5, 'epss_score' => 0.1, 'cve_id' => 'CVE-2024-2'],
+]);
+check('par_logiciel', 'version cible : faille « jusqu\'à 1.8.2.2 inclus » → cible « > 1.8.2.2 », pas 1.3.8.1 (UltraVNC)', $agg3['target_version'] === '> 1.8.2.2', $agg3);
 // Une CVE qui n'est pas en tête entre au catalogue KEV : l'alerte part quand même
 $estOther = $DB->request(['SELECT' => ['f.plugin_vulnwatch_cves_id'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f',
     'WHERE' => ['f.softwareversions_id' => (int) $multi['softwareversions_id'], 'f.status' => 'established', 'NOT' => ['f.plugin_vulnwatch_cves_id' => $lead]], 'LIMIT' => 1])->current();

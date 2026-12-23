@@ -311,6 +311,20 @@ final class Analyzer
                 $target = $v;
             }
         }
+        // Faille bornée « jusqu'à X inclus » sans version corrigée connue : la cible doit dépasser X. Si X est au-delà
+        // de la plus haute version corrigée, c'est « > X » qui couvre toutes les failles (UltraVNC : 1.3.8.1 ne suffit pas
+        // quand une autre faille touche jusqu'à 1.8.2.2).
+        foreach ($kept as $f) {
+            $fv = trim((string) ($f['fixed_version'] ?? ''));
+            if (!str_starts_with($fv, '>')) {
+                continue;
+            }
+            $bound = trim(ltrim($fv, '> '));
+            $cur = $target === null ? null : trim(ltrim($target, '> '));
+            if ($bound !== '' && ($cur === null || (VersionComparator::compare($bound, $cur) ?? 0) >= 0)) {
+                $target = '> ' . $bound;
+            }
+        }
         return ['status' => $status, 'lead' => $kept[0], 'is_hint' => ($kept[0]['source'] ?? '') === 'kev_name' ? 1 : 0, 'cve_list' => implode(',', $ids), 'cve_count' => count($ids),
             'kev_count' => count(array_unique(array_map(static fn($f) => (int) $f['plugin_vulnwatch_cves_id'], array_filter($kept, static fn($f) => (int) $f['is_kev'] === 1)))),
             'target_version' => $target !== null ? mb_substr($target, 0, 255) : null];
