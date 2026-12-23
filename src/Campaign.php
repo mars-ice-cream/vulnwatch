@@ -176,12 +176,12 @@ final class Campaign
         $fu = new ITILFollowup();
         // Privé : postes, versions et CVE sont des informations de reconnaissance, pas pour le demandeur
         $fu->add(['itemtype' => Ticket::class, 'items_id' => $ticketId, 'is_private' => 1,
-            'content' => '<p>VulnWatch : nouveaux éléments rattachés à cette campagne.</p>' . self::renderContent($new, null, false)]);
+            'content' => '<p>' . __('VulnWatch : nouveaux éléments rattachés à cette campagne.', 'vulnwatch') . '</p>' . self::renderContent($new, null, false)]);
     }
 
     private static function title(string $software, string $target, int $assets): string
     {
-        return mb_substr(sprintf('[Vulnérabilités] %s%s — %d actif(s)', $software, $target !== '' ? ' → ' . $target : '', $assets), 0, 255);
+        return mb_substr(sprintf(__('[Vulnérabilités] %s%s — %d actif(s)', 'vulnwatch'), $software, $target !== '' ? ' → ' . $target : '', $assets), 0, 255);
     }
 
     /** Le titre reflète le nombre réel d'actifs liés au ticket, y compris ceux ajoutés par suivi. */
@@ -214,9 +214,9 @@ final class Campaign
         if ($intro) {
             $out .= '<p>Campagne de correction générée par VulnWatch à partir de l\'inventaire GLPI. Le plugin ne réalise aucune installation : '
                 . 'la correction est vérifiée au prochain inventaire de chaque actif.</p>';
-            $out .= '<p><strong>Correction proposée :</strong> ' . ($target !== null && $target !== '' ? 'mettre à jour vers ' . $h($target) . ' ou ultérieure (version cible)' : 'version corrigée non publiée par la source — voir les bulletins') . '</p>';
+            $out .= '<p><strong>' . __('Correction proposée :', 'vulnwatch') . '</strong> ' . ($target !== null && $target !== '' ? 'mettre à jour vers ' . $h($target) . ' ou ultérieure (version cible)' : 'version corrigée non publiée par la source — voir les bulletins') . '</p>';
         }
-        $out .= '<table border="1" cellpadding="3"><tr><th>Actif</th><th>CVE</th><th>Version relevée</th><th>Corrigée en</th><th>Statut / confiance</th><th>Raison</th></tr>';
+        $out .= '<table border="1" cellpadding="3"><tr><th>' . __('Actif', 'vulnwatch') . '</th><th>CVE</th><th>' . __('Version relevée', 'vulnwatch') . '</th><th>' . __('Corrigée en', 'vulnwatch') . '</th><th>' . __('Statut / confiance', 'vulnwatch') . '</th><th>' . __('Raison', 'vulnwatch') . '</th></tr>';
         foreach ($list as $r) {
             $reasons = json_decode((string) $r['reasons'], true) ?: [];
             $out .= '<tr><td>' . $h($r['itemtype'] . ' #' . $r['items_id'] . ' ' . self::assetName($r['itemtype'], (int) $r['items_id'])) . '</td>'
@@ -263,15 +263,15 @@ final class Campaign
             if (!$t->getFromDB($ticketId) || $t->fields['is_deleted'] || in_array((int) $t->fields['status'], [Ticket::CLOSED], true)) {
                 continue;
             }
-            $html = '<p><strong>VulnWatch — corrigé depuis la dernière analyse :</strong></p><ul>';
+            $html = '<p><strong>' . __('VulnWatch — corrigé depuis la dernière analyse :', 'vulnwatch') . '</strong></p><ul>';
             foreach ($assets as $rows) {
                 $first = $rows[0];
                 $start = min(array_map(static fn($r) => strtotime((string) ($r['date_first_seen'] ?: $r['date_fixed'])), $rows));
                 $days = max(0, (int) round((strtotime((string) $first['date_fixed']) - $start) / 86400));
                 $html .= '<li><strong>' . htmlspecialchars(self::assetName($first['itemtype'], (int) $first['items_id']), ENT_QUOTES) . '</strong> — '
-                    . htmlspecialchars(implode(', ', array_unique(array_column($rows, 'cve_id'))), ENT_QUOTES) . ' — corrigé le '
-                    . htmlspecialchars(date('d/m/Y', strtotime((string) $first['date_fixed'])), ENT_QUOTES) . ' (' . htmlspecialchars((string) $first['fix_detail'], ENT_QUOTES)
-                    . ') — exposé ' . $days . ' j</li>';
+                    . htmlspecialchars(implode(', ', array_unique(array_column($rows, 'cve_id'))), ENT_QUOTES) . ' — '
+                    . htmlspecialchars(sprintf(__('corrigé le %s', 'vulnwatch'), date('d/m/Y', strtotime((string) $first['date_fixed']))), ENT_QUOTES) . ' (' . htmlspecialchars((string) $first['fix_detail'], ENT_QUOTES)
+                    . ') — ' . htmlspecialchars(sprintf(__('exposé %d j', 'vulnwatch'), $days), ENT_QUOTES) . '</li>';
             }
             $html .= '</ul>';
             (new ITILFollowup())->add(['itemtype' => Ticket::class, 'items_id' => $ticketId, 'is_private' => 1, 'users_id' => 0, 'content' => $html, '_no_reopen' => 1]);

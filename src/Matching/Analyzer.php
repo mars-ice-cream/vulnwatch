@@ -28,6 +28,16 @@ final class Analyzer
         'attached' => 0, 'fixed' => 0, 'unverified' => 0, 'regressions' => 0, 'closed' => 0, 'distro' => 0];
 
     private string $now;
+    private bool $ownTx = false;
+    /** Associations automatiques ou proposées que l'analyse ne propose plus (nom, éditeur ou dictionnaire changé) @var array<int,bool> */
+    private array $staleMappings = [];
+    /** Résultats déjà enregistrés pour la version en cours : CVE → id et empreinte @var array<int,array{id:int,eval_hash:string}> */
+    private array $findingIndex = [];
+    private int $findingIndexVersion = -1;
+    /** @var array<int,int> drapeaux par CVE (CVE_*) */
+    private array $cveMeta = [];
+    /** @var array<int,int> */
+    private array $rejectedCves = [];
 
     public function __construct()
     {
@@ -36,6 +46,22 @@ final class Analyzer
 
     /** @return array<string,int> */
     public function run(): array
+    {
+        try {
+            return $this->doRun();
+        } catch (\Throwable $e) {
+            /** @var \DBmysql $DB */
+            global $DB;
+            if ($this->ownTx) {
+                $DB->rollBack();
+                $this->ownTx = false;
+            }
+            throw $e;
+        }
+    }
+
+    /** @return array<string,int> */
+    private function doRun(): array
     {
         /** @var \DBmysql $DB */
         global $DB;
@@ -53,17 +79,18 @@ final class Analyzer
             $knownProducts[$vp] = Normalizer::tokens($tok);
         }
 
-        // 1. groupes de logiciels
-        $groups = [];
-        foreach ($installed as $sv) {
-            $key = Normalizer::softwareName($sv['name']) . '|' . Normalizer::manufacturer($sv['manufacturer']);
-            $groups[$key]['sample'] ??= $sv;
-            $groups[$key]['versions'][$sv['softwareversions_id']] = $sv;
-        }
+        // CVE rejetées (NVD « Rejected », CVE.org « REJECTED », description « ** REJECT ** ») et CVE anciennes
+        $cveMeta = $this->cveMeta = $this->cveMeta();
+        $this->rejectedCves = array_filter($cveMeta, static fn(int $f) => ($f & self::CVE_REJECTED) !== 0);
 
-        // Contexte OS par version (pour target_sw)
-        $allVersionIds = array_map(static fn($s) => $s['softwareversions_id'], $installed);
-        $links = Inventory::linksForVersions($allVersionIds);
+        // Filet de sécurité KEV : CVE activement exploitées sans aucune plage de versions (la NVD n'en publie
+        // plus pour une partie des CVE récentes). Repérées par le nom du produit, jamais « établies ».
+        $kevHints = $this->kevHints();
+
+        // Postes réellement concernés (actif ni supprimé, ni modèle, ni exclu par son statut ou son ancienneté
+        // d'inventaire) : une version installée seulement sur des postes écartés n'est pas évaluée, sinon ses
+        // résultats resteraient « actifs » sans aucun poste rattaché
+        $links = Inventory::linksForVersions(array_map(static fn($s) => $s['softwareversions_id'], $installed));
         $osByVersion = [];
         $linksByVersion = [];
         $distroByVersion = [];
@@ -73,70 +100,123 @@ final class Analyzer
             $d = Distro::detect($l['os'], $l['osversion'] ?? '');
             $distroByVersion[$l['softwareversions_id']][$d === null ? 'none' : $d['distro'] . '|' . $d['release'] . '|' . ($d['derivative'] ?? '')] = $d;
         }
+        unset($links);
+        $installed = array_values(array_filter($installed, static fn($s) => isset($linksByVersion[$s['softwareversions_id']])));
+        $allVersionIds = array_map(static fn($s) => $s['softwareversions_id'], $installed);
+        $this->stats['versions'] = count($installed);
+
+        // 1. groupes de logiciels
+        $groups = [];
+        foreach ($installed as $sv) {
+            $key = Normalizer::softwareName($sv['name']) . '|' . Normalizer::manufacturer($sv['manufacturer']);
+            $groups[$key]['sample'] ??= $sv;
+            $groups[$key]['versions'][$sv['softwareversions_id']] = $sv;
+        }
         $advisories = $this->loadDistroAdvisories();
 
         $touchedFindings = [];
-        $evalCache = [];
         $criteriaCache = [];
+        $criteriaRows = 0;
         foreach ($groups as $key => $group) {
             [$nameNorm, $manufNorm] = explode('|', $key, 2);
             $mappings = $this->syncMappings($nameNorm, $manufNorm, $group['sample'], $productsByToken, $knownProducts);
-            // Résultats de TOUTES les associations du groupe, combinés par (CVE, version) avant l'écriture :
-            // une association ne doit pas écraser le résultat d'une autre.
-            $pending = [];
+            $active = [];
             foreach ($mappings as $m) {
-                if ($m['status'] === 'rejected') {
-                    continue;
+                if ($m['status'] === 'rejected' || ($m['status'] === 'proposed' && Config::get('proposed_mappings_alert') !== '1')) {
+                    continue; // une association seulement « proposée » attend une validation : pas d'alerte
                 }
                 $vp = $m['vendor'] . ':' . $m['product'];
-                $criteriaCache[$vp] ??= iterator_to_array($DB->request(['FROM' => self::T_CRITERIA, 'WHERE' => ['vendor' => $m['vendor'], 'product' => $m['product'], 'part' => 'a', 'is_vulnerable' => 1]]), false);
-                foreach ($group['versions'] as $svid => $sv) {
-                    $families = array_keys($osByVersion[$svid] ?? []);
-                    sort($families);
-                    foreach ($criteriaCache[$vp] as $c) {
-                        $ck = $c['id'] . '|' . $sv['version'] . '|' . implode(',', $families) . '|' . $m['status'] . $m['confidence'];
-                        if (isset($evalCache[$ck])) {
-                            $this->stats['cache_hits']++;
-                        } else {
-                            $evalCache[$ck] = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch']])
-                                + ['criteria_id' => (int) $c['id'], 'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd'];
+                if (!isset($criteriaCache[$vp])) {
+                    // Mémoire bornée : avec « toutes les CVE des produits suivis », un produit peut porter des milliers de critères
+                    if ($criteriaRows > 50000) {
+                        $criteriaCache = [];
+                        $criteriaRows = 0;
+                    }
+                    $criteriaCache[$vp] = iterator_to_array($DB->request(['FROM' => self::T_CRITERIA, 'WHERE' => ['vendor' => $m['vendor'], 'product' => $m['product'], 'part' => 'a', 'is_vulnerable' => 1]]), false);
+                    $criteriaRows += count($criteriaCache[$vp]);
+                }
+                $active[] = [$m, $vp];
+            }
+            $kevForGroup = $this->kevHintsFor($kevHints, $nameNorm, $manufNorm, $mappings);
+            $this->begin();
+            // Une version à la fois : seuls ses résultats sont en mémoire. Les versions identiques (même numéro,
+            // mêmes familles d'OS) du groupe partagent la même évaluation.
+            $evalByVersion = [];
+            foreach ($group['versions'] as $svid => $sv) {
+                $families = array_keys($osByVersion[$svid] ?? []);
+                sort($families);
+                $vk = $sv['version'] . '|' . implode(',', $families) . '|' . $sv['arch'];
+                if (!isset($evalByVersion[$vk])) {
+                    $pending = [];
+                    foreach ($active as [$m, $vp]) {
+                        foreach ($criteriaCache[$vp] as $c) {
+                            $cvePk = (int) $c['plugin_vulnwatch_cves_id'];
+                            $flags = $cveMeta[$cvePk] ?? 0;
+                            if ($flags & self::CVE_REJECTED) {
+                                continue;
+                            }
+                            // CVE de plus de 2 ans, hors KEV, sans aucune version (ex. Outlook 2000 dans la NVD) :
+                            // rien ne permet d'en tirer une alerte sur une version actuelle
+                            if (($flags & self::CVE_OLD_NOT_KEV) && self::unbounded($c)) {
+                                continue;
+                            }
+                            $r = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch'], 'name' => (string) $sv['name']]);
                             $this->stats['evaluations']++;
+                            $pending[(int) $c['plugin_vulnwatch_cves_id']][] = $r + ['criteria_id' => (int) $c['id'],
+                                'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd', 'mapping_id' => (int) $m['id']];
                         }
-                        $pending[$svid][(int) $c['plugin_vulnwatch_cves_id']][] = $evalCache[$ck] + ['mapping_id' => (int) $m['id']];
+                    }
+                    $combined = [];
+                    foreach ($pending as $cvePk => $results) {
+                        $combined[$cvePk] = Evaluator::combine($results);
+                    }
+                    unset($pending);
+                    if (count($evalByVersion) >= 32) {
+                        $evalByVersion = []; // mémoire bornée
+                    }
+                    $evalByVersion[$vk] = $combined;
+                } else {
+                    $this->stats['cache_hits']++;
+                }
+                $decided = $evalByVersion[$vk];
+                // Avis de distribution : pour un paquet d'une Debian, Ubuntu ou RHEL identifiée, ils remplacent
+                // les plages amont de la NVD (ils tiennent compte des rétroportages) et couvrent aussi les
+                // paquets que la NVD ne sait pas rattacher.
+                $ctx = $distroByVersion[$svid] ?? [];
+                if (count($ctx) === 1 && reset($ctx) !== null) {
+                    $d = reset($ctx);
+                    foreach ($this->distroResults($advisories, $d, $sv) as $cvePk => $r) {
+                        if (($cveMeta[$cvePk] ?? 0) & self::CVE_REJECTED) {
+                            continue;
+                        }
+                        $mappingId = (int) ($decided[$cvePk]['mapping_id'] ?? 0);
+                        $decided[$cvePk] = $r + ['mapping_id' => $mappingId, 'criteria_id' => 0, 'source' => 'distro'];
+                        $this->stats['distro']++;
+                    }
+                }
+                foreach ($kevForGroup as $cvePk => $hint) {
+                    if (!isset($decided[$cvePk]) && !(($cveMeta[$cvePk] ?? 0) & self::CVE_REJECTED)) {
+                        $decided[$cvePk] = $hint + ['mapping_id' => (int) ($mappings[0]['id'] ?? 0)];
+                        $this->stats['kev_name'] = ($this->stats['kev_name'] ?? 0) + 1;
+                    }
+                }
+                foreach ($decided as $cvePk => $best) {
+                    $fid = $this->upsertFinding($cvePk, $sv, $best['mapping_id'], $best);
+                    // Seuls les résultats à suivre comptent pour la clôture des « non revus » (qui ignore les non affectés) :
+                    // garder tous les identifiants coûtait des centaines de Mo sur un gros parc
+                    if ($fid > 0 && !in_array($best['status'], ['not_affected', 'rejected'], true)) {
+                        $touchedFindings[$fid] = true;
                     }
                 }
             }
-            $decided = [];
-            foreach ($pending as $svid => $byCve) {
-                foreach ($byCve as $cvePk => $results) {
-                    $decided[$svid][$cvePk] = Evaluator::combine($results);
-                }
-            }
-            // Avis de distribution : pour un paquet d'une Debian, Ubuntu ou RHEL identifiée, ils remplacent
-            // les plages amont de la NVD (ils tiennent compte des rétroportages) et couvrent aussi les
-            // paquets que la NVD ne sait pas rattacher.
-            foreach ($group['versions'] as $svid => $sv) {
-                $ctx = $distroByVersion[$svid] ?? [];
-                if (count($ctx) !== 1 || reset($ctx) === null) {
-                    continue; // OS inconnu, non Linux, ou plusieurs distributions pour cette version
-                }
-                $d = reset($ctx);
-                foreach ($this->distroResults($advisories, $d, $sv) as $cvePk => $r) {
-                    $mappingId = (int) ($decided[$svid][$cvePk]['mapping_id'] ?? 0);
-                    $decided[$svid][$cvePk] = $r + ['mapping_id' => $mappingId, 'criteria_id' => 0, 'source' => 'distro'];
-                    $this->stats['distro']++;
-                }
-            }
-            foreach ($decided as $svid => $byCve) {
-                foreach ($byCve as $cvePk => $best) {
-                    $fid = $this->upsertFinding($cvePk, $group['versions'][$svid], $best['mapping_id'], $best);
-                    $touchedFindings[$fid] = true;
-                }
-            }
+            $this->commit();
         }
+        unset($criteriaCache, $groups, $installed);
 
         // Résultats plus produits par l'analyse : association rejetée ou critère retiré par la source
         $this->closeUntouchedFindings($touchedFindings, $allVersionIds);
+        // Avant le rattachement : les anciennes lignes inutiles ne doivent pas être rattachées aux postes
+        $this->stats['purged'] = self::purge(600);
 
         // 2. rattachement aux actifs et suivi des corrections
         $this->attachAndTrack($linksByVersion);
@@ -144,8 +224,30 @@ final class Analyzer
         // 3. Windows lui-même, d'après les bulletins Microsoft (build corrigé / KB)
         $this->stats['windows'] = (new WindowsAnalyzer($this->now))->run();
 
+        Config::set(['analyze_last_run' => $this->now]);
         Logger::log('Analyse : ' . json_encode($this->stats));
         return $this->stats;
+    }
+
+    /** Transactions courtes (un logiciel, ou 1 000 rattachements) : moins de validations, verrous brefs. */
+    private function begin(): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        if (!$this->ownTx) {
+            $DB->beginTransaction(); // dans une transaction existante, GLPI pose un point de sauvegarde
+            $this->ownTx = true;
+        }
+    }
+
+    private function commit(): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        if ($this->ownTx) {
+            $DB->commit();
+        }
+        $this->ownTx = false;
     }
 
     /** @return array{byPackage: array<string, list<array<string,mixed>>>, byBinary: array<string, list<array<string,mixed>>>} */
@@ -180,13 +282,27 @@ final class Analyzer
             $found[(int) $a['plugin_vulnwatch_cves_id']] ??= [$a, $a['package'] === $name ? 'exact' : 'binary'];
         }
         foreach (Distro::sourceCandidates($name) as $i => $candidate) {
+            if ($i > 0 && !Distro::prefixAllowed($name, $candidate)) {
+                continue;
+            }
             foreach ($idx['byPackage'][$base . $candidate] ?? [] as $a) {
+                // Rapprochement par le début du nom : seulement si l'avis ne donne pas la liste de ses paquets
+                // binaires (sinon cette liste fait foi, et notre paquet n'y est pas)
+                if ($i > 0 && $a['binaries'] !== null && $a['binaries'] !== '') {
+                    continue;
+                }
                 $found[(int) $a['plugin_vulnwatch_cves_id']] ??= [$a, $i === 0 ? 'exact' : 'prefix'];
             }
         }
         $out = [];
         foreach ($found as $cvePk => [$a, $kind]) {
-            $out[$cvePk] = Distro::verdict($a, $sv['name'], $sv['version'], $d['derivative'], $kind);
+            $r = Distro::verdict($a, $sv['name'], $sv['version'], $d['derivative'], $kind);
+            if ($kind === 'prefix' && $r['status'] === 'established') {
+                // Rattachement par le nom seulement : jamais une certitude
+                $r['status'] = 'to_check';
+                $r['confidence'] = min((int) $r['confidence'], 50);
+            }
+            $out[$cvePk] = $r;
         }
         return $out;
     }
@@ -200,8 +316,10 @@ final class Analyzer
         foreach ($DB->request(['FROM' => self::T_MAPPINGS, 'WHERE' => ['name_norm' => $nameNorm, 'manufacturer_norm' => $manufNorm]]) as $r) {
             $existing[$r['vendor'] . ':' . $r['product']] = $r;
         }
-        foreach (Mapper::candidates($nameNorm, $manufNorm, $productsByToken, $knownProducts) as $c) {
+        $current = [];
+        foreach (Mapper::candidates($nameNorm, $manufNorm, $productsByToken, $knownProducts, (string) ($sample['name'] ?? '')) as $c) {
             $vp = $c['vendor'] . ':' . $c['product'];
+            $current[$vp] = true;
             if (isset($existing[$vp])) {
                 $row = $existing[$vp];
                 if (in_array($row['status'], ['validated', 'rejected'], true)) {
@@ -221,6 +339,16 @@ final class Analyzer
             ]);
             $existing[$vp] = ['id' => (int) $DB->insertId()] + $c + ['name_norm' => $nameNorm];
             $this->stats['mappings']++;
+        }
+        // Une association automatique ou proposée que l'analyse ne propose plus (renommage, dictionnaire corrigé) ne
+        // produit plus de résultat : avant, elle continuait d'alimenter des « à vérifier » jusqu'à un rejet manuel.
+        // Décisions humaines et propositions de l'assistant IA restent prises en compte.
+        foreach ($existing as $vp => $row) {
+            if (!isset($current[$vp]) && in_array($row['status'] ?? '', ['auto', 'proposed'], true)
+                && ($row['reason'] ?? '') !== \GlpiPlugin\Vulnwatch\AiReview::PROPOSED_REASON && ($row['ai_verdict'] ?? '') !== 'accept') {
+                $this->staleMappings[(int) $row['id']] = true;
+                unset($existing[$vp]);
+            }
         }
         return array_values($existing);
     }
@@ -243,19 +371,44 @@ final class Analyzer
             'date_eval' => $this->now,
         ];
         $fields['eval_hash'] = hash('sha256', $fields['status'] . $fields['confidence'] . $fields['rule_text'] . $fields['reasons'] . $mappingId . $fields['source']);
-        $row = $DB->request(['SELECT' => ['id', 'eval_hash'], 'FROM' => self::T_FINDINGS,
-            'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk, 'softwareversions_id' => $sv['softwareversions_id']]])->current();
+        // Résultats existants de la version lus en une requête (avant : une requête par CVE × version, soit des
+        // millions sur un gros parc)
+        $svid = (int) $sv['softwareversions_id'];
+        if ($this->findingIndexVersion !== $svid) {
+            $this->findingIndexVersion = $svid;
+            $this->findingIndex = [];
+            foreach ($DB->request(['SELECT' => ['id', 'plugin_vulnwatch_cves_id', 'eval_hash'], 'FROM' => self::T_FINDINGS,
+                'WHERE' => ['softwareversions_id' => $svid], 'ORDER' => 'id']) as $f) {
+                $this->findingIndex[(int) $f['plugin_vulnwatch_cves_id']] ??= ['id' => (int) $f['id'], 'eval_hash' => (string) $f['eval_hash']];
+            }
+        }
+        $row = $this->findingIndex[$cvePk] ?? null;
+        if ($row === null && $r['status'] === Evaluator::NOT_AFFECTED) {
+            // Jamais signalé et non affecté : rien à enregistrer (ces lignes faisaient l'essentiel de la table)
+            $this->stats['not_affected_skipped'] = ($this->stats['not_affected_skipped'] ?? 0) + 1;
+            return 0;
+        }
+        if ($row === null && $r['status'] === Evaluator::NOT_EVALUATED && !(($this->cveMeta[$cvePk] ?? 0) & self::CVE_SEVERE)
+            && preg_match('/^(La source désigne les versions par année|Borne de la source non comparable|Version de la source non comparable)/u', (string) ($r['reasons'][0] ?? ''))) {
+            // « Non évalué » à cause de la façon dont la source écrit ses versions (années d'Office, de SQL Server…) :
+            // gardé seulement pour les CVE exploitées ou critiques, sinon une ligne par CVE × version installée.
+            // Une version absente de l'inventaire reste signalée (c'est un défaut de l'inventaire à corriger).
+            $this->stats['not_evaluated_skipped'] = ($this->stats['not_evaluated_skipped'] ?? 0) + 1;
+            return 0;
+        }
         if ($row) {
+            // Résultat inchangé : aucune écriture (date_eval = date du dernier changement)
             if ($row['eval_hash'] !== $fields['eval_hash']) {
                 $DB->update(self::T_FINDINGS, $fields, ['id' => $row['id']]);
-            } else {
-                $DB->update(self::T_FINDINGS, ['date_eval' => $this->now], ['id' => $row['id']]);
+                $this->findingIndex[$cvePk]['eval_hash'] = $fields['eval_hash'];
             }
             return (int) $row['id'];
         }
         $DB->insert(self::T_FINDINGS, $fields + ['plugin_vulnwatch_cves_id' => $cvePk, 'softwareversions_id' => $sv['softwareversions_id'], 'date_first_seen' => $this->now]);
         $this->stats['findings']++;
-        return (int) $DB->insertId();
+        $id = (int) $DB->insertId();
+        $this->findingIndex[$cvePk] = ['id' => $id, 'eval_hash' => $fields['eval_hash']];
+        return $id;
     }
 
     /** @param array<int,bool> $touched */
@@ -264,23 +417,64 @@ final class Analyzer
         /** @var \DBmysql $DB */
         global $DB;
         $installed = array_flip($installedVersionIds);
-        foreach ($DB->request(['SELECT' => ['f.id', 'f.softwareversions_id', 'f.status', 'f.plugin_vulnwatch_mappings_id', 'm.status AS mstatus'], 'FROM' => self::T_FINDINGS . ' AS f',
-            'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
-            'WHERE' => [['NOT' => ['f.status' => ['not_affected', 'rejected']]], ['NOT' => ['f.source' => 'msrc']]]]) as $f) {
-            if (isset($touched[$f['id']])) {
-                continue;
+        $reasons = [
+            'stale' => ['not_affected', 'Association logiciel → produit plus proposée par l\'analyse (nom, éditeur ou dictionnaire modifié) : à valider à nouveau si elle était juste'],
+            'rejected' => ['rejected', 'Association logiciel → produit rejetée par un administrateur'],
+            'cve_rejected' => ['not_affected', 'CVE rejetée par la NVD ou CVE.org : ce n\'est pas une vulnérabilité'],
+            'source' => ['not_affected', 'Plus aucun critère exploitable ne couvre cette version (source mise à jour, ou CVE de plus de 2 ans sans version précise)'],
+            'pending' => ['not_affected', 'Association logiciel → produit seulement proposée : à valider dans Associations pour produire des alertes'],
+        ];
+        $pending = array_fill_keys(array_keys($reasons), []);
+        $flush = function (string $k) use (&$pending, $reasons, $DB): void {
+            if ($pending[$k] === []) {
+                return;
             }
-            // Un résultat issu d'un avis de distribution n'a pas d'association (mappings_id = 0)
-            if ((int) $f['plugin_vulnwatch_mappings_id'] > 0 && (($f['mstatus'] ?? null) === 'rejected' || $f['mstatus'] === null)) {
-                $DB->update(self::T_FINDINGS, ['status' => 'rejected', 'date_eval' => $this->now,
-                    'reasons' => json_encode(['Association logiciel → produit rejetée par un administrateur'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
-            } elseif (isset($installed[$f['softwareversions_id']])) {
-                // Version toujours installée mais plus couverte par aucun critère : la source a changé
-                $DB->update(self::T_FINDINGS, ['status' => 'not_affected', 'date_eval' => $this->now,
-                    'reasons' => json_encode(['Plus aucun critère de la source ne couvre cette version (mise à jour de la source)'], JSON_UNESCAPED_UNICODE)], ['id' => $f['id']]);
+            [$status, $reason] = $reasons[$k];
+            // Une requête par lot de 1 000 (avant : une validation par ligne, des heures sur des millions de résultats)
+            $DB->update(self::T_FINDINGS, ['status' => $status, 'date_eval' => $this->now, 'eval_hash' => '',
+                'reasons' => json_encode([$reason], JSON_UNESCAPED_UNICODE)], ['id' => $pending[$k]]);
+            $this->stats['closed_findings'] = ($this->stats['closed_findings'] ?? 0) + count($pending[$k]);
+            $pending[$k] = [];
+        };
+        // Lecture par pages (l'ensemble peut compter des millions de lignes : jamais tout en mémoire)
+        $last = 0;
+        do {
+            $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.softwareversions_id', 'f.plugin_vulnwatch_mappings_id', 'f.plugin_vulnwatch_cves_id', 'm.status AS mstatus'],
+                'FROM' => self::T_FINDINGS . ' AS f',
+                'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
+                'WHERE' => ['f.id' => ['>', $last], ['NOT' => ['f.status' => ['not_affected', 'rejected']]], ['NOT' => ['f.source' => 'msrc']]],
+                'ORDER' => 'f.id', 'LIMIT' => 20000]), false);
+            $this->begin();
+            foreach ($page as $f) {
+                $last = (int) $f['id'];
+                if (isset($touched[$f['id']])) {
+                    continue;
+                }
+                if (isset($this->staleMappings[(int) $f['plugin_vulnwatch_mappings_id']])) {
+                    $k = 'stale';
+                } elseif ((int) $f['plugin_vulnwatch_mappings_id'] > 0 && (($f['mstatus'] ?? null) === 'rejected' || $f['mstatus'] === null)) {
+                    // Un résultat issu d'un avis de distribution n'a pas d'association (mappings_id = 0)
+                    $k = 'rejected';
+                } elseif (isset($this->rejectedCves[(int) $f['plugin_vulnwatch_cves_id']])) {
+                    $k = 'cve_rejected';
+                } elseif (($f['mstatus'] ?? null) === 'proposed' && Config::get('proposed_mappings_alert') !== '1') {
+                    $k = 'pending';
+                } elseif (isset($installed[$f['softwareversions_id']])) {
+                    // Version toujours installée mais plus couverte par aucun critère : la source a changé
+                    $k = 'source';
+                } else {
+                    continue; // version plus installée nulle part : le suivi par actif décide, la purge nettoie
+                }
+                $pending[$k][] = (int) $f['id'];
+                if (count($pending[$k]) >= 1000) {
+                    $flush($k);
+                }
             }
-            // Version plus installée nulle part : le résultat est conservé, le suivi par actif décide
-        }
+            foreach (array_keys($pending) as $k) {
+                $flush($k);
+            }
+            $this->commit();
+        } while (count($page) === 20000);
     }
 
     /** @param array<int, list<array<string,mixed>>> $linksByVersion */
@@ -291,11 +485,26 @@ final class Analyzer
         $seen = [];
         $findings = $DB->request(['SELECT' => ['id', 'plugin_vulnwatch_cves_id', 'softwareversions_id', 'softwares_id', 'status'], 'FROM' => self::T_FINDINGS,
             'WHERE' => ['status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['source' => 'msrc']]]);
+        $n = 0;
+        $this->begin();
         foreach ($findings as $f) {
-            foreach ($linksByVersion[$f['softwareversions_id']] ?? [] as $l) {
+            $links = $linksByVersion[$f['softwareversions_id']] ?? [];
+            if ($links === []) {
+                continue;
+            }
+            // Rattachements existants de ce résultat, en une requête
+            $existing = [];
+            foreach ($DB->request(['FROM' => self::T_ITEMS, 'WHERE' => ['plugin_vulnwatch_findings_id' => $f['id']]]) as $r) {
+                $existing[$r['itemtype'] . '|' . $r['items_id']] = $r;
+            }
+            foreach ($links as $l) {
+                if (++$n % 1000 === 0) {
+                    $this->commit();
+                    $this->begin();
+                }
                 $key = ['plugin_vulnwatch_findings_id' => $f['id'], 'itemtype' => $l['itemtype'], 'items_id' => $l['items_id']];
-                $row = $DB->request(['FROM' => self::T_ITEMS, 'WHERE' => $key])->current();
-                $data = ['entities_id' => $l['entities_id'], 'inventory_date' => $l['last_inventory_update'], 'date_last_seen' => $this->now,
+                $row = $existing[$l['itemtype'] . '|' . $l['items_id']] ?? null;
+                $data = ['entities_id' => $l['entities_id'], 'inventory_date' => $l['last_inventory_update'],
                     'plugin_vulnwatch_cves_id' => $f['plugin_vulnwatch_cves_id']];
                 if (!$row) {
                     // Même CVE déjà corrigée sur cet actif (autre version / logiciel recréé) : régression
@@ -307,11 +516,12 @@ final class Analyzer
                         $this->stats['regressions']++;
                         Logger::log(sprintf('Régression : %s #%d, CVE #%d', $l['itemtype'], $l['items_id'], $f['plugin_vulnwatch_cves_id']));
                     }
-                    $DB->insert(self::T_ITEMS, $key + $data + ['state' => 'active', 'date_first_seen' => $this->now]);
+                    $DB->insert(self::T_ITEMS, $key + $data + ['state' => 'active', 'date_first_seen' => $this->now, 'date_last_seen' => $this->now]);
                     $this->stats['attached']++;
                     $seen[(int) $DB->insertId()] = true;
                     continue;
                 }
+                $seen[(int) $row['id']] = true;
                 if ($row['state'] !== 'active') {
                     $data['state'] = 'active';
                     $data['fix_kind'] = null;
@@ -323,14 +533,19 @@ final class Analyzer
                         $this->stats['regressions']++;
                         Logger::log(sprintf('Régression : %s #%d, résultat #%d', $l['itemtype'], $l['items_id'], $f['id']));
                     }
+                } elseif ((int) $row['entities_id'] === (int) $l['entities_id'] && (string) $row['inventory_date'] === (string) $l['last_inventory_update']
+                    && (int) $row['plugin_vulnwatch_cves_id'] === (int) $f['plugin_vulnwatch_cves_id'] && $l['last_inventory_update'] !== null) {
+                    continue; // rien n'a changé : aucune écriture
                 }
+                // date_last_seen ne sert que pour un actif sans date d'inventaire : tenue à jour dans ce cas
+                $data['date_last_seen'] = $this->now;
                 $DB->update(self::T_ITEMS, $data, ['id' => $row['id']]);
-                $seen[(int) $row['id']] = true;
             }
         }
+        $this->commit();
 
         // Rattachements actifs non revus : déterminer pourquoi
-        foreach ($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.softwares_id', 'f.softwareversions_id', 'f.version_found', 'm.name_norm', 'm.manufacturer_norm'],
+        foreach ($DB->request(['SELECT' => ['i.*', 'f.status AS fstatus', 'f.softwares_id', 'f.softwareversions_id', 'f.version_found', 'f.plugin_vulnwatch_mappings_id', 'm.name_norm', 'm.manufacturer_norm', 'm.status AS mstatus'],
             'FROM' => self::T_ITEMS . ' AS i', 'INNER JOIN' => [self::T_FINDINGS . ' AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
             'LEFT JOIN' => [self::T_MAPPINGS . ' AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
             'WHERE' => ['i.state' => ['active', 'unverified'], 'NOT' => ['f.source' => 'msrc']]]) as $i) {
@@ -345,6 +560,14 @@ final class Analyzer
     /** @return array<string,mixed> */
     private function decideDisappeared(array $i): array
     {
+        if ($i['fstatus'] === 'not_affected' && isset($this->staleMappings[(int) ($i['plugin_vulnwatch_mappings_id'] ?? 0)])) {
+            $this->stats['closed']++;
+            return ['state' => 'closed', 'fix_kind' => 'mapping_stale', 'fix_detail' => 'Association logiciel → produit plus proposée par l\'analyse (nom, éditeur ou dictionnaire modifié)', 'date_fixed' => $this->now];
+        }
+        if ($i['fstatus'] === 'not_affected' && ($i['mstatus'] ?? null) === 'proposed') {
+            $this->stats['closed']++;
+            return ['state' => 'closed', 'fix_kind' => 'mapping_pending', 'fix_detail' => 'Association seulement proposée : pas d\'alerte tant qu\'elle n\'est pas validée', 'date_fixed' => $this->now];
+        }
         if ($i['fstatus'] === 'not_affected') {
             $this->stats['closed']++;
             return ['state' => 'closed', 'fix_kind' => 'source_update', 'fix_detail' => 'La source ne considère plus cette version comme affectée', 'date_fixed' => $this->now];
@@ -357,6 +580,10 @@ final class Analyzer
         if (!$asset['exists'] || $asset['deleted']) {
             $this->stats['closed']++;
             return ['state' => 'out_of_scope', 'fix_detail' => 'Actif supprimé ou mis à la corbeille', 'date_fixed' => null];
+        }
+        if (Inventory::isExcluded($asset)) {
+            $this->stats['closed']++;
+            return ['state' => 'out_of_scope', 'fix_detail' => 'Actif exclu de l\'analyse (statut GLPI exclu ou inventaire trop ancien) : voir la liste des actifs exclus', 'date_fixed' => null];
         }
         $newer = $asset['last_inventory_update'] !== null && $i['inventory_date'] !== null
             ? strtotime($asset['last_inventory_update']) > strtotime($i['inventory_date'])
@@ -428,5 +655,172 @@ final class Analyzer
             $DB->update(self::T_ITEMS, ['attest_kind' => '', 'attest_reason' => null, 'attest_users_id' => 0, 'attest_date' => null, 'attest_version' => null,
                 'attest_inventory_date' => null, 'attest_validator_id' => 0, 'attest_validation_date' => null], ['id' => $i['id']]);
         }
+    }
+
+    /** CVE KEV sans aucun critère de version, indexées par nom de produit normalisé. @return array<string, list<array<string,mixed>>> */
+    /** Critère sans plage ni version précise (« toutes versions »). */
+    public static function unbounded(array $c): bool
+    {
+        foreach (['version_start_including', 'version_start_excluding', 'version_end_including', 'version_end_excluding'] as $k) {
+            if (($c[$k] ?? null) !== null && $c[$k] !== '') {
+                return false;
+            }
+        }
+        return in_array((string) ($c['cpe_version'] ?? '*'), ['*', '-', ''], true);
+    }
+
+    /**
+     * Résultats inutiles jamais rattachés à un actif (aucun suivi, aucune alerte, aucun ticket : seuls les
+     * rattachements sont liés aux campagnes et aux acceptations de risque) :
+     * - « non affecté » ;
+     * - « non évalué » dû à l'écriture des versions par la source (années d'Office, de SQL Server…), hors CVE
+     *   exploitées (KEV) ou critiques (CVSS ≥ 9) : une ligne par CVE × version installée ;
+     * - résultats d'une version de logiciel supprimée de GLPI.
+     * Supprimés par lots de 1 000, pendant au plus $seconds secondes (0 = jusqu'au bout). Résultats Windows (msrc) exclus.
+     */
+    public static function purge(int $seconds = 600, ?callable $progress = null): int
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $start = time();
+        $total = 0;
+        $keep = [];
+        foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['OR' => ['is_kev' => 1, 'cvss_score' => ['>=', 9]]]]) as $r) {
+            $keep[(int) $r['id']] = true;
+        }
+        $last = 0;
+        do {
+            $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.status', 'f.plugin_vulnwatch_cves_id', 'v.id AS vid',
+                new \Glpi\DBAL\QueryExpression('LEFT(' . $DB->quoteName('f.reasons') . ', 48) AS ' . $DB->quoteName('r'))], 'FROM' => self::T_FINDINGS . ' AS f',
+                'LEFT JOIN' => [self::T_ITEMS . ' AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
+                    'glpi_softwareversions AS v' => ['ON' => ['v' => 'id', 'f' => 'softwareversions_id']]],
+                'WHERE' => ['f.id' => ['>', $last], 'i.id' => null, 'NOT' => ['f.source' => 'msrc']],
+                'ORDER' => 'f.id', 'LIMIT' => 20000]), false);
+            $ids = [];
+            foreach ($page as $f) {
+                $last = (int) $f['id'];
+                if ($f['status'] === 'not_affected' || $f['vid'] === null
+                    || ($f['status'] === 'not_evaluated' && !isset($keep[(int) $f['plugin_vulnwatch_cves_id']])
+                        && preg_match('/^\\["(La source désigne les versions par année|Borne de la source non comparable|Version de la source non comparable)/u', (string) $f['r']))) {
+                    $ids[] = (int) $f['id'];
+                }
+            }
+            foreach (array_chunk($ids, 1000) as $chunk) {
+                $DB->delete(self::T_FINDINGS, ['id' => $chunk]);
+            }
+            $total += count($ids);
+            if ($progress !== null) {
+                $progress($total, $last);
+            }
+        } while (count($page) === 20000 && ($seconds === 0 || time() - $start < $seconds));
+        return $total;
+    }
+
+    private const CVE_REJECTED = 1;
+    private const CVE_OLD_NOT_KEV = 2;
+    private const CVE_SEVERE = 4; // KEV ou CVSS >= 9
+
+    /**
+     * Drapeaux par CVE : rejetée ; publiée il y a plus de 2 ans et absente du catalogue KEV (une telle CVE
+     * sans aucune borne de version ne produit plus d'alerte, voir Evaluator). @return array<int,int>
+     */
+    private function cveMeta(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $out = [];
+        $old = date('Y-m-d H:i:s', strtotime('-2 years'));
+        foreach ($DB->request(['SELECT' => ['id', 'vuln_status', 'date_published', 'is_kev', 'cvss_score',
+            new \Glpi\DBAL\QueryExpression('LEFT(' . $DB->quoteName('description') . ', 16) AS ' . $DB->quoteName('description'))], 'FROM' => 'glpi_plugin_vulnwatch_cves']) as $r) {
+            $f = 0;
+            if (strcasecmp((string) $r['vuln_status'], 'Rejected') === 0 || str_starts_with(ltrim((string) $r['description']), '** REJECT **')) {
+                $f |= self::CVE_REJECTED;
+            }
+            if (!(int) $r['is_kev'] && $r['date_published'] !== null && $r['date_published'] < $old) {
+                $f |= self::CVE_OLD_NOT_KEV;
+            }
+            if ((int) $r['is_kev'] || (float) $r['cvss_score'] >= 9) {
+                $f |= self::CVE_SEVERE;
+            }
+            if ($f !== 0) {
+                $out[(int) $r['id']] = $f;
+            }
+        }
+        return $out;
+    }
+
+    private function kevHints(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $out = [];
+        foreach ($DB->request([
+            'SELECT' => ['c.id', 'c.cve_id', 'c.kev_vendor', 'c.kev_product', 'c.date_published', 'c.nvd_status', 'c.cve5_status'],
+            'FROM' => 'glpi_plugin_vulnwatch_cves AS c',
+            'LEFT JOIN' => [self::T_CRITERIA . ' AS k' => ['ON' => ['k' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
+            'WHERE' => ['c.is_kev' => 1, 'NOT' => ['c.kev_product' => null], 'k.id' => null],
+        ]) as $r) {
+            // Seulement pour une CVE récente (2 ans) que les sources ont déjà consultée sans y trouver de versions.
+            // Une vieille faille (CVE-2010-0249 sur Internet Explorer 6 à 8) sans critères chargés n'en dit rien
+            // sur la version installée aujourd'hui (IE 11) : pas de rapprochement par le nom.
+            $year = (int) substr((string) $r['cve_id'], 4, 4);
+            $published = $r['date_published'] !== null ? strtotime((string) $r['date_published']) : mktime(0, 0, 0, 1, 1, $year ?: 1999);
+            if ($published < strtotime('-2 years')) {
+                continue;
+            }
+            if (!in_array($r['nvd_status'], ['ok', 'not_found'], true) && $r['cve5_status'] !== 'ok') {
+                continue; // sources pas encore interrogées : on attend leurs plages de versions
+            }
+            $prod = Normalizer::softwareName((string) $r['kev_product']);
+            if (mb_strlen($prod) < 3) {
+                continue; // nom trop court pour être fiable
+            }
+            $out[$prod][] = $r + ['vendor_norm' => Normalizer::manufacturer((string) $r['kev_vendor']), 'product_norm' => $prod];
+        }
+        return $out;
+    }
+
+    /**
+     * Correspondance stricte : même produit (nom normalisé, ou produit CPE d'une association non rejetée)
+     * ET même éditeur. @return array<int, array<string,mixed>> par CVE
+     */
+    private function kevHintsFor(array $kevHints, string $nameNorm, string $manufNorm, array $mappings): array
+    {
+        if ($kevHints === []) {
+            return [];
+        }
+        $candidates = [$nameNorm => true];
+        $vendors = [$manufNorm => true];
+        foreach ($mappings as $m) {
+            if ($m['status'] === 'rejected') {
+                continue;
+            }
+            $candidates[Normalizer::softwareName(str_replace('_', ' ', (string) $m['product']))] = true;
+            $vendors[Normalizer::manufacturer(str_replace('_', ' ', (string) $m['vendor']))] = true;
+        }
+        $out = [];
+        foreach (array_keys($candidates) as $c) {
+            foreach ($kevHints[$c] ?? [] as $k) {
+                $vendorOk = false;
+                foreach (array_keys($vendors) as $v) {
+                    if ($v !== '' && $k['vendor_norm'] !== '' && (str_contains($v, $k['vendor_norm']) || str_contains($k['vendor_norm'], $v))) {
+                        $vendorOk = true;
+                        break;
+                    }
+                }
+                if (!$vendorOk) {
+                    continue;
+                }
+                $out[(int) $k['id']] = [
+                    'status' => 'to_check', 'confidence' => 30, 'fixed_version' => null, 'criteria_id' => 0, 'source' => 'kev_name',
+                    'rule_text' => sprintf('CISA KEV : %s %s, activement exploitée, sans plage de versions publiée', $k['kev_vendor'], $k['kev_product']),
+                    'reasons' => [
+                        'Produit reconnu par son nom et son éditeur dans le catalogue des failles exploitées (CISA KEV)',
+                        'Aucune source ne publie encore les versions concernées : peut-être concerné, à vérifier dans le bulletin de l\'éditeur',
+                    ],
+                ];
+            }
+        }
+        return $out;
     }
 }

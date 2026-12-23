@@ -14,7 +14,7 @@ final class Ui
     ];
 
     public const ITEM_STATE_LABELS = [
-        'active'       => ['Actif', 'bg-danger'],
+        'active'       => ['Ouvert', 'bg-danger'],
         'fixed'        => ['Corrigé', 'bg-success'],
         'unverified'   => ['Correction non confirmée', 'bg-warning text-dark'],
         'closed'       => ['Clos', 'bg-light text-dark'],
@@ -37,21 +37,23 @@ final class Ui
     public static function findingBadge(string $status): string
     {
         [$l, $c] = self::FINDING_LABELS[$status] ?? [$status, 'bg-secondary'];
+        $l = __($l, 'vulnwatch');
         return self::badge($l, $c);
     }
 
     public static function itemStateBadge(string $state, bool $regression = false): string
     {
         [$l, $c] = self::ITEM_STATE_LABELS[$state] ?? [$state, 'bg-secondary'];
-        return self::badge($l, $c) . ($regression ? ' ' . self::badge('Régression', 'bg-dark') : '');
+        $l = __($l, 'vulnwatch');
+        return self::badge($l, $c) . ($regression ? ' ' . self::badge(__('Régression', 'vulnwatch'), 'bg-dark') : '');
     }
 
     public static function syncBadge(string $status): string
     {
         return match ($status) {
             'ok'    => self::badge('OK', 'bg-success'),
-            'error' => self::badge('Erreur', 'bg-danger'),
-            default => self::badge('Jamais synchronisé', 'bg-secondary'),
+            'error' => self::badge(__('Erreur', 'vulnwatch'), 'bg-danger'),
+            default => self::badge(__('Jamais synchronisé', 'vulnwatch'), 'bg-secondary'),
         };
     }
 
@@ -101,10 +103,10 @@ final class Ui
     public static function staleBadge(?string $lastInventory): string
     {
         if ($lastInventory === null || $lastInventory === '') {
-            return self::badge('Jamais inventorié par agent', 'bg-warning text-dark');
+            return self::badge(__('Jamais inventorié par agent', 'vulnwatch'), 'bg-warning text-dark');
         }
         $days = (int) floor((time() - strtotime($lastInventory)) / 86400);
-        $age = $days <= 0 ? 'inventaire du jour' : sprintf('inventaire de %d j', $days);
+        $age = $days <= 0 ? 'inventaire du jour' : sprintf(__('inventaire de %d j', 'vulnwatch'), $days);
         // Au-delà du seuil, le verdict n'est qu'à confirmer : le poste a pu être mis à jour depuis
         return Inventory::isStale($lastInventory)
             ? self::badge('À confirmer : ' . $age, 'bg-warning text-dark') . "<div class='small text-muted'>" . self::e(substr($lastInventory, 0, 10)) . '</div>'
@@ -126,8 +128,8 @@ final class Ui
         }
         $s = (float) $score;
         $cls = $s >= 0.5 ? 'bg-danger text-white' : ($s >= 0.1 ? 'bg-warning text-dark' : 'bg-light text-dark border');
-        $title = sprintf('EPSS (FIRST) : %.2f %% de probabilité d\'exploitation dans les 30 jours', $s * 100)
-            . ($percentile !== null && $percentile !== '' ? sprintf(' — plus probable que %d %% des CVE', (int) floor((float) $percentile * 100)) : '');
+        $title = sprintf(__('EPSS (FIRST) : %.2f %% de probabilité d\'exploitation dans les 30 jours', 'vulnwatch'), $s * 100)
+            . ($percentile !== null && $percentile !== '' ? sprintf(__(' — plus probable que %d %% des CVE', 'vulnwatch'), (int) floor((float) $percentile * 100)) : '');
         $txt = 'EPSS ' . ($s < 0.001 ? '<0,1' : rtrim(rtrim(number_format($s * 100, 1, ',', ''), '0'), ',')) . ' %';
         return "<span class='badge " . $cls . "' title='" . self::e($title) . "'>" . self::e($txt) . '</span>';
     }
@@ -189,5 +191,14 @@ final class Ui
     public static function assetCount(array $rows): int
     {
         return count(array_unique(array_map(static fn($r) => $r['itemtype'] . '|' . $r['items_id'], $rows)));
+    }
+
+    /** Repères pour l'extraction des chaînes (libellés des constantes ci-dessus) ; jamais appelée. */
+    private static function i18nMarkers(): void
+    {
+        __('Correspondance établie', 'vulnwatch'); __('À vérifier', 'vulnwatch'); __('Non évalué', 'vulnwatch');
+        __('Non affecté', 'vulnwatch'); __('Association rejetée', 'vulnwatch');
+        __('Ouvert', 'vulnwatch'); __('Corrigé', 'vulnwatch'); __('Correction non confirmée', 'vulnwatch');
+        __('Clos', 'vulnwatch'); __('Hors périmètre', 'vulnwatch');
     }
 }

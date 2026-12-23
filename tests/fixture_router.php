@@ -13,6 +13,18 @@ switch (true) {
         $vulns = isset($ids[$i]) ? json_decode(file_get_contents("$base/nvd/{$ids[$i]}.json"), true)['vulnerabilities'] : [];
         echo json_encode(['resultsPerPage' => count($vulns), 'startIndex' => $i, 'totalResults' => count($ids), 'vulnerabilities' => $vulns]);
         break;
+    case str_starts_with($path, '/eol/'):
+        // endoflife.date : un fichier par produit, 404 sinon (comme l'API)
+        file_put_contents('/tmp/vulnwatch_eol_queries', $path . "\n", FILE_APPEND);
+        $slug = basename($path);
+        if (preg_match('/^[a-z0-9-]+$/', $slug) && is_file("$base/eol/$slug.json")) {
+            header('Content-Type: application/json');
+            readfile("$base/eol/$slug.json");
+        } else {
+            http_response_code(404);
+            echo '{"message":"not found"}';
+        }
+        break;
     case $path === '/nvd' && isset($_GET['virtualMatchString']):
         // Mode par produit : toutes les CVE de jeu de test dont un critère porte sur éditeur:produit, une par page
         file_put_contents('/tmp/vulnwatch_nvd_product_queries', $_SERVER['REQUEST_URI'] . "\n", FILE_APPEND);

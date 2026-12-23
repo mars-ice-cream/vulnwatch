@@ -75,6 +75,8 @@ return [
         `kev_date_added` date DEFAULT NULL,
         `kev_due_date` date DEFAULT NULL,
         `kev_ransomware` varchar(32) DEFAULT NULL,
+        `kev_vendor` varchar(128) DEFAULT NULL COMMENT 'vendorProject du catalogue KEV (filet de sécurité par le nom)',
+        `kev_product` varchar(128) DEFAULT NULL,
         `epss_score` decimal(6,5) DEFAULT NULL,
         `epss_percentile` decimal(6,5) DEFAULT NULL,
         `epss_date` date DEFAULT NULL,
@@ -373,6 +375,41 @@ return [
         PRIMARY KEY (`id`),
         KEY `cve` (`plugin_vulnwatch_cves_id`),
         KEY `lookup` (`family`, `base_build`, `arch`)
+    ) $opts",
+
+    // Fins de vie (endoflife.date) : cycles de vie d'une liste figée de produits
+    'glpi_plugin_vulnwatch_eolproducts' => "CREATE TABLE IF NOT EXISTS `glpi_plugin_vulnwatch_eolproducts` (
+        `id` int unsigned NOT NULL AUTO_INCREMENT,
+        `slug` varchar(64) NOT NULL,
+        `label` varchar(120) DEFAULT NULL,
+        `releases` mediumtext,
+        `status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'ok|unknown|error',
+        `error` varchar(512) DEFAULT NULL,
+        `date_fetch` timestamp NULL DEFAULT NULL,
+        PRIMARY KEY (`id`),
+        UNIQUE KEY `slug` (`slug`)
+    ) $opts",
+
+    // Actifs en fin de vie (recalculé à chaque analyse)
+    'glpi_plugin_vulnwatch_eolitems' => "CREATE TABLE IF NOT EXISTS `glpi_plugin_vulnwatch_eolitems` (
+        `id` int unsigned NOT NULL AUTO_INCREMENT,
+        `itemtype` varchar(100) NOT NULL,
+        `items_id` int unsigned NOT NULL,
+        `entities_id` int unsigned NOT NULL DEFAULT '0',
+        `kind` varchar(16) NOT NULL COMMENT 'software|os',
+        `softwareversions_id` int unsigned NOT NULL DEFAULT '0',
+        `product` varchar(120) NOT NULL,
+        `software` varchar(255) NOT NULL,
+        `version` varchar(128) NOT NULL,
+        `release_name` varchar(40) NOT NULL,
+        `release_label` varchar(80) DEFAULT NULL,
+        `is_eol` tinyint NOT NULL DEFAULT '0',
+        `eol_date` date DEFAULT NULL,
+        `latest` varchar(60) DEFAULT NULL,
+        `date_eval` timestamp NULL DEFAULT NULL,
+        PRIMARY KEY (`id`),
+        KEY `item` (`itemtype`, `items_id`),
+        KEY `entities_id` (`entities_id`)
     ) $opts",
 
     // Mode « par produit du parc » : avancement des interrogations NVD par produit

@@ -41,9 +41,9 @@ $rows = $DB->request([
 ]);
 
 echo "<div class='container-fluid'><form method='get' class='d-flex gap-2 my-2'><input class='form-control w-auto' name='q' placeholder='Logiciel' value='" . Ui::e($q) . "'>"
-    . "<label class='form-check'><input class='form-check-input' type='checkbox' name='all' value='1'" . ($all ? ' checked' : '') . "> Tous les logiciels</label><button class='btn btn-secondary'>Filtrer</button></form>";
+    . "<label class='form-check'><input class='form-check-input' type='checkbox' name='all' value='1'" . ($all ? ' checked' : '') . "> " . __('Tous les logiciels', 'vulnwatch') . "</label><button class='btn btn-secondary'>Filtrer</button></form>";
 echo "<p class='small text-muted'>" . __('Trois notions distinctes : « affectée par une CVE » (source de vulnérabilités), « sous la version cible approuvée » et « fin de support » (règles de l\'administrateur). La dernière version publiée n\'est pas forcément la version approuvée.', 'vulnwatch') . '</p>';
-echo "<table class='table table-sm table-hover'><thead><tr><th>Logiciel</th><th>Version</th><th>Entité</th><th>Machines</th><th>Affectée par une CVE</th><th>Corrigée en (source)</th><th>Sous la version cible</th><th>Fin de support</th></tr></thead><tbody>";
+echo "<table class='table table-sm table-hover'><thead><tr><th>" . __('Logiciel', 'vulnwatch') . "</th><th>" . __('Version', 'vulnwatch') . "</th><th>" . __('Entité', 'vulnwatch') . "</th><th>" . __('Machines', 'vulnwatch') . "</th><th>" . __('Affectée par une CVE', 'vulnwatch') . "</th><th>" . __('Corrigée en (source)', 'vulnwatch') . "</th><th>" . __('Sous la version cible', 'vulnwatch') . "</th><th>" . __('Fin de support', 'vulnwatch') . "</th></tr></thead><tbody>";
 $n = 0;
 foreach ($rows as $r) {
     $sv = (int) $r['sv'];
@@ -59,8 +59,8 @@ foreach ($rows as $r) {
             $cves[] = Ui::findingBadge($st) . ' ' . count($fc[$st]) . ' CVE';
         }
     }
-    $target = $t['target'] === null ? '—' : ($t['below_target'] === null ? Ui::badge('Non comparable', 'bg-secondary') : ($t['below_target'] ? Ui::badge('Oui', 'bg-warning text-dark') : Ui::badge('Non', 'bg-success'))) . ' <span class="small">cible ' . Ui::e($t['target']) . ($t['source'] ? ' — ' . Ui::e($t['source']) : '') . '</span>';
-    $eol = $t['eol'] === null ? '—' : ($t['eol'] ? Ui::badge('Oui', 'bg-danger') : Ui::badge('Non', 'bg-success')) . ' <span class="small">' . Ui::e($t['eol_text']) . '</span>';
+    $target = $t['target'] === null ? '—' : ($t['below_target'] === null ? Ui::badge(__('Non comparable', 'vulnwatch'), 'bg-secondary') : ($t['below_target'] ? Ui::badge(__('Oui', 'vulnwatch'), 'bg-warning text-dark') : Ui::badge(__('Non', 'vulnwatch'), 'bg-success'))) . ' <span class="small">cible ' . Ui::e($t['target']) . ($t['source'] ? ' — ' . Ui::e($t['source']) : '') . '</span>';
+    $eol = $t['eol'] === null ? '—' : ($t['eol'] ? Ui::badge(__('Oui', 'vulnwatch'), 'bg-danger') : Ui::badge(__('Non', 'vulnwatch'), 'bg-success')) . ' <span class="small">' . Ui::e($t['eol_text']) . '</span>';
     $machinesLink = "<a href='" . Ui::e(Menu::url('software.php', ['sv' => $sv])) . "'>" . (int) $r['machines'] . '</a>';
     echo '<tr><td>' . Ui::e($r['name']) . '</td><td><code>' . Ui::e($r['version']) . '</code></td><td>' . Ui::e(Dropdown::getDropdownName('glpi_entities', (int) $r['entities_id'])) . '</td><td>' . $machinesLink . '</td><td>'
         . ($cves === [] ? '—' : implode('<br>', $cves)) . '</td><td>' . Ui::e(implode(', ', array_keys($fc['fixed'] ?? [])) ?: '—') . '</td><td>' . $target . '</td><td>' . $eol . '</td></tr>';

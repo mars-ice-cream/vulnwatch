@@ -1,0 +1,140 @@
+{
+ "schema_version": "1.2.0",
+ "generated_at": "2026-12-20T00:00:00+00:00",
+ "result": {
+  "name": "windows",
+  "label": "Microsoft Windows",
+  "releases": [
+   {
+    "name": "11-25h2-e",
+    "label": "11 25H2 (E)",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": false,
+    "eolFrom": "2028-10-10",
+    "isMaintained": true,
+    "latest": {
+     "name": "10.0.26200",
+     "date": null
+    }
+   },
+   {
+    "name": "11-25h2-w",
+    "label": "11 25H2 (W)",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": false,
+    "eolFrom": "2027-10-12",
+    "isMaintained": true,
+    "latest": {
+     "name": "10.0.26200",
+     "date": null
+    }
+   },
+   {
+    "name": "11-24h2-e",
+    "label": "11 24H2 (E)",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": false,
+    "eolFrom": "2027-10-12",
+    "isMaintained": true,
+    "latest": {
+     "name": "10.0.26100",
+     "date": null
+    }
+   },
+   {
+    "name": "11-24h2-w",
+    "label": "11 24H2 (W)",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": true,
+    "eolFrom": "2026-10-13",
+    "isMaintained": false,
+    "latest": {
+     "name": "10.0.26100",
+     "date": null
+    }
+   },
+   {
+    "name": "11-23h2-e",
+    "label": "11 23H2 (E)",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": true,
+    "eolFrom": "2026-11-10",
+    "isMaintained": false,
+    "latest": {
+     "name": "10.0.22631",
+     "date": null
+    }
+   },
+   {
+    "name": "11-23h2-w",
+    "label": "11 23H2 (W)",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": true,
+    "eolFrom": "2025-11-11",
+    "isMaintained": false,
+    "latest": {
+     "name": "10.0.22631",
+     "date": null
+    }
+   },
+   {
+    "name": "10-22h2-e",
+    "label": "10 22H2 (E)",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": true,
+    "eolFrom": "2025-10-14",
+    "isMaintained": false,
+    "latest": {
+     "name": "10.0.19045",
+     "date": null
+    }
+   },
+   {
+    "name": "10-22h2-w",
+    "label": "10 22H2 (W)",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": true,
+    "eolFrom": "2025-10-14",
+    "isMaintained": false,
+    "latest": {
+     "name": "10.0.19045",
+     "date": null
+    }
+   },
+   {
+    "name": "10-21h2-iot-lts",
+    "label": "10 21H2 (IoT LTSC)",
+    "releaseDate": "2020-01-01",
+    "isLts": true,
+    "isEol": false,
+    "eolFrom": "2032-01-13",
+    "isMaintained": true,
+    "latest": {
+     "name": "10.0.19044",
+     "date": null
+    }
+   },
+   {
+    "name": "10-21h2-e-lts",
+    "label": "10 21H2 (LTSC)",
+    "releaseDate": "2020-01-01",
+    "isLts": true,
+    "isEol": false,
+    "eolFrom": "2027-01-12",
+    "isMaintained": true,
+    "latest": {
+     "name": "10.0.19044",
+     "date": null
+    }
+   }
+  ]
+ }
+}

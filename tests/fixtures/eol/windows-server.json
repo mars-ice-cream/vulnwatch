@@ -1,0 +1,75 @@
+{
+ "schema_version": "1.2.0",
+ "generated_at": "2026-12-20T00:00:00+00:00",
+ "result": {
+  "name": "windows-server",
+  "label": "Microsoft Windows Server",
+  "releases": [
+   {
+    "name": "2025",
+    "label": "2025 (LTSC)",
+    "releaseDate": "2020-01-01",
+    "isLts": true,
+    "isEol": false,
+    "eolFrom": "2034-10-10",
+    "isMaintained": true,
+    "latest": {
+     "name": "10.0.26100",
+     "date": null
+    }
+   },
+   {
+    "name": "2022",
+    "label": "2022 (LTSC)",
+    "releaseDate": "2020-01-01",
+    "isLts": true,
+    "isEol": false,
+    "eolFrom": "2031-10-14",
+    "isMaintained": true,
+    "latest": {
+     "name": "10.0.20348",
+     "date": null
+    }
+   },
+   {
+    "name": "2019",
+    "label": "2019 (LTSC)",
+    "releaseDate": "2020-01-01",
+    "isLts": true,
+    "isEol": false,
+    "eolFrom": "2029-01-09",
+    "isMaintained": true,
+    "latest": {
+     "name": "10.0.17763",
+     "date": null
+    }
+   },
+   {
+    "name": "2016",
+    "label": "2016 (LTSC)",
+    "releaseDate": "2020-01-01",
+    "isLts": true,
+    "isEol": false,
+    "eolFrom": "2027-01-12",
+    "isMaintained": true,
+    "latest": {
+     "name": "10.0.14393",
+     "date": null
+    }
+   },
+   {
+    "name": "2012-r2",
+    "label": "2012 R2",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": true,
+    "eolFrom": "2023-10-10",
+    "isMaintained": false,
+    "latest": {
+     "name": "6.3.9600",
+     "date": null
+    }
+   }
+  ]
+ }
+}

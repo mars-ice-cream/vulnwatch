@@ -80,6 +80,24 @@ check('Logiciel inconnu : aucun candidat', $c === []);
 $c = Mapper::candidates('php', 'the php group', $products, $known);
 check('PHP Group : auto par nom + éditeur', $c !== [] && $c[0]['status'] === 'auto', json_encode($c));
 
+// Cas relevés sur un parc réel (GLPI test, décembre 2026)
+$products2 = ['agent' => ['mcafee:agent', 'acronis:agent'], 'outlook' => ['microsoft:outlook']];
+$known2 = ['mcafee:agent' => ['agent'], 'acronis:agent' => ['agent'], 'microsoft:sharepoint_server' => ['sharepoint', 'server'],
+    'microsoft:sql_server' => ['sql', 'server'], 'microsoft:office' => ['office'], 'microsoft:access' => ['access'], 'microsoft:excel' => ['excel'],
+    'microsoft:project' => ['project'], 'adobe:acrobat' => ['acrobat'], 'adobe:acrobat_reader' => ['acrobat', 'reader']];
+$c = Mapper::candidates(Normalizer::softwareName('FusionInventory Agent 2.5.2 (x64 edition)'), Normalizer::manufacturer('FusionInventory Team'), $products2, $known2);
+check('nom amputé de l\'éditeur : pas les « agent » des autres éditeurs', $c === [], json_encode($c));
+$cand = static fn(string $n, string $m) => array_map(static fn($x) => $x['vendor'] . ':' . $x['product'],
+    Mapper::candidates(Normalizer::softwareName($n), Normalizer::manufacturer($m), [], $known2, $n));
+$c = $cand('SQL Server 2012 RS_SharePoint_SharedService', 'Microsoft Corporation');
+check('composant SQL pour SharePoint : pas SharePoint Server', !in_array('microsoft:sharepoint_server', $c, true) && in_array('microsoft:sql_server', $c, true), json_encode($c));
+check('« Global Secure Access Client » n\'est pas Microsoft Access', $cand('Global Secure Access Client', 'Microsoft Corporation') === []);
+check('pack de langue Office : aucun produit proposé', $cand('Microsoft Office Access MUI (English) 2010', 'Microsoft Corporation') === []);
+check('« Microsoft Office Excel 2010 » : Excel proposé', in_array('microsoft:excel', $cand('Microsoft Office Excel 2010', 'Microsoft Corporation'), true));
+check('projet SQL Data-Tier : pas Microsoft Project', !in_array('microsoft:project', $cand('Microsoft SQL Server 2008 R2 Data-Tier Application Project', 'Microsoft Corporation'), true));
+$c = $cand('Adobe Acrobat Reader DC', 'Adobe Inc.');
+check('produit le plus précis : Acrobat Reader, pas Acrobat', in_array('adobe:acrobat_reader', $c, true) && !in_array('adobe:acrobat', $c, true), json_encode($c));
+
 echo "Évaluation\n";
 $crit = ['vendor' => 'mozilla', 'product' => 'firefox', 'criteria' => 'cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*', 'cpe_version' => '*', 'cpe_update' => '*', 'target_sw' => '*',
     'version_start_including' => null, 'version_start_excluding' => null, 'version_end_including' => null, 'version_end_excluding' => '131.0.2', 'conditions' => null];
@@ -111,6 +129,30 @@ check('plateforme inconnue → à vérifier', $r['status'] === 'to_check');
 
 $r = Evaluator::evaluate(['target_hw' => 'x86'] + $crit, '130.0', ['status' => 'validated', 'confidence' => 100], ['arch' => 'arm64']);
 check('matériel cible non vérifiable → à vérifier', $r['status'] === 'to_check', json_encode($r));
+
+// Versions par année (NVD) face aux builds (inventaire)
+$ex = ['vendor' => 'microsoft', 'product' => 'exchange_server', 'criteria' => 'cpe:2.3:a:microsoft:exchange_server:2016:cumulative_update_23:*:*:*:*:*:*', 'cpe_version' => '2016',
+    'cpe_update' => 'cumulative_update_23', 'target_sw' => '*', 'version_start_including' => null, 'version_start_excluding' => null, 'version_end_including' => null,
+    'version_end_excluding' => null, 'conditions' => null];
+$val = ['status' => 'validated', 'confidence' => 100];
+$r = Evaluator::evaluate($ex, '15.1.2507.6', $val, ['name' => 'Microsoft Exchange Server']);
+check('Exchange 15.1 face à « 2016 » : lu comme 2016, plus jamais « non affecté » à tort', $r['status'] === 'to_check', json_encode($r));
+$r = Evaluator::evaluate($ex, '15.2.1544.4', $val, ['name' => 'Microsoft Exchange Server']);
+check('Exchange 15.2 (2019) face à « 2016 » : non affecté', $r['status'] === 'not_affected', json_encode($r));
+$r = Evaluator::evaluate($ex, '15.2.2562.17', $val, ['name' => 'Microsoft Exchange Server']);
+check('Exchange Subscription Edition : édition non déterminable → non évalué', $r['status'] === 'not_evaluated', json_encode($r));
+$sql = ['product' => 'sql_server', 'cpe_version' => '2016', 'cpe_update' => '*', 'criteria' => 'cpe:2.3:a:microsoft:sql_server:2016:*:*:*:*:*:*:*'] + $ex;
+$r = Evaluator::evaluate($sql, '13.0.5026.0', $val, ['name' => 'SQL Server 2016 Standard Edition Database Engine Services']);
+check('SQL Server 2016 (13.0) : affecté', $r['status'] === 'established', json_encode($r));
+$r = Evaluator::evaluate($sql, '15.0.2000.5', $val, ['name' => 'SQL Server 2019 Database Engine Services']);
+check('SQL Server 2019 face à « 2016 » : non affecté', $r['status'] === 'not_affected', json_encode($r));
+$r = Evaluator::evaluate($sql, '10.50.6000.34', $val, ['name' => 'Microsoft SQL Server 2008 R2']);
+check('SQL Server 2008 R2 lu comme 2008_r2', str_contains(implode(' ', $r['reasons']), '2008_r2') && $r['status'] === 'not_affected', json_encode($r));
+$lv = ['vendor' => 'ni', 'product' => 'labview', 'cpe_version' => '*', 'version_end_including' => '2012', 'cpe_update' => '*', 'criteria' => 'cpe:2.3:a:ni:labview:*:*:*:*:*:*:*:*'] + $ex;
+$r = Evaluator::evaluate($lv, '21.0.1', $val, ['name' => 'NI LabVIEW Runtime 2021 SP1 f2']);
+check('LabVIEW 2021 face à « ≤ 2012 » : non affecté (plus de faux positif)', $r['status'] === 'not_affected', json_encode($r));
+$r = Evaluator::evaluate(['product' => 'unknown_suite'] + $sql, '13.0.1', $val, ['name' => 'Suite sans annee']);
+check('année inconnue et build sans table : non évalué', $r['status'] === 'not_evaluated', json_encode($r));
 
 echo "NVD : critères et conditions\n";
 $nvd = json_decode(file_get_contents(__DIR__ . '/fixtures/nvd/CVE-2024-4577.json'), true)['vulnerabilities'][0]['cve'];
@@ -233,6 +275,19 @@ foreach (['KB5048685' => 'Correctif', 'Microsoft Visual C++ 2015-2022 Redistribu
     check("connu sans données : $name", $r !== null && str_contains($r, $word), (string) $r . ' / ' . Normalizer::softwareName($name));
 }
 check('Firefox n\'est pas « sans données »', Dictionary::knownWithoutData('mozilla firefox') === null);
+// Applications et composants intégrés à Windows (noms relevés sur un parc réel, anglais et localisés)
+foreach (['MicrosoftWindows.Client.CoreAI', 'WindowsAppRuntime.1.7', 'Microsoft.UI.Xaml.2.8', 'Microsoft WindowsCalculator', 'Xbox Game UI',
+    'Paramètres', 'Explorateur de fichiers', 'Écran de verrouillage par défaut de Windows', 'Windows Defender SmartScreen',
+    'Module d\'expérience locale français (France)', 'mstsc-4b0a31aa-df6a-4307-9b47-d5cc50009643',
+    'EPSON ET-3700 Series Printer Uninstall', 'Désinstallation de l\'imprimante EPSON SC-P7500 Series', 'Nero BurnRights 10 Help'] as $name) {
+    check("intégré à Windows ou sans données : $name", Dictionary::knownWithoutData(Normalizer::softwareName($name)) !== null, Normalizer::softwareName($name));
+}
+// … sans masquer les applications du Store qui ont leurs propres CVE
+foreach (['Microsoft HEVCVideoExtension', 'Raw Image Extension', 'Microsoft WindowsTerminal', 'Terminal Windows', 'Snipping Tool', 'Paint 3D',
+    'Microsoft Microsoft3DViewer', 'Microsoft MSPaint', 'App Installer', 'Microsoft DesktopAppInstaller', 'Microsoft Photos', 'Microsoft WindowsNotepad',
+    'Microsoft WebMediaExtensions', 'Microsoft ScreenSketch', 'Power Automate', 'Skype', 'OneDrive', 'Notepad++'] as $name) {
+    check("garde ses CVE : $name", Dictionary::knownWithoutData(Normalizer::softwareName($name)) === null, Normalizer::softwareName($name));
+}
 
 
 echo "\nWindows (bulletins Microsoft)\n";
@@ -306,6 +361,68 @@ $g = \GlpiPlugin\Vulnwatch\Ui::groupByAsset([
 ]);
 check('regroupement par actif : lignes d\'un même actif contiguës, actif le plus prioritaire d\'abord', array_column($g, 'id') === ['b1', 'b2', 'a1', 'a2'], json_encode(array_column($g, 'id')));
 check('nombre d\'actifs distincts', \GlpiPlugin\Vulnwatch\Ui::assetCount($g) === 2);
+
+// Échappement CPE pour les requêtes NVD par produit
+check('CPE : « & » échappé, le reste inchangé', \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('driver_&_support_assistant') === 'driver_\&_support_assistant'
+    && \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('7-zip') === '7-zip' && \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('node.js') === 'node.js',
+    \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::cpeEscape('driver_&_support_assistant'));
+
+// Fins de vie : choix de la version de Windows dans les données endoflife.date
+$eolRel = static function (string $slug): array {
+    return \GlpiPlugin\Vulnwatch\Eol::parseProduct(file_get_contents(__DIR__ . '/fixtures/eol/' . $slug . '.json'))['releases'];
+};
+$wr = \GlpiPlugin\Vulnwatch\Eol::windowsRelease($eolRel('windows'), 'client', '19044', 'Windows 10 Entreprise LTSC 2021');
+check('LTSC Entreprise 21H2 : branche -e-lts, pas IoT', ($wr['name'] ?? '') === '10-21h2-e-lts', json_encode($wr));
+$wr = \GlpiPlugin\Vulnwatch\Eol::windowsRelease($eolRel('windows'), 'client', '19044', 'Windows 10 IoT Entreprise LTSC 2021');
+check('LTSC IoT 21H2 : branche -iot-lts', ($wr['name'] ?? '') === '10-21h2-iot-lts', json_encode($wr));
+$wr = \GlpiPlugin\Vulnwatch\Eol::windowsRelease($eolRel('windows-server'), 'server', '9600', 'Microsoft Windows Server 2012 R2 Standard');
+check('Windows Server 2012 R2 (build 6.3.9600) reconnu', ($wr['name'] ?? '') === '2012-r2', json_encode($wr));
+$wr = \GlpiPlugin\Vulnwatch\Eol::windowsRelease($eolRel('windows-server'), 'server', '20348', 'Microsoft Windows Server 2022 Standard');
+check('Windows Server 2022 toujours reconnu', ($wr['name'] ?? '') === '2022', json_encode($wr));
+
+// Rattachement d'un paquet binaire à un paquet source par le début du nom
+$pa = [\GlpiPlugin\Vulnwatch\Matching\Distro::class, 'prefixAllowed'];
+check('nom : openssh-server → openssh autorisé', $pa('openssh-server', 'openssh'));
+check('nom : linux-base → linux (noyau) refusé', !$pa('linux-base', 'linux') && !$pa('linux-firmware', 'linux'));
+check('nom : linux-image-6.8.0-45-generic → linux autorisé', $pa('linux-image-6.8.0-45-generic', 'linux'));
+check('nom : libyaml-tiny-perl → libyaml refusé (module Perl)', !$pa('libyaml-tiny-perl', 'libyaml'));
+check('critère sans version ni plage = « toutes versions »', \GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '*'])
+    && \GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '-']) && !\GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '*', 'version_end_excluding' => '2.0'])
+    && !\GlpiPlugin\Vulnwatch\Matching\Analyzer::unbounded(['cpe_version' => '2000']));
+
+// Version réelle des runtimes .NET (l'inventaire remonte la version du paquet WiX)
+$ev = [\GlpiPlugin\Vulnwatch\Inventory::class, 'effectiveVersion'];
+check('.NET Runtime 8.0.34 inventorié 64.136.61665 → 8.0.34', $ev('Microsoft .NET Runtime - 8.0.34 (x64)', '64.136.61665') === '8.0.34');
+check('Desktop Runtime 10.0.16 inventorié 80.64.63230 → 10.0.16', $ev('Microsoft Windows Desktop Runtime - 10.0.16 (x64)', '80.64.63230') === '10.0.16');
+check('ASP.NET Core 8.0.11.24521 : gardée (même majeure)', $ev('Microsoft ASP.NET Core 8.0.11 - Shared Framework (x64)', '8.0.11.24521') === '8.0.11.24521');
+check('Desktop Runtime 10.0.14.50000 : gardée', $ev('Microsoft Windows Desktop Runtime - 10.0.14 (x64)', '10.0.14.50000') === '10.0.14.50000');
+check('Firefox : jamais touché', $ev('Mozilla Firefox 128.0 (x64 fr)', '128.0') === '128.0');
+// Conditions « système » de la NVD vérifiées par l'OS inventorié
+$cn = ['vendor' => 'microsoft', 'product' => '.net', 'criteria' => 'cpe:2.3:a:microsoft:.net:*:*:*:*:*:*:*:*', 'cpe_version' => '*', 'cpe_update' => '*', 'target_sw' => '*',
+    'version_start_including' => '8.0', 'version_start_excluding' => null, 'version_end_including' => null, 'version_end_excluding' => '8.0.20', 'conditions' => "avec l'un de : apple:macos | linux:linux_kernel"];
+$val = ['status' => 'validated', 'confidence' => 100];
+$r = Evaluator::evaluate($cn, '8.0.10', $val, ['os_families' => ['windows']]);
+check('CVE macOS/Linux seulement, poste Windows → non affecté', $r['status'] === 'not_affected', json_encode($r));
+$r = Evaluator::evaluate(['conditions' => "avec l'un de : microsoft:windows | apple:macos"] + $cn, '8.0.10', $val, ['os_families' => ['windows']]);
+check('condition Windows sur un poste Windows → établi, plus « non vérifiable »', $r['status'] === 'established', json_encode($r));
+$r = Evaluator::evaluate(['conditions' => "avec l'un de : microsoft:visual_studio_2022"] + $cn, '8.0.10', $val, ['os_families' => ['windows']]);
+check('condition sur un autre logiciel (Visual Studio) → à vérifier', $r['status'] === 'to_check', json_encode($r));
+$r = Evaluator::evaluate(['target_sw' => 'android', 'conditions' => null] + $cn, '8.0.10', $val, ['os_families' => ['windows']]);
+check('Outlook pour Android face à un poste Windows → non affecté', $r['status'] === 'not_affected', json_encode($r));
+
+// Dictionnaire 2026.12.3 : logiciels très répandus non reconnus sur un parc réel
+$m = Dictionary::match(Normalizer::softwareName('CrowdStrike Windows Sensor'), Normalizer::manufacturer('CrowdStrike, Inc.'));
+check('CrowdStrike Windows Sensor → crowdstrike:falcon', ($m['vendor'] ?? '') . ':' . ($m['product'] ?? '') === 'crowdstrike:falcon', json_encode($m));
+$m = Dictionary::match(Normalizer::softwareName('Microsoft Intune Management Extension'), Normalizer::manufacturer('Microsoft Corporation'));
+check('Intune Management Extension → microsoft:intune_management_extension', ($m['product'] ?? '') === 'intune_management_extension', json_encode($m));
+$m = Dictionary::match(Normalizer::softwareName('OneDrive'), Normalizer::manufacturer('Microsoft Corporation'));
+check('OneDrive → microsoft:onedrive', ($m['product'] ?? '') === 'onedrive', json_encode($m));
+foreach (['Internet Explorer', 'Internet Explorer (64bit)', 'CrowdStrike Sensor Platform', 'CrowdStrike Device Control', 'CrowdStrike Firmware Analysis', 'Adobe Refresh Manager',
+    'Microsoft .NET Host FX Resolver (x64)', 'Microsoft .NET Host (x64)', 'FusionInventory Agent 2.5.2 (x64 edition)', 'Microsoft Teams Meeting Add-in for Microsoft Office',
+    'Office 16 Click-to-Run Extensibility Component'] as $name) {
+    check("sans données propres : $name", Dictionary::knownWithoutData(Normalizer::softwareName($name)) !== null, Normalizer::softwareName($name));
+}
+check('CrowdStrike Windows Sensor garde ses CVE', Dictionary::knownWithoutData(Normalizer::softwareName('CrowdStrike Windows Sensor')) === null);
 
 echo "\n$pass réussis, $fail échecs\n";
 exit($fail === 0 ? 0 : 1);

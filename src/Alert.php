@@ -29,6 +29,17 @@ final class Alert extends Compat\PluginRightDbtm
         'exception_expired' => 'Acceptation de risque échue',
     ];
 
+    /** Libellés traduits des événements (EVENTS reste en français : une constante ne peut pas appeler __()). */
+    public static function events(): array
+    {
+        return [
+            'new_p1'            => __('Nouvelle vulnérabilité P1', 'vulnwatch'),
+            'kev_added'         => __('CVE du parc entrée au catalogue KEV', 'vulnwatch'),
+            'regression'        => __('Régression : version vulnérable réapparue', 'vulnwatch'),
+            'exception_expired' => __('Acceptation de risque échue', 'vulnwatch'),
+        ];
+    }
+
     public static function getTypeName($nb = 0)
     {
         return _n('Alerte VulnWatch', 'Alertes VulnWatch', $nb, 'vulnwatch');
@@ -118,10 +129,12 @@ final class Alert extends Compat\PluginRightDbtm
                 $n['new_p1']++;
             }
             if ($r['is_regression']
-                && self::record('regression', (int) $r['entities_id'], 'reg|' . $r['id'] . '|' . ($r['date_regression'] ?? $r['date_first_seen'] ?? ''), $data + ['summary' => 'version vulnérable réapparue après correction'], $silent)) {
+                && self::record('regression', (int) $r['entities_id'], 'reg|' . $r['id'] . '|' . ($r['date_regression'] ?? $r['date_first_seen'] ?? ''), $data + ['summary' => __('version vulnérable réapparue après correction', 'vulnwatch')], $silent)) {
                 $n['regression']++;
             }
-            if ($r['is_kev'] && !$r['kev_alerted']) {
+            // Notification KEV : seulement quand la vulnérabilité est établie sur l'actif. Un « à vérifier »
+            // (rapprochement incertain) ne doit pas déclencher d'envoi en masse.
+            if ($r['is_kev'] && !$r['kev_alerted'] && $r['fstatus'] === 'established') {
                 $kevCves[(int) $r['plugin_vulnwatch_cves_id']] = true;
                 if (self::record('kev_added', (int) $r['entities_id'], 'kev|' . $r['plugin_vulnwatch_cves_id'] . '|' . $r['id'],
                     $data + ['summary' => 'exploitation active confirmée par la CISA' . ($r['kev_due_date'] ? ' (échéance fédérale ' . $r['kev_due_date'] . ')' : '')], $silent)) {
@@ -178,13 +191,13 @@ final class Alert extends Compat\PluginRightDbtm
         }
         $now = date('Y-m-d H:i:s');
         $DB->insert('glpi_notificationtemplates', ['name' => 'VulnWatch – alertes', 'itemtype' => self::class, 'date_creation' => $now, 'date_mod' => $now,
-            'comment' => 'Modèle créé par le plugin VulnWatch']);
+            'comment' => __('Modèle créé par le plugin VulnWatch', 'vulnwatch')]);
         $templateId = (int) $DB->insertId();
         $html = '<p>##vulnwatch.intro##</p>'
             . '<table border="1" cellpadding="4" style="border-collapse:collapse">'
-            . '<tr><th>Priorité</th><th>CVE</th><th>Actif</th><th>Logiciel</th><th>Détail</th></tr>'
+            . '<tr><th>' . __('Priorité', 'vulnwatch') . '</th><th>CVE</th><th>' . __('Actif', 'vulnwatch') . '</th><th>' . __('Logiciel', 'vulnwatch') . '</th><th>' . __('Détail', 'vulnwatch') . '</th></tr>'
             . '##FOREACHalerts##<tr><td>##alert.priority##</td><td><a href="##alert.cveurl##">##alert.cve##</a></td><td>##alert.asset##</td><td>##alert.software##</td><td>##alert.summary##</td></tr>##ENDFOREACHalerts##'
-            . '</table><p><a href="##vulnwatch.url##">Ouvrir VulnWatch</a> — entité ##vulnwatch.entity##</p>';
+            . '</table><p><a href="##vulnwatch.url##">' . __('Ouvrir VulnWatch', 'vulnwatch') . '</a> ' . __('— entité ##vulnwatch.entity##', 'vulnwatch') . '</p>';
         $text = "##vulnwatch.intro##\n\n##FOREACHalerts##- [##alert.priority##] ##alert.cve## — ##alert.asset## — ##alert.software## — ##alert.summary##\n##ENDFOREACHalerts##\n##vulnwatch.url##";
         $DB->insert('glpi_notificationtemplatetranslations', ['notificationtemplates_id' => $templateId, 'language' => '',
             'subject' => '[VulnWatch] ##vulnwatch.title## (##vulnwatch.count##) – ##vulnwatch.entity##', 'content_text' => $text, 'content_html' => $html]);
@@ -193,10 +206,10 @@ final class Alert extends Compat\PluginRightDbtm
         // et les profils qui administrent VulnWatch (utile pour les notifications dans GLPI)
         $profiles = array_column(iterator_to_array($DB->request(['SELECT' => 'profiles_id', 'FROM' => 'glpi_profilerights',
             'WHERE' => ['name' => 'plugin_vulnwatch_config', 'rights' => ['&', UPDATE]]]), false), 'profiles_id');
-        foreach (self::EVENTS as $event => $label) {
+        foreach (self::events() as $event => $label) {
             $DB->insert('glpi_notifications', ['name' => 'VulnWatch : ' . $label, 'entities_id' => 0, 'itemtype' => self::class, 'event' => $event,
                 'is_recursive' => 1, 'is_active' => 1, 'date_creation' => $now, 'date_mod' => $now,
-                'comment' => 'Créée par VulnWatch. Destinataires et modes modifiables dans Configuration > Notifications.']);
+                'comment' => __('Créée par VulnWatch. Destinataires et modes modifiables dans Configuration > Notifications.', 'vulnwatch')]);
             $nid = (int) $DB->insertId();
             foreach ([Notification_NotificationTemplate::MODE_MAIL, Notification_NotificationTemplate::MODE_AJAX] as $mode) {
                 $DB->insert('glpi_notifications_notificationtemplates', ['notifications_id' => $nid, 'mode' => $mode, 'notificationtemplates_id' => $templateId]);

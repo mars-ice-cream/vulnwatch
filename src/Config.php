@@ -23,10 +23,28 @@ final class Config
         'nvd_incr_index'       => '0',
         'kev_enabled'          => '1',
         'kev_track_all'        => '0',
+        'eol_enabled'          => '1',
+        'eol_url'              => 'https://endoflife.date/api/v1/products',
         'nvd_product_scan'     => '0',  // option : toutes les CVE des produits reconnus dans le parc (envoie éditeur:produit à la NVD)
         'nvd_product_refresh_days' => '7',
+        'nvd_product_source'   => 'dictionary', // dictionary : catalogue figé du plugin (ne révèle rien du parc) | inventory : produits reconnus dans le parc
         'kev_url'              => 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
         'kev_last_sync'        => '',
+        'analyze_last_run'     => '',   // date de la dernière analyse (affichée « évalué le »)
+        'run_request_collect'  => '',   // demande manuelle (bouton), prise par vulnwatchVerify
+        'run_request_analyze'  => '',
+        'run_request_maintenance' => '',
+        'proposed_mappings_alert' => '0',   // une association seulement « proposée » produit-elle des alertes « à vérifier » ?
+        'exclude_stale_days'      => '0',   // actifs sans inventaire par agent depuis N jours exclus de l'analyse (0 = jamais)
+        'exclude_states'          => '',    // statuts GLPI exclus (ids séparés par des virgules : archivé, rebut, stock…)
+        // Entretien de la base (action vulnwatchMaintenance, chaque semaine la nuit)
+        'retention_history_months'   => '13',  // historique clos des actifs (corrigé, désinstallé…) ; 13 mois = statistiques sur 12 mois justes
+        'retention_alerts_months'    => '6',   // alertes déjà envoyées, rattachement plus actif
+        'retention_bulletins_months' => '12',  // bulletins de veille traités
+        'retention_logs_months'      => '36',  // journal des décisions
+        'maintenance_optimize'       => '1',   // reconstruire les tables pour rendre la place disque
+        'maintenance_last_run'       => '',
+        'maintenance_last_stats'     => '',
         'kev_last_error'       => '',
         // EPSS (FIRST) : probabilité d'exploitation à 30 jours, par lot de 100 CVE (identifiants seulement)
         'epss_enabled'         => '1',

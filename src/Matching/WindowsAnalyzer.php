@@ -179,7 +179,9 @@ final class WindowsAnalyzer
         $where = ['plugin_vulnwatch_cves_id' => $cvePk, 'softwareversions_id' => 0, 'os_key' => mb_substr($osKey, 0, 128)];
         $row = $DB->request(['SELECT' => ['id', 'eval_hash'], 'FROM' => self::T_FINDINGS, 'WHERE' => $where])->current();
         if ($row) {
-            $DB->update(self::T_FINDINGS, $row['eval_hash'] !== $fields['eval_hash'] ? $fields : ['date_eval' => $this->now], ['id' => $row['id']]);
+            if ($row['eval_hash'] !== $fields['eval_hash']) {
+                $DB->update(self::T_FINDINGS, $fields, ['id' => $row['id']]); // inchangé : aucune écriture
+            }
             return (int) $row['id'];
         }
         $DB->insert(self::T_FINDINGS, $fields + $where + ['date_first_seen' => $this->now]);
@@ -209,6 +211,9 @@ final class WindowsAnalyzer
                 $data += ['is_regression' => 1, 'date_regression' => $this->now];
                 $this->stats['regressions']++;
             }
+        } elseif ((int) $row['entities_id'] === (int) $a['entities_id'] && (string) $row['inventory_date'] === (string) $a['last_inventory_update']
+            && (int) $row['plugin_vulnwatch_cves_id'] === $cvePk && $a['last_inventory_update'] !== null) {
+            return (int) $row['id']; // rien n'a changé : aucune écriture
         }
         $DB->update(self::T_ITEMS, $data, ['id' => $row['id']]);
         return (int) $row['id'];
@@ -231,6 +236,10 @@ final class WindowsAnalyzer
             $asset = Inventory::assetState($i['itemtype'], (int) $i['items_id']);
             if (!$asset['exists'] || $asset['deleted']) {
                 $DB->update(self::T_ITEMS, ['state' => 'out_of_scope', 'fix_detail' => 'Actif supprimé ou mis à la corbeille'], ['id' => $i['id']]);
+                continue;
+            }
+            if (Inventory::isExcluded($asset)) {
+                $DB->update(self::T_ITEMS, ['state' => 'out_of_scope', 'fix_detail' => 'Actif exclu de l\'analyse (statut GLPI exclu ou inventaire trop ancien) : voir la liste des actifs exclus'], ['id' => $i['id']]);
                 continue;
             }
             // Même CVE toujours ouverte sur l'actif par un autre résultat (build désormais connu) : suivi repris

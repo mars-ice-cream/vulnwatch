@@ -17,7 +17,7 @@ final class Mapper
      * @param array<string, list<string>> $productsByToken  « firefox » → ["mozilla:firefox", …]
      * @return list<array{vendor:string,product:string,status:string,confidence:int,reason:string}>
      */
-    public static function candidates(string $nameNorm, string $manufNorm, array $productsByToken, array $knownProducts): array
+    public static function candidates(string $nameNorm, string $manufNorm, array $productsByToken, array $knownProducts, string $rawName = ''): array
     {
         if ($nameNorm === '') {
             return [];
@@ -41,8 +41,10 @@ final class Mapper
         $manufTokens = Normalizer::tokens($manufNorm);
         $tryNames = array_values(array_unique([$nameNorm, $dashless]));
         // « mozilla firefox » (éditeur « mozilla » ou vide) → produit « firefox » ; l'éditeur est vérifié ensuite
+        $stripped = null;
         if (count($nameTokens) > 1 && ($manufTokens === [] || $nameTokens[0] === $manufTokens[0])) {
-            $tryNames[] = implode(' ', array_slice($nameTokens, 1));
+            $stripped = implode(' ', array_slice($nameTokens, 1));
+            $tryNames[] = $stripped;
         }
 
         foreach ($tryNames as $candidateName) {
@@ -50,6 +52,10 @@ final class Mapper
                 [$vendor, $product] = explode(':', $vp, 2);
                 if (self::vendorMatches($vendor, $manufTokens, $nameTokens)) {
                     $add($vendor, $product, 'auto', 85, 'Nom et éditeur concordants avec le produit CPE');
+                } elseif ($candidateName === $stripped && !in_array($stripped, [$nameNorm, $dashless], true)) {
+                    // Nom amputé de l'éditeur (« fusioninventory agent » → « agent ») : seul le même éditeur compte,
+                    // sinon tous les produits « agent » de la NVD seraient proposés
+                    continue;
                 } else {
                     $add($vendor, $product, 'proposed', 50, $manufNorm === ''
                         ? 'Nom identique au produit CPE, éditeur absent de l\'inventaire'
@@ -58,14 +64,46 @@ final class Mapper
             }
         }
 
-        // Inclusion : tous les jetons du produit présents dans le nom, éditeur concordant
-        foreach ($knownProducts as $vp => $productTokens) {
-            [$vendor, $product] = explode(':', $vp, 2);
-            if (isset($out[$vp]) || count($productTokens) === 0) {
-                continue;
+        // Inclusion : les jetons du produit, consécutifs et dans l'ordre, dans le nom ; éditeur concordant.
+        // Pas pour un composant (pack de langue, pilote, SDK, module complémentaire…) : ce n'est pas le produit.
+        $included = [];
+        // le nom brut compte aussi : la normalisation retire « MUI », marque des packs de langue d'Office
+        $rawTokens = preg_split('/[^a-z0-9+\-]+/', mb_strtolower($rawName)) ?: [];
+        if (!self::looksLikeComponent(array_merge($nameTokens, $rawTokens))) {
+            $dashTokens = Normalizer::tokens($dashless);
+            foreach ($knownProducts as $vp => $productTokens) {
+                [$vendor, $product] = explode(':', $vp, 2);
+                if (isset($out[$vp]) || count($productTokens) === 0 || !(count($productTokens) >= 2 || strlen($productTokens[0]) >= 5)) {
+                    continue;
+                }
+                $pos = self::findSequence($nameTokens, $productTokens);
+                if ($pos === null) {
+                    $pos = self::findSequence($dashTokens, $productTokens);
+                }
+                if ($pos === null || !self::vendorMatches($vendor, $manufTokens, $nameTokens)) {
+                    continue;
+                }
+                // Produit d'un seul mot (« access », « project ») : en tête du nom, après l'éditeur ou après un autre
+                // produit du même éditeur (« microsoft office excel »), jamais au milieu (« global secure access client »)
+                if (count($productTokens) === 1 && $pos > 0) {
+                    $vTokens = Normalizer::tokens(str_replace('-', ' ', Normalizer::cpeToken($vendor)));
+                    $before = array_slice($nameTokens, 0, $pos);
+                    $ok = array_diff($before, $vTokens, $manufTokens, self::vendorWords($vendor, $knownProducts)) === [];
+                    if (!$ok) {
+                        continue;
+                    }
+                }
+                $included[$vp] = $productTokens;
             }
-            if (count(array_diff($productTokens, array_merge($nameTokens, Normalizer::tokens($dashless)))) === 0 && self::vendorMatches($vendor, $manufTokens, $nameTokens)
-                && (count($productTokens) >= 2 || strlen($productTokens[0]) >= 5)) {
+            // Garder le produit le plus précis : « sql server » plutôt que « server », « acrobat reader » plutôt que « acrobat »
+            foreach ($included as $vp => $toks) {
+                [$vendor] = explode(':', $vp, 2);
+                foreach ($included as $vp2 => $toks2) {
+                    if ($vp2 !== $vp && str_starts_with($vp2, $vendor . ':') && count($toks2) > count($toks) && array_diff($toks, $toks2) === []) {
+                        continue 2;
+                    }
+                }
+                [, $product] = explode(':', $vp, 2);
                 $add($vendor, $product, 'proposed', 60, 'Produit CPE inclus dans le nom du logiciel, éditeur concordant');
             }
         }
@@ -87,6 +125,46 @@ final class Mapper
     }
 
     /** @param list<string> $manufTokens */
+    /** Mots marquant un composant plutôt que le produit lui-même. */
+    private const COMPONENT_WORDS = ['mui', 'language', 'langpack', 'localization', 'proofing', 'proof', 'korrekturhilfen', 'sdk', 'addin', 'add-in',
+        'plug-in', 'plugin', 'interop', 'component', 'components', 'metadata', 'redistributable', 'driver', 'drivers', 'prerequisites',
+        'bootstrapper', 'intellisense', 'documentation', 'help', 'samples', 'clr', 'writer', 'connector', 'odbc', 'oledb', 'font', 'fonts',
+        'dictionaries', 'spelling', 'linguistique', 'idioma', 'sprachpaket', 'taalpakket'];
+
+    /** @param list<string> $tokens */
+    private static function looksLikeComponent(array $tokens): bool
+    {
+        return array_intersect($tokens, self::COMPONENT_WORDS) !== [];
+    }
+
+    /** Position de $needle (suite de jetons consécutifs) dans $hay, ou null. @param list<string> $hay @param list<string> $needle */
+    private static function findSequence(array $hay, array $needle): ?int
+    {
+        $n = count($needle);
+        for ($i = 0, $max = count($hay) - $n; $i <= $max; $i++) {
+            if (array_slice($hay, $i, $n) === $needle) {
+                return $i;
+            }
+        }
+        return null;
+    }
+
+    /** Mots des produits d'un seul mot d'un éditeur (« office », « excel »…), calculés une fois. @return list<string> */
+    private static function vendorWords(string $vendor, array $knownProducts): array
+    {
+        static $cache = [];
+        $key = $vendor . '|' . count($knownProducts);
+        if (!isset($cache[$key])) {
+            $cache[$key] = [];
+            foreach ($knownProducts as $vp => $toks) {
+                if (count($toks) === 1 && str_starts_with($vp, $vendor . ':')) {
+                    $cache[$key][] = $toks[0];
+                }
+            }
+        }
+        return $cache[$key];
+    }
+
     private static function vendorMatches(string $vendor, array $manufTokens, array $nameTokens): bool
     {
         $v = Normalizer::cpeToken($vendor);

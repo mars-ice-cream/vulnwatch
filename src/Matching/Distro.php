@@ -47,6 +47,26 @@ final class Distro
      * Paquets source candidats pour un paquet binaire inventorié (« openssh-server » → « openssh »).
      * @return list<string>
      */
+    /**
+     * Un paquet binaire peut être rattaché à un paquet source plus court que son nom (openssh-server → openssh),
+     * sauf vers des sources trop génériques : « linux » (le noyau) seulement pour linux-image-*, linux-modules-*…,
+     * jamais pour linux-base ou linux-firmware ; ni « lib », « python3 », « perl »…
+     */
+    public static function prefixAllowed(string $binary, string $source): bool
+    {
+        if (in_array($source, ['lib', 'python', 'python3', 'perl', 'ruby', 'node', 'golang', 'gir1.2', 'fonts', 'xserver', 'x11'], true)) {
+            return false;
+        }
+        // Modules Perl (libyaml-tiny-perl) : leur source porte le nom complet, jamais celui d'une bibliothèque C
+        if (str_ends_with($binary, '-perl')) {
+            return false;
+        }
+        if ($source === 'linux') {
+            return (bool) preg_match('/^linux-(image|modules|headers|tools|kbuild|buildinfo|cloud-tools)-/', $binary);
+        }
+        return true;
+    }
+
     public static function sourceCandidates(string $binary): array
     {
         $binary = strtolower(trim($binary));

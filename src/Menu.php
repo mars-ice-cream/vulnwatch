@@ -60,6 +60,7 @@ final class Menu extends Compat\PluginRightItem
             'cve'       => [__('Par CVE', 'vulnwatch'), 'cve.php', 'ti ti-bug'],
             'software'  => [__('Par logiciel', 'vulnwatch'), 'software.php', 'ti ti-apps'],
             'review'    => [__('Veille à vérifier', 'vulnwatch'), 'review.php', 'ti ti-eye-check'],
+            'eol'       => [__('Fins de vie', 'vulnwatch'), 'eol.php', 'ti ti-hourglass-empty'],
             'exception' => [__('Risques acceptés', 'vulnwatch'), 'exception.php', 'ti ti-shield-check'],
             'stats'     => [__('Indicateurs', 'vulnwatch'), 'stats.php', 'ti ti-chart-line'],
         ];

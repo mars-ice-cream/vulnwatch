@@ -16,7 +16,7 @@ use GlpiPlugin\Vulnwatch\Menu;
 use GlpiPlugin\Vulnwatch\Profile as VulnwatchProfile;
 use GlpiPlugin\Vulnwatch\TicketTab;
 
-define('PLUGIN_VULNWATCH_VERSION', '1.4.0');
+define('PLUGIN_VULNWATCH_VERSION', '1.5.0');
 // Testé sur GLPI 11.0.14 et 12.0.3 (classes de base par version dans compat/).
 define('PLUGIN_VULNWATCH_MIN_GLPI', '11.0.0');
 define('PLUGIN_VULNWATCH_MAX_GLPI', '12.99.99');

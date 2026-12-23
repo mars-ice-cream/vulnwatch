@@ -16,16 +16,16 @@ $feedScope = getEntitiesRestrictCriteria('fe', '', '', true);
 
 $id = (int) ($_GET['id'] ?? 0);
 if ($id > 0 && ($cve = Cve::getById($id))) {
-    echo "<div class='container-fluid'><h2>" . Ui::e($cve['cve_id']) . ' ' . ($cve['is_kev'] ? Ui::badge('Exploitation connue (CISA KEV)', 'bg-dark') : '') . '</h2>';
+    echo "<div class='container-fluid'><h2>" . Ui::e($cve['cve_id']) . ' ' . ($cve['is_kev'] ? Ui::badge(__('Exploitation connue (CISA KEV)', 'vulnwatch'), 'bg-dark') : '') . '</h2>';
     echo '<p>' . Ui::e($cve['description'] ?: '(description non encore récupérée)') . '</p>';
     echo "<table class='table table-sm w-auto'><tr><th>CVSS</th><td>" . Ui::e($cve['cvss_score'] !== null ? $cve['cvss_score'] . ' (v' . $cve['cvss_version'] . ', ' . Cve::severityLabel($cve['severity']) . ') ' . $cve['cvss_vector'] : 'inconnu') . '</td></tr>'
-        . '<tr><th>NVD</th><td>' . Ui::e($cve['nvd_status'] . ($cve['nvd_error'] ? ' — ' . $cve['nvd_error'] : '') . ($cve['nvd_fetched_at'] ? ' (récupéré le ' . $cve['nvd_fetched_at'] . ')' : '')) . " — <a target='_blank' rel='noopener noreferrer' href='https://nvd.nist.gov/vuln/detail/" . Ui::e(rawurlencode($cve['cve_id'])) . "'>fiche NVD</a></td></tr>"
-        . '<tr><th>EPSS</th><td>' . ($cve['epss_score'] !== null ? Ui::epssBadge($cve['epss_score'], $cve['epss_percentile']) . ' ' . Ui::e(sprintf('%.2f %% de probabilité d\'exploitation dans les 30 jours%s (FIRST, %s)',
-            (float) $cve['epss_score'] * 100, $cve['epss_percentile'] !== null ? ', centile ' . (int) floor((float) $cve['epss_percentile'] * 100) : '', $cve['epss_date'] ?? '?')) : '<span class="text-muted">non disponible</span>') . '</td></tr>'
+        . '<tr><th>NVD</th><td>' . Ui::e($cve['nvd_status'] . ($cve['nvd_error'] ? ' — ' . $cve['nvd_error'] : '') . ($cve['nvd_fetched_at'] ? ' (récupéré le ' . $cve['nvd_fetched_at'] . ')' : '')) . " — <a target='_blank' rel='noopener noreferrer' href='https://nvd.nist.gov/vuln/detail/" . Ui::e(rawurlencode($cve['cve_id'])) . "'>" . __('fiche NVD', 'vulnwatch') . "</a></td></tr>"
+        . '<tr><th>EPSS</th><td>' . ($cve['epss_score'] !== null ? Ui::epssBadge($cve['epss_score'], $cve['epss_percentile']) . ' ' . Ui::e(sprintf(__('%.2f %% de probabilité d\'exploitation dans les 30 jours%s (FIRST, %s)', 'vulnwatch'),
+            (float) $cve['epss_score'] * 100, $cve['epss_percentile'] !== null ? ', centile ' . (int) floor((float) $cve['epss_percentile'] * 100) : '', $cve['epss_date'] ?? '?')) : '<span class="text-muted">' . __('non disponible', 'vulnwatch') . '</span>') . '</td></tr>'
         . '<tr><th>CVE.org</th><td>' . Ui::e($cve['cve5_status'] . ($cve['cve5_error'] ? ' — ' . $cve['cve5_error'] : '') . ($cve['cvss_source'] ? ' · CVSS fourni par ' . $cve['cvss_source'] : ''))
-        . " — <a target='_blank' rel='noopener noreferrer' href='https://www.cve.org/CVERecord?id=" . Ui::e(rawurlencode($cve['cve_id'])) . "'>fiche CVE.org</a></td></tr>"
+        . " — <a target='_blank' rel='noopener noreferrer' href='https://www.cve.org/CVERecord?id=" . Ui::e(rawurlencode($cve['cve_id'])) . "'>" . __('fiche CVE.org', 'vulnwatch') . "</a></td></tr>"
         . ($cve['is_kev'] ? '<tr><th>KEV</th><td>' . Ui::e('ajoutée le ' . $cve['kev_date_added'] . ', échéance CISA ' . $cve['kev_due_date'] . ', rançongiciel : ' . $cve['kev_ransomware']) . '</td></tr>' : '')
-        . '<tr><th>Origine</th><td>' . Ui::e($cve['origin']) . '</td></tr></table>';
+        . '<tr><th>' . __('Origine', 'vulnwatch') . '</th><td>' . Ui::e($cve['origin']) . '</td></tr></table>';
 
     echo '<h3>' . __('Bulletins et sources', 'vulnwatch') . '</h3><ul>';
     $nb = 0;
@@ -36,7 +36,7 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
         $nb++;
         echo '<li>' . Ui::e($b['feed']) . ' — ' . ($b['link'] ? "<a target='_blank' rel='noopener noreferrer' href='" . Ui::e($b['link']) . "'>" . Ui::e($b['title']) . '</a>' : Ui::e($b['title'])) . ' <span class="small text-muted">' . Ui::e($b['date_published']) . '</span></li>';
     }
-    echo ($nb === 0 ? '<li class="text-muted">Aucun bulletin de vos flux ne cite cette CVE.</li>' : '') . '</ul>';
+    echo ($nb === 0 ? '<li class="text-muted">' . __('Aucun bulletin de vos flux ne cite cette CVE.', 'vulnwatch') . '</li>' : '') . '</ul>';
 
     echo '<h3>' . __('Critères d\'applicabilité (source)', 'vulnwatch') . "</h3><ul class='small'>";
     foreach ($DB->request(['FROM' => 'glpi_plugin_vulnwatch_criteria', 'WHERE' => ['plugin_vulnwatch_cves_id' => $id]]) as $c) {
@@ -46,7 +46,7 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
 
     $adv = iterator_to_array($DB->request(['FROM' => 'glpi_plugin_vulnwatch_distroadvisories', 'WHERE' => ['plugin_vulnwatch_cves_id' => $id], 'ORDER' => ['distro', 'release', 'package']]), false);
     if ($adv !== [] || $cve['distro_status'] !== 'pending') {
-        echo '<h3>' . __('Avis des distributions présentes dans le parc', 'vulnwatch') . "</h3><table class='table table-sm w-auto small'><thead><tr><th>Distribution</th><th>Paquet source</th><th>État</th><th>Corrigé en</th><th>Avis</th></tr></thead><tbody>";
+        echo '<h3>' . __('Avis des distributions présentes dans le parc', 'vulnwatch') . "</h3><table class='table table-sm w-auto small'><thead><tr><th>" . __('Distribution', 'vulnwatch') . "</th><th>" . __('Paquet source', 'vulnwatch') . "</th><th>" . __('État', 'vulnwatch') . "</th><th>" . __('Corrigé en', 'vulnwatch') . "</th><th>" . __('Avis', 'vulnwatch') . "</th></tr></thead><tbody>";
         $st = ['fixed' => ['corrigé', 'bg-success'], 'affected' => ['vulnérable, pas de correctif', 'bg-danger'], 'not_affected' => ['non concerné', 'bg-secondary'], 'wont_fix' => ['ne sera pas corrigé', 'bg-dark']];
         foreach ($adv as $a) {
             echo '<tr><td>' . Ui::e((GlpiPlugin\Vulnwatch\Matching\Distro::LABELS[$a['distro']] ?? $a['distro']) . ' ' . $a['release']) . '</td><td><code>' . Ui::e($a['package']) . '</code></td><td>'
@@ -61,7 +61,7 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
 
     $ms = iterator_to_array($DB->request(['FROM' => 'glpi_plugin_vulnwatch_msrcfixes', 'WHERE' => ['plugin_vulnwatch_cves_id' => $id], 'ORDER' => ['family', 'base_build', 'arch']]), false);
     if ($ms !== [] || ($cve['msrc_status'] ?? 'pending') !== 'pending') {
-        echo '<h3>' . __('Correctifs Windows (bulletin Microsoft)', 'vulnwatch') . "</h3><table class='table table-sm w-auto small'><thead><tr><th>Version de Windows</th><th>Corrigé dans le build</th><th>Correctif</th></tr></thead><tbody>";
+        echo '<h3>' . __('Correctifs Windows (bulletin Microsoft)', 'vulnwatch') . "</h3><table class='table table-sm w-auto small'><thead><tr><th>" . __('Version de Windows', 'vulnwatch') . "</th><th>" . __('Corrigé dans le build', 'vulnwatch') . "</th><th>" . __('Correctif', 'vulnwatch') . "</th></tr></thead><tbody>";
         foreach ($ms as $m) {
             echo '<tr><td>' . Ui::e($m['product']) . '</td><td><code>' . Ui::e($m['fixed_build']) . '</code></td><td>'
                 . ($m['url'] ? "<a target='_blank' rel='noopener noreferrer' href='" . Ui::e($m['url']) . "'>" . Ui::e($m['kb'] ? 'KB' . $m['kb'] : 'mise à jour') . '</a>' : Ui::e($m['kb'] ? 'KB' . $m['kb'] : '')) . '</td></tr>';
@@ -74,7 +74,7 @@ if ($id > 0 && ($cve = Cve::getById($id))) {
 
     $rows = Report::items(['i.plugin_vulnwatch_cves_id' => $id]);
     $nAssets = Ui::assetCount($rows);
-    echo '<h3>' . __('Actifs concernés', 'vulnwatch') . ' (' . $nAssets . ')' . ($nAssets !== count($rows) ? " <span class='fs-5 text-muted'>" . Ui::e(sprintf('%d logiciels', count($rows))) . '</span>' : '') . '</h3>';
+    echo '<h3>' . __('Actifs concernés', 'vulnwatch') . ' (' . $nAssets . ')' . ($nAssets !== count($rows) ? " <span class='fs-5 text-muted'>" . Ui::e(sprintf(__('%d logiciels', 'vulnwatch'), count($rows))) . '</span>' : '') . '</h3>';
     AssetTab::findingsTable($rows, $canTicket, false, true);
     echo '</div>';
     Html::footer();
@@ -87,8 +87,8 @@ $kevOnly = !empty($_GET['kev']);
 $withNotEvaluated = !empty($_GET['ne']);
 echo "<div class='container-fluid'><form method='get' class='d-flex flex-wrap gap-3 align-items-center my-2'>"
     . "<input class='form-control w-auto' name='q' placeholder='CVE-2024-…' value='" . Ui::e($q) . "'>"
-    . "<label class='form-check'><input class='form-check-input' type='checkbox' name='kev' value='1'" . ($kevOnly ? ' checked' : '') . "> Exploitées (KEV) seulement</label>"
-    . "<label class='form-check'><input class='form-check-input' type='checkbox' name='ne' value='1'" . ($withNotEvaluated ? ' checked' : '') . "> Inclure les « non évalués »</label>"
+    . "<label class='form-check'><input class='form-check-input' type='checkbox' name='kev' value='1'" . ($kevOnly ? ' checked' : '') . "> " . __('Exploitées (KEV) seulement', 'vulnwatch') . "</label>"
+    . "<label class='form-check'><input class='form-check-input' type='checkbox' name='ne' value='1'" . ($withNotEvaluated ? ' checked' : '') . "> " . __('Inclure les « non évalués »', 'vulnwatch') . "</label>"
     . "<button class='btn btn-secondary'>Filtrer</button></form>";
 
 $where = ['i.state' => ['active', 'unverified'], 'f.status' => $withNotEvaluated ? ['established', 'to_check', 'not_evaluated'] : ['established', 'to_check']];
@@ -143,7 +143,7 @@ foreach ($DB->request(['SELECT' => ['c.id', 'c.cve_id', 'c.cvss_score', 'c.sever
 }
 echo "<details class='mt-4'><summary>" . Ui::e(sprintf(__('%d CVE citées par vos flux sans actif concerné dans votre périmètre', 'vulnwatch'), count($others))) . "</summary><table class='table table-sm'><tbody>";
 foreach ($others as $c) {
-    echo '<tr><td>' . Ui::cveLink($c['cve_id'], (int) $c['id']) . '</td><td>' . Ui::e($c['cvss_score'] ?? '—') . ' ' . Ui::e(Cve::severityLabel($c['severity'])) . '</td><td>' . ($c['is_kev'] ? Ui::badge('KEV', 'bg-dark') : '') . '</td><td class="small text-muted">NVD : ' . Ui::e($c['nvd_status']) . '</td></tr>';
+    echo '<tr><td>' . Ui::cveLink($c['cve_id'], (int) $c['id']) . '</td><td>' . Ui::e($c['cvss_score'] ?? '—') . ' ' . Ui::e(Cve::severityLabel($c['severity'])) . '</td><td>' . ($c['is_kev'] ? Ui::badge(__('KEV', 'vulnwatch'), 'bg-dark') : '') . '</td><td class="small text-muted">NVD : ' . Ui::e($c['nvd_status']) . '</td></tr>';
 }
 echo '</tbody></table></details></div>';
 Html::footer();

@@ -3,3 +3,4 @@ tests/integration-results.json
 vendor/
 .idea/
 .vscode/
+__pycache__/

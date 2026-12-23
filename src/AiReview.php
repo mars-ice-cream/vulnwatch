@@ -24,7 +24,9 @@ final class AiReview
 {
     public const T = 'glpi_plugin_vulnwatch_mappings';
     public const VERDICTS = ['accept', 'reject'];
-    private const CPE_RX = '/^[a-z0-9_\-.\\\\+&!~]{1,128}$/';
+    /** Motif enregistré (jamais traduit : l'analyse s'en sert pour reconnaître ces propositions). */
+    public const PROPOSED_REASON = "Proposée par l'assistant IA";
+    private const CPE_RX = '/^[a-z0-9_\-.\\\\+&!~\/]{1,128}$/';
 
     /** Logiciels non reconnus : nom, éditeur, versions vues et nombre d'actifs (entités visibles seulement). */
     public static function unmapped(int $limit = 100): array
@@ -181,11 +183,11 @@ final class AiReview
         $key = ['name_norm' => mb_substr($name, 0, 255), 'manufacturer_norm' => mb_substr($manuf, 0, 255), 'vendor' => $vendor, 'product' => $product];
         $row = $DB->request(['FROM' => self::T, 'WHERE' => $key])->current() ?: null;
         if ($row !== null && in_array($row['status'], ['validated', 'rejected'], true)) {
-            throw new \RuntimeException(sprintf('Association %s → %s:%s déjà %s par une personne : un avis de l\'assistant ne s\'ajoute pas à une décision humaine.',
+            throw new \RuntimeException(sprintf(__('Association %s → %s:%s déjà %s par une personne : un avis de l\'assistant ne s\'ajoute pas à une décision humaine.', 'vulnwatch'),
                 $row['sample_name'], $vendor, $product, $row['status'] === 'validated' ? 'validée' : 'rejetée'));
         }
         if ($row === null && $verdict === 'reject') {
-            throw new \RuntimeException(sprintf('Aucune association %s → %s:%s à rejeter.', $sample, $vendor, $product));
+            throw new \RuntimeException(sprintf(__('Aucune association %s → %s:%s à rejeter.', 'vulnwatch'), $sample, $vendor, $product));
         }
         return [
             'key' => $key, 'verdict' => $verdict, 'reason' => mb_substr($reason, 0, 1000),
@@ -212,7 +214,7 @@ final class AiReview
         if ($p['row'] === null) {
             $DB->insert(self::T, $p['key'] + $ai + [
                 'sample_name' => $p['sample_name'], 'sample_manufacturer' => $p['sample_manufacturer'],
-                'status' => 'proposed', 'confidence' => 50, 'reason' => "Proposée par l'assistant IA", 'date_creation' => $now,
+                'status' => 'proposed', 'confidence' => 50, 'reason' => self::PROPOSED_REASON, 'date_creation' => $now,
             ]);
             $id = (int) $DB->insertId();
             $undo = ['id' => $id, 'inserted' => true, 'op' => $opId];

@@ -62,7 +62,7 @@ if (isset($_POST['mapping_action'])) {
         if ($name === '' || !preg_match('/^[a-z0-9_\-.\\\\+&!~]+$/', $vendor) || !preg_match('/^[a-z0-9_\-.\\\\+&!~]+$/', $product)) {
             Session::addMessageAfterRedirect(__('Nom, vendor et product CPE obligatoires (format CPE).', 'vulnwatch'), false, ERROR);
         } else {
-            $DB->updateOrInsert($T, ['status' => 'validated', 'confidence' => 100, 'reason' => 'Association saisie manuellement', 'users_id' => Session::getLoginUserID(),
+            $DB->updateOrInsert($T, ['status' => 'validated', 'confidence' => 100, 'reason' => __('Association saisie manuellement', 'vulnwatch'), 'users_id' => Session::getLoginUserID(),
                 'date_decision' => $now, 'date_mod' => $now, 'sample_name' => (string) $_POST['software_name'], 'sample_manufacturer' => (string) ($_POST['manufacturer'] ?? ''), 'date_creation' => $now],
                 ['name_norm' => $name, 'manufacturer_norm' => $manuf, 'vendor' => $vendor, 'product' => $product]);
             Logger::decision('mapping_add', 'mapping', 0, compact('name', 'manuf', 'vendor', 'product'));
@@ -103,10 +103,12 @@ if (isset($_POST['mapping_action'])) {
 Ui::header(__('Associations logiciel → produit', 'vulnwatch'), 'mapping');
 $status = in_array($_GET['status'] ?? '', ['proposed', 'auto', 'validated', 'rejected', 'ai', 'unmapped', 'exchange'], true) ? $_GET['status'] : 'proposed';
 $canUpdate = Session::haveRight('plugin_vulnwatch_config', UPDATE);
-echo "<div class='container-fluid'><p class='small text-muted'>" . __('Les associations « proposées » produisent uniquement des résultats « À vérifier ». Une décision (valider/rejeter) est conservée et réutilisée par toutes les analyses suivantes.', 'vulnwatch') . '</p>';
+echo "<div class='container-fluid'><p class='small text-muted'>" . (\GlpiPlugin\Vulnwatch\Config::get('proposed_mappings_alert') === '1'
+    ? __('Les associations « proposées » produisent uniquement des résultats « À vérifier ». Une décision (valider/rejeter) est conservée et réutilisée par toutes les analyses suivantes.', 'vulnwatch')
+    : __('Les associations « proposées » ne produisent aucune alerte tant qu\'elles ne sont pas validées. Une décision (valider/rejeter) est conservée et réutilisée par toutes les analyses suivantes.', 'vulnwatch')) . '</p>';
 echo "<div class='btn-group mb-2'>";
 $nAi = (int) $DB->request(['COUNT' => 'c', 'FROM' => $T, 'WHERE' => ['status' => ['proposed', 'auto'], 'NOT' => ['ai_verdict' => '']]])->current()['c'];
-foreach (['proposed' => 'Proposées (ambiguës)', 'auto' => 'Automatiques', 'validated' => 'Validées', 'rejected' => 'Rejetées', 'ai' => "Avis de l'IA ($nAi)", 'unmapped' => 'Non reconnus', 'exchange' => 'Import / export'] as $k => $l) {
+foreach (['proposed' => __('Proposées (ambiguës)', 'vulnwatch'), 'auto' => __('Automatiques', 'vulnwatch'), 'validated' => __('Validées', 'vulnwatch'), 'rejected' => __('Rejetées', 'vulnwatch'), 'ai' => sprintf(__("Avis de l'IA (%d)", 'vulnwatch'), $nAi), 'unmapped' => __('Non reconnus', 'vulnwatch'), 'exchange' => __('Import / export', 'vulnwatch')] as $k => $l) {
     echo "<a class='btn btn-sm " . ($k === $status ? 'btn-primary' : 'btn-outline-primary') . "' href='" . Ui::e(Menu::url('mapping.php', ['status' => $k])) . "'>" . Ui::e($l) . '</a>';
 }
 echo '</div>';
@@ -115,7 +117,7 @@ echo "<p class='small text-muted'>" . Ui::e(sprintf(__('Dictionnaire du plugin :
 if ($status === 'unmapped') {
     $rows = MappingExchange::unmapped();
     echo "<p>" . __('Logiciels installés sans produit reconnu, du plus répandu au moins répandu. Ils ne sont pas analysés. Les pilotes, runtimes, correctifs KB et logiciels sans données publiques sont exclus de cette liste.', 'vulnwatch') . '</p>';
-    echo "<table class='table table-sm align-middle'><thead><tr><th>Logiciel</th><th>Éditeur</th><th>Versions vues</th><th>Actifs</th>" . ($canUpdate ? '<th>Associer à un produit CPE (vendor / product)</th>' : '') . '</tr></thead><tbody>';
+    echo "<table class='table table-sm align-middle'><thead><tr><th>" . __('Logiciel', 'vulnwatch') . "</th><th>" . __('Éditeur', 'vulnwatch') . "</th><th>" . __('Versions vues', 'vulnwatch') . "</th><th>" . __('Actifs', 'vulnwatch') . "</th>" . ($canUpdate ? '<th>' . __('Associer à un produit CPE (vendor / product)', 'vulnwatch') . '</th>' : '') . '</tr></thead><tbody>';
     foreach ($rows as $u) {
         $vers = $u['versions'] ?? [];
         echo '<tr><td>' . Ui::e($u['name']) . " <span class='small text-muted'>(" . Ui::e($u['name_norm']) . ')</span></td><td>' . Ui::e($u['manufacturer']) . "</td><td class='small'>"
@@ -188,7 +190,7 @@ if ($canUpdate) {
         . '</div>';
 }
 echo "<table class='table table-sm'><thead><tr>" . ($canUpdate ? "<th><input type='checkbox' class='form-check-input' id='vw-all' title='" . Ui::e(__('Tout cocher (lignes affichées)', 'vulnwatch')) . "'></th>" : '')
-    . "<th>Logiciel (exemple)</th><th>Éditeur</th><th>Produit CPE</th><th>Confiance</th><th>Raison</th><th>Avis de l'IA</th><th>Décision</th>" . ($canUpdate ? '<th></th>' : '') . '</tr></thead><tbody>';
+    . "<th>" . __('Logiciel (exemple)', 'vulnwatch') . "</th><th>" . __('Éditeur', 'vulnwatch') . "</th><th>" . __('Produit CPE', 'vulnwatch') . "</th><th>" . __('Confiance', 'vulnwatch') . "</th><th>" . __('Raison', 'vulnwatch') . "</th><th>Avis de l'IA</th><th>" . __('Décision', 'vulnwatch') . "</th>" . ($canUpdate ? '<th></th>' : '') . '</tr></thead><tbody>';
 foreach ($rowsM as $m) {
     $id = (int) $m['id'];
     $aiCell = ($m['ai_verdict'] ?? '') === '' ? '—'
@@ -229,8 +231,8 @@ if ($canUpdate) {
 }
 if ($canUpdate) {
     echo '<h3>' . __('Ajouter une association manuelle', 'vulnwatch') . "</h3><form method='post' action='" . Ui::e(Menu::url('mapping.php')) . "' class='d-flex gap-2'>"
-        . "<input class='form-control' name='software_name' placeholder='Nom inventorié' required><input class='form-control' name='manufacturer' placeholder='Éditeur inventorié'>"
-        . "<input class='form-control' name='vendor' placeholder='vendor CPE' required><input class='form-control' name='product' placeholder='product CPE' required>"
+        . "<input class='form-control' name='software_name' placeholder='" . __('Nom inventorié', 'vulnwatch') . "' required><input class='form-control' name='manufacturer' placeholder='" . __('Éditeur inventorié', 'vulnwatch') . "'>"
+        . "<input class='form-control' name='vendor' placeholder='" . __('vendor CPE', 'vulnwatch') . "' required><input class='form-control' name='product' placeholder='" . __('product CPE', 'vulnwatch') . "' required>"
         . "<button class='btn btn-primary' name='mapping_action' value='add'>Ajouter</button>";
     Html::closeForm();
 }

@@ -21,7 +21,32 @@ final class Evaluator
         'windows' => 'windows', 'microsoft_windows' => 'windows',
         'linux' => 'linux', 'linux_kernel' => 'linux',
         'macos' => 'macos', 'mac_os_x' => 'macos', 'mac_os' => 'macos', 'macos_x' => 'macos',
+        'android' => 'android', 'iphone_os' => 'ios', 'ios' => 'ios', 'ipados' => 'ios', 'ipad_os' => 'ios',
     ];
+
+    /** Systèmes cités dans les conditions de la NVD (« avec l'un de : … ») → famille d'OS. */
+    private const OS_CPE_FAMILY = [
+        'microsoft:windows' => 'windows', 'apple:macos' => 'macos', 'apple:mac_os_x' => 'macos', 'apple:mac_os' => 'macos',
+        'apple:iphone_os' => 'ios', 'apple:ipados' => 'ios', 'google:android' => 'android',
+        'linux:linux_kernel' => 'linux', 'canonical:ubuntu_linux' => 'linux', 'debian:debian_linux' => 'linux',
+        'redhat:enterprise_linux' => 'linux', 'fedoraproject:fedora' => 'linux', 'suse:linux_enterprise_server' => 'linux',
+    ];
+
+    /**
+     * Famille d'OS d'un élément de condition (« microsoft:windows_11_23h2 ≥ … », « apple:macos »), null si ce
+     * n'est pas un système connu.
+     */
+    public static function conditionOsFamily(string $item): ?string
+    {
+        $vp = strtolower(trim(explode(' ', trim($item), 2)[0]));
+        if (isset(self::OS_CPE_FAMILY[$vp])) {
+            return self::OS_CPE_FAMILY[$vp];
+        }
+        if (str_starts_with($vp, 'microsoft:windows')) {
+            return 'windows';
+        }
+        return null;
+    }
 
     /**
      * @param array<string,mixed> $criterion ligne de glpi_plugin_vulnwatch_criteria
@@ -54,6 +79,23 @@ final class Evaluator
             || self::filled($criterion['version_end_including'] ?? null) || self::filled($criterion['version_end_excluding'] ?? null);
         $cpeVersion = (string) ($criterion['cpe_version'] ?? '*');
         $fixed = null;
+
+        // Versions exprimées en année par la source (Exchange 2016, SQL Server 2019, Office 2010, LabVIEW 2021)
+        // face au numéro de build de l'inventaire (15.1.x, 15.0.x, 14.0.x, 21.0.x) : comparer 15.1 à 2016 donnerait
+        // « non affecté » à tort. On lit l'édition dans le nom du logiciel ou dans la numérotation connue de l'éditeur ;
+        // à défaut, « non évalué ».
+        $bounds = array_filter([$cpeVersion, $criterion['version_start_including'] ?? null, $criterion['version_start_excluding'] ?? null,
+            $criterion['version_end_including'] ?? null, $criterion['version_end_excluding'] ?? null], static fn($b) => self::filled($b) && $b !== '*' && $b !== '-');
+        if (array_filter($bounds, static fn($b) => self::isYearVersion((string) $b)) !== [] && !self::isYearVersion($version)) {
+            $year = self::editionYear((string) ($criterion['vendor'] ?? '') . ':' . (string) ($criterion['product'] ?? ''), $version, (string) ($context['name'] ?? ''));
+            if ($year === null) {
+                return self::out(self::NOT_EVALUATED, 0, $rule, [sprintf('La source désigne les versions par année (%s) et l\'inventaire par numéro de build (%s) : édition non déterminable, à vérifier à la main',
+                    implode(', ', array_map('strval', $bounds)), $version)], null);
+            }
+            $reasons[] = sprintf('Build %s lu comme l\'édition %s', $version, $year);
+            $version = $year;
+            $distro = false;
+        }
 
         if ($hasRange) {
             $checks = [
@@ -105,7 +147,7 @@ final class Evaluator
         // Plateforme cible (target_sw) : vérifiable seulement si l'OS des actifs est connu
         $target = strtolower((string) ($criterion['target_sw'] ?? '*'));
         if ($target !== '*' && $target !== '-' && $target !== '') {
-            $family = self::TARGET_SW_FAMILY[$target] ?? null;
+            $family = self::TARGET_SW_FAMILY[$target] ?? (str_starts_with($target, 'windows') ? 'windows' : null);
             $families = array_values(array_unique($context['os_families'] ?? []));
             if ($family === null || $families === [] || in_array('unknown', $families, true)) {
                 $reasons[] = 'Condition non vérifiable : plateforme cible « ' . $target . ' »';
@@ -131,9 +173,43 @@ final class Evaluator
         }
 
         if (!empty($criterion['conditions'])) {
-            $reasons[] = 'Conditions de configuration non vérifiables depuis l\'inventaire : ' . str_replace("\n", ' ; ', (string) $criterion['conditions']);
-            $confidence -= 30;
-            $unverifiable = true;
+            // Conditions « système » (« avec l'un de : microsoft:windows… | apple:macos ») : vérifiées par l'OS
+            // inventorié. Les autres (logiciel associé, négation…) restent non vérifiables.
+            $families = array_values(array_unique($context['os_families'] ?? []));
+            $known = $families !== [] && !in_array('unknown', $families, true);
+            $other = [];
+            foreach (explode("\n", (string) $criterion['conditions']) as $line) {
+                $line = trim($line);
+                if (!preg_match('/^avec l\'un de : (.+)$/u', $line, $mm) || !$known) {
+                    $other[] = $line;
+                    continue;
+                }
+                $truncated = str_ends_with($mm[1], ' …');
+                $items = array_map('trim', explode(' | ', preg_replace('/ …$/u', '', $mm[1])));
+                $fams = array_map([self::class, 'conditionOsFamily'], $items);
+                if (in_array(null, $fams, true)) {
+                    $other[] = $line; // pas seulement des systèmes
+                    continue;
+                }
+                $match = array_intersect(array_unique($fams), $families);
+                if ($match === [] && !$truncated) {
+                    return self::out(self::NOT_AFFECTED, $confidence, $rule, ['Ne concerne que ' . implode(', ', array_unique($fams)) . ' : système des actifs différent (' . implode(', ', $families) . ')'], null);
+                }
+                if ($match === []) {
+                    $other[] = $line;
+                } elseif (count($families) > 1) {
+                    $reasons[] = 'Système requis (' . implode(', ', array_unique($fams)) . ') présent sur une partie des actifs seulement';
+                    $confidence -= 10;
+                    $unverifiable = true;
+                } else {
+                    $reasons[] = 'Système requis (' . implode(', ', array_unique($fams)) . ') vérifié par l\'OS inventorié';
+                }
+            }
+            if ($other !== []) {
+                $reasons[] = 'Conditions de configuration non vérifiables depuis l\'inventaire : ' . implode(' ; ', $other);
+                $confidence -= 30;
+                $unverifiable = true;
+            }
         }
 
         if ($distro) {
@@ -156,6 +232,55 @@ final class Evaluator
         $confidence = max(5, min(100, $confidence));
         $status = ($mappingTrusted && !$unverifiable && $confidence >= 70) ? self::ESTABLISHED : self::TO_CHECK;
         return self::out($status, $confidence, $rule, $reasons, $fixed);
+    }
+
+    /** Année d'édition au sens de la NVD (« 2016 », « 2008_r2 »), pas un numéro de build. */
+    public static function isYearVersion(string $v): bool
+    {
+        return preg_match('/^(19[89]\d|20[0-4]\d)(_?r2)?$/i', trim($v)) === 1;
+    }
+
+    /** Année d'édition écrite dans le nom du logiciel (« Microsoft Exchange Server 2016 », « SQL Server 2008 R2 »). */
+    public static function yearFromName(string $name): ?string
+    {
+        if (preg_match('/(?<![\d.])(19[89]\d|20[0-4]\d)(?![\d.])(\s*r2\b)?/i', $name, $m) === 1) {
+            return $m[1] . (!empty($m[2]) ? '_r2' : '');
+        }
+        return null;
+    }
+
+    /**
+     * Numérotation connue des éditeurs : majeure (ou majeure.mineure) du build → année d'édition NVD.
+     * Seules les correspondances sans ambiguïté figurent ici (Office 16.x couvre 2016 à 2024 : absent).
+     */
+    private const YEAR_BY_BUILD = [
+        'microsoft:exchange_server' => ['8' => '2007', '14' => '2010', '15.0' => '2013', '15.1' => '2016', '15.2' => '2019'],
+        'microsoft:sql_server' => ['9' => '2005', '10.0' => '2008', '10.50' => '2008_r2', '11' => '2012', '12' => '2014', '13' => '2016', '14' => '2017', '15' => '2019', '16' => '2022', '17' => '2025'],
+        'microsoft:visual_studio' => ['9' => '2008', '10' => '2010', '11' => '2012', '12' => '2013', '14' => '2015'],
+        'microsoft:office' => ['11' => '2003', '12' => '2007', '14' => '2010', '15' => '2013'],
+        'microsoft:sharepoint_server' => ['12' => '2007', '14' => '2010', '15' => '2013'],
+    ];
+
+    public static function editionYear(string $vendorProduct, string $version, string $name): ?string
+    {
+        if (($y = self::yearFromName($name)) !== null) {
+            return $y;
+        }
+        $seg = explode('.', trim($version));
+        $map = self::YEAR_BY_BUILD[$vendorProduct] ?? null;
+        if ($map !== null && ctype_digit($seg[0] ?? '')) {
+            // Exchange 2019 et Subscription Edition partagent la majeure 15.2 : SE à partir du build 2562
+            if ($vendorProduct === 'microsoft:exchange_server' && $seg[0] === '15' && ($seg[1] ?? '') === '2' && (int) ($seg[2] ?? 0) >= 2562) {
+                return null;
+            }
+            $minor = isset($seg[1]) && ctype_digit($seg[1]) ? (string) (int) $seg[1] : '0';
+            return $map[$seg[0] . '.' . $minor] ?? $map[$seg[0] . '.' . ($seg[1] ?? '')] ?? $map[(string) (int) $seg[0]] ?? null;
+        }
+        // NI LabVIEW : version 21.0 = édition 2021
+        if ($vendorProduct === 'ni:labview' && ctype_digit($seg[0] ?? '') && (int) $seg[0] >= 8 && (int) $seg[0] < 100) {
+            return (string) (2000 + (int) $seg[0]);
+        }
+        return null;
     }
 
     public static function describeRule(array $c): string
@@ -211,6 +336,8 @@ final class Evaluator
         return match (true) {
             $n === '' => 'unknown',
             str_contains($n, 'windows') => 'windows',
+            str_contains($n, 'android') => 'android',
+            (bool) preg_match('/\b(ios|ipados|iphone)\b/', $n) => 'ios',
             str_contains($n, 'mac') || str_contains($n, 'darwin') => 'macos',
             (bool) preg_match('/linux|ubuntu|debian|centos|red ?hat|rhel|fedora|suse|alma|rocky|mint|arch/', $n) => 'linux',
             default => 'other',

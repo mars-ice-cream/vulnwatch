@@ -12,17 +12,17 @@ $canEdit = Session::haveRight(Menu::$rightname, UPDATE);
 echo "<div class='container-fluid'>";
 echo "<p class='text-muted'>" . __('Une acceptation porte sur un actif et une CVE, avec un motif, une échéance et un validateur. Pour en créer une : cochez les actifs dans la vue par CVE puis « Accepter le risque… ».', 'vulnwatch') . '</p>';
 echo "<div class='btn-group mb-3'>";
-foreach (['active' => 'En cours', 'ended' => 'Échues ou révoquées', 'all' => 'Toutes'] as $k => $l) {
+foreach (['active' => __('En cours', 'vulnwatch'), 'ended' => __('Échues ou révoquées', 'vulnwatch'), 'all' => __('Toutes', 'vulnwatch')] as $k => $l) {
     echo "<a class='btn btn-sm " . ($k === $filter ? 'btn-primary' : 'btn-outline-primary') . "' href='" . Ui::e(Menu::url('exception.php', ['filter' => $k])) . "'>" . Ui::e($l) . '</a>';
 }
 echo '</div>';
 
 $rows = RiskAcceptance::listVisible($filter);
-echo "<table class='table table-sm table-hover align-middle'><thead><tr><th>CVE</th><th>Actif</th><th>Entité</th><th>Logiciel</th><th>Motif</th><th>Échéance</th><th>Validé par</th><th>Saisi par</th><th>État</th><th></th></tr></thead><tbody>";
+echo "<table class='table table-sm table-hover align-middle'><thead><tr><th>CVE</th><th>" . __('Actif', 'vulnwatch') . "</th><th>" . __('Entité', 'vulnwatch') . "</th><th>" . __('Logiciel', 'vulnwatch') . "</th><th>" . __('Motif', 'vulnwatch') . "</th><th>" . __('Échéance', 'vulnwatch') . "</th><th>" . __('Validé par', 'vulnwatch') . "</th><th>" . __('Saisi par', 'vulnwatch') . "</th><th>" . __('État', 'vulnwatch') . "</th><th></th></tr></thead><tbody>";
 $today = date('Y-m-d');
 foreach ($rows as $e) {
-    $state = $e['is_revoked'] ? Ui::badge('Révoquée', 'bg-secondary') : ($e['date_end'] < $today ? Ui::badge('Échue', 'bg-warning text-dark')
-        : (strtotime($e['date_end']) - time() < 15 * DAY_TIMESTAMP ? Ui::badge('Échéance proche', 'bg-orange') : Ui::badge('En cours', 'bg-success')));
+    $state = $e['is_revoked'] ? Ui::badge(__('Révoquée', 'vulnwatch'), 'bg-secondary') : ($e['date_end'] < $today ? Ui::badge(__('Échue', 'vulnwatch'), 'bg-warning text-dark')
+        : (strtotime($e['date_end']) - time() < 15 * DAY_TIMESTAMP ? Ui::badge(__('Échéance proche', 'vulnwatch'), 'bg-orange') : Ui::badge(__('En cours', 'vulnwatch'), 'bg-success')));
     if ($e['istate'] !== null && $e['istate'] !== 'active') {
         $state .= ' ' . Ui::itemStateBadge((string) $e['istate']);
     }
@@ -39,7 +39,7 @@ foreach ($rows as $e) {
     if ($canEdit && !$e['is_revoked'] && $e['date_end'] >= $today) {
         echo "<form method='post' action='" . Ui::e(Menu::url('exception.form.php')) . "' class='d-flex gap-1'>"
             . Html::hidden('id', ['value' => (int) $e['id']])
-            . "<input type='text' name='revoke_reason' class='form-control form-control-sm' placeholder='Motif de révocation'>"
+            . "<input type='text' name='revoke_reason' class='form-control form-control-sm' placeholder='" . __('Motif de révocation', 'vulnwatch') . "'>"
             . Html::submit(__('Révoquer', 'vulnwatch'), ['name' => 'revoke', 'class' => 'btn btn-sm btn-outline-danger']);
         Html::closeForm();
     }

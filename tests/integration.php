@@ -155,7 +155,7 @@ foreach ($DB->request(['SELECT' => 'id', 'FROM' => 'glpi_tickets', 'WHERE' => ['
     (new Ticket())->delete(['id' => $t['id']], true);
 }
 Config::installDefaults();
-Config::set(['nvd_url' => FIX . '/nvd', 'kev_url' => FIX . '/kev.json', 'http_internal_allowlist' => '127.0.0.2', 'http_allowed_ports' => '80,443,8099', 'stale_days' => '30', 'kev_last_sync' => '',
+Config::set(['proposed_mappings_alert' => '1', 'exclude_stale_days' => '0', 'exclude_states' => '', 'nvd_url' => FIX . '/nvd', 'kev_url' => FIX . '/kev.json', 'eol_url' => FIX . '/eol', 'http_internal_allowlist' => '127.0.0.2', 'http_allowed_ports' => '80,443,8099', 'stale_days' => '30', 'kev_last_sync' => '',
     'epss_url' => FIX . '/epss', 'cve5_url' => FIX . '/cve5', 'osv_url' => FIX . '/osv', 'redhat_url' => FIX . '/redhat', 'alerts_initialized' => '0', 'epss_last_error' => '',
     'epss_enabled' => '1', 'cve5_enabled' => '1', 'distro_enabled' => '1', 'msrc_url' => FIX . '/msrc', 'msrc_enabled' => '1']);
 $DB->delete('glpi_queuednotifications', ['itemtype' => Alert::class]);
@@ -293,17 +293,17 @@ check('version_corrigee', 'Firefox 131.0.3 → aucune alerte', itemsFor('VW-PC-A
 check('version_corrigee', '7-Zip 24.08 → aucune alerte', itemsFor('VW-PC-A2', 'CVE-2024-11477') === []);
 $f = $DB->request(['SELECT' => ['f.status'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_softwareversions AS v' => ['ON' => ['f' => 'softwareversions_id', 'v' => 'id']]],
     'WHERE' => ['v.name' => '131.0.3']])->current();
-check('version_corrigee', 'résultat « non affecté » conservé pour 131.0.3', ($f['status'] ?? '') === 'not_affected', $f);
+check('version_corrigee', 'version jamais affectée (131.0.3) : aucune ligne enregistrée', $f === null || ($f['status'] ?? '') === 'not_affected', $f);
 $i = activeItem('VW-PC-A1', 'CVE-2023-40031');
 check('version_inconnue', 'Notepad++ sans version → non évalué (jamais établi)', ($i['fstatus'] ?? '') === 'not_evaluated', $i);
 $i = activeItem('VW-PC-A1', 'CVE-2023-4863');
 check('nom_ambigu', '« Chrome » d\'Acme Labs → à vérifier, confiance ≤ 50', ($i['fstatus'] ?? '') === 'to_check' && $i['confidence'] <= 50, $i);
 $i = activeItem('VW-PC-A1', 'CVE-2024-4577');
-check('conditions', 'PHP 8.3.7 avec condition Windows (AND) → à vérifier', ($i['fstatus'] ?? '') === 'to_check' && str_contains((string) $i['reasons'], 'microsoft:windows'), $i);
+check('conditions', 'PHP 8.3.7 avec condition « Windows » (AND) sur un poste Windows → établi, système vérifié', ($i['fstatus'] ?? '') === 'established' && str_contains((string) $i['reasons'], 'windows) vérifié'), $i);
 check('backport', 'OpenSSH Ubuntu 1:9.6p1-3ubuntu13.5 ≥ correctif Ubuntu 13.3 → aucune alerte (rétroportage reconnu)', activeItem('VW-SRV-B1', 'CVE-2024-6387') === null, itemsFor('VW-SRV-B1', 'CVE-2024-6387'));
 $f = $DB->request(['SELECT' => ['f.status', 'f.source', 'f.rule_text'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_softwareversions AS v' => ['ON' => ['f' => 'softwareversions_id', 'v' => 'id']]],
     'WHERE' => ['v.name' => '1:9.6p1-3ubuntu13.5']])->current();
-check('backport', 'résultat « non affecté » tracé, source avis de distribution', ($f['status'] ?? '') === 'not_affected' && $f['source'] === 'distro' && str_contains($f['rule_text'], 'UBUNTU-CVE-2024-6387'), $f);
+check('backport', 'version rétroportée jamais affectée : aucune ligne enregistrée', $f === null || ($f['status'] ?? '') === 'not_affected', $f);
 $i = activeItem('VW-SRV-B2', 'CVE-2024-6387');
 check('backport', 'OpenSSH Ubuntu 1:9.6p1-3ubuntu13 < 13.3 → établi d\'après l\'avis Ubuntu (plus « à vérifier »)', ($i['fstatus'] ?? '') === 'established' && $i['confidence'] >= 90 && str_contains($i['rule_text'], 'corrigé en 1:9.6p1-3ubuntu13.3'), $i);
 $i = activeItem('VW-SRV-B3', 'CVE-2024-6387');
@@ -690,6 +690,7 @@ inventory($glpiUrl, pc('VW-PC-OLD7Z', 'windows', [['7-Zip 16.04 (x64)', '16.04',
 moveToEntity('VW-PC-OLD7Z', $entA);
 analyze();
 check('par_produit', 'sans le mode : la vieille CVE 7-Zip est inconnue', !$DB->request(['FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2018-10115']])->current());
+Config::set(['nvd_product_source' => 'inventory']);
 $prods = \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products();
 $vps = array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], $prods);
 $proposedOnly = array_column(iterator_to_array($DB->request(['SELECT' => ['vendor', 'product'], 'FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['status' => 'proposed']]), false), 'product', 'vendor');
@@ -715,7 +716,83 @@ check('par_produit', 'le poste 7-Zip 16.04 remonte sur la vieille faille', (acti
 @unlink('/tmp/vulnwatch_nvd_product_queries');
 $r3 = (new \GlpiPlugin\Vulnwatch\Source\NvdProductConnector())->run(500);
 check('par_produit', 'pas de nouvelle interrogation avant l\'échéance de rafraîchissement', !file_exists('/tmp/vulnwatch_nvd_product_queries'), $r3);
-Config::set(['nvd_product_scan' => '0']);
+// Variante « dictionnaire » (défaut) : catalogue figé, rien ne dépend du parc
+Config::set(['nvd_product_source' => 'dictionary']);
+$dict = array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products());
+$dictCpes = \GlpiPlugin\Vulnwatch\Matching\Dictionary::cpes();
+sort($dict); sort($dictCpes);
+check('par_produit', 'mode dictionnaire par défaut : exactement les produits du dictionnaire livré', $dict === $dictCpes && count($dict) >= 90, count($dict));
+$DB->insert('glpi_plugin_vulnwatch_mappings', ['name_norm' => 'logiciel maison secret', 'manufacturer_norm' => 'interne', 'vendor' => 'acme_interne', 'product' => 'outil_secret',
+    'status' => 'validated', 'confidence' => 100, 'reason' => 'test', 'sample_name' => 'Outil secret', 'sample_manufacturer' => 'Interne', 'date_creation' => date('Y-m-d H:i:s'), 'date_mod' => date('Y-m-d H:i:s')]);
+$dict2 = array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products());
+check('par_produit', 'mode dictionnaire : un produit du parc hors dictionnaire n\'est jamais envoyé', !in_array('acme_interne:outil_secret', $dict2, true) && count($dict2) === count($dict));
+Config::set(['nvd_product_source' => 'inventory']);
+check('par_produit', 'mode parc : le produit du parc est bien interrogé', in_array('acme_interne:outil_secret', array_map(static fn($p) => $p['vendor'] . ':' . $p['product'], \GlpiPlugin\Vulnwatch\Source\NvdProductConnector::products()), true));
+$DB->delete('glpi_plugin_vulnwatch_mappings', ['vendor' => 'acme_interne']);
+Config::set(['nvd_product_scan' => '0', 'nvd_product_source' => 'dictionary']);
+
+// ---------------------------------------------------------------------------
+section('Filet de sécurité KEV par le nom');
+Config::set(['kev_track_all' => '1']);
+\GlpiPlugin\Vulnwatch\Source\KevConnector::import(['vulnerabilities' => [
+    ['cveID' => 'CVE-2099-7777', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
+    ['cveID' => 'CVE-2099-7778', 'vendorProject' => 'Acme Corp', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
+    ['cveID' => 'CVE-2024-11477', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
+    ['cveID' => 'CVE-2010-7779', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2022-03-01', 'dueDate' => '2022-03-22'],
+    ['cveID' => 'CVE-2099-7780', 'vendorProject' => '7-Zip', 'product' => '7-Zip', 'dateAdded' => '2026-12-01', 'dueDate' => '2026-12-22'],
+]]);
+Config::set(['kev_track_all' => '0']);
+// les sources ont été consultées sans plage de versions (sauf CVE-2099-7780, pas encore interrogée)
+$DB->update('glpi_plugin_vulnwatch_cves', ['nvd_status' => 'not_found'], ['cve_id' => ['CVE-2099-7777', 'CVE-2099-7778', 'CVE-2010-7779']]);
+analyze();
+$hint = activeItem('VW-PC-OLD7Z', 'CVE-2099-7777');
+check('kev_nom', 'CVE exploitée sans plage de versions, produit et éditeur reconnus : « à vérifier »', ($hint['fstatus'] ?? '') === 'to_check' && (int) $hint['confidence'] === 30
+    && str_contains((string) $hint['reasons'], 'peut-être concerné'), $hint);
+check('kev_nom', 'jamais « établi » ni P1 par ce seul indice', ($hint['fstatus'] ?? '') !== 'established');
+check('kev_nom', 'même nom de produit mais autre éditeur : rien', activeItem('VW-PC-OLD7Z', 'CVE-2099-7778') === null);
+check('kev_nom', 'vieille faille exploitée (2010) sans versions chargées : rien (cas d\'Internet Explorer 11 et CVE-2010-0249)', activeItem('VW-PC-OLD7Z', 'CVE-2010-7779') === null);
+check('kev_nom', 'sources pas encore interrogées : on attend leurs versions', activeItem('VW-PC-OLD7Z', 'CVE-2099-7780') === null);
+\GlpiPlugin\Vulnwatch\Alert::detect();
+check('kev_nom', 'indice « à vérifier » : aucune notification KEV envoyée', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_alerts',
+    'WHERE' => ['type' => 'kev_added', 'plugin_vulnwatch_cves_id' => (int) $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => 'CVE-2099-7777']])->current()['id']]])->current()['c'] === 0);
+$withData = $DB->request(['SELECT' => ['f.source'], 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
+    'WHERE' => ['c.cve_id' => 'CVE-2024-11477']])->current();
+check('kev_nom', 'CVE avec plages de versions : le calcul normal s\'applique, pas l\'indice', ($withData['source'] ?? '') !== 'kev_name', $withData);
+
+// ---------------------------------------------------------------------------
+section('Fins de vie (endoflife.date)');
+inventory($glpiUrl, pc('VW-PC-W10', 'windows', [['Mozilla Firefox (x64 fr)', '128.0', 'Mozilla']], '22H2', '10.0.19045', '19045.6456', 'Microsoft Windows 10 Professionnel'));
+inventory($glpiUrl, pc('VW-PC-W11E', 'windows', [['PHP', '7.4.33', 'The PHP Group']], '24H2', '10.0.26100', '26100.7171', 'Microsoft Windows 11 Entreprise'));
+inventory($glpiUrl, pc('VW-PC-W11P', 'windows', [['PHP', '8.3.7', 'The PHP Group']], '24H2', '10.0.26100', '26100.7171', 'Microsoft Windows 11 Professionnel'));
+foreach (['VW-PC-W10', 'VW-PC-W11E', 'VW-PC-W11P'] as $n) {
+    moveToEntity($n, $entA);
+}
+$DB->delete('glpi_plugin_vulnwatch_eolproducts', ['id' => ['>', 0]]);
+@unlink('/tmp/vulnwatch_eol_queries');
+Config::set(['eol_url' => FIX . '/eol', 'eol_enabled' => '1']);
+$re = (new \GlpiPlugin\Vulnwatch\Source\EolConnector())->run(100);
+$q = (string) @file_get_contents('/tmp/vulnwatch_eol_queries');
+$asked = array_filter(explode("\n", trim($q)));
+check('eol', 'requêtes : la liste figée de produits, rien du parc', count($asked) === count(\GlpiPlugin\Vulnwatch\Eol::slugs()) && !str_contains($q, 'VW-') && str_contains($q, '/eol/windows'), [$re, $asked]);
+check('eol', 'produits inconnus d\'endoflife.date notés sans erreur bloquante', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_eolproducts', 'WHERE' => ['status' => 'ok']])->current()['c'] === 4);
+analyze();
+$eolStats = \GlpiPlugin\Vulnwatch\Eol::analyze();
+$eolOf = static function (string $n) use ($DB): array {
+    return iterator_to_array($DB->request(['FROM' => 'glpi_plugin_vulnwatch_eolitems', 'WHERE' => ['itemtype' => 'Computer', 'items_id' => computerId($n)], 'ORDER' => 'kind']), false);
+};
+$w10 = $eolOf('VW-PC-W10');
+check('eol', 'Windows 10 22H2 Pro : fin de vie', in_array('10-22h2-w', array_column($w10, 'release_name'), true) && (int) array_column($w10, 'is_eol', 'release_name')['10-22h2-w'] === 1, $w10);
+check('eol', 'Firefox 128 (ESR) : fin de vie, dernière version de la branche indiquée', ($r128 = array_values(array_filter($w10, static fn($e) => $e['release_name'] === '128'))[0] ?? null) && $r128['latest'] === '128.14.0', $w10);
+$w11e = $eolOf('VW-PC-W11E');
+check('eol', 'Windows 11 24H2 Entreprise : encore supporté (pas listé), PHP 7.4 en fin de vie', !in_array('11-24h2-e', array_column($w11e, 'release_name'), true) && in_array('7.4', array_column($w11e, 'release_name'), true), $w11e);
+$w11p = $eolOf('VW-PC-W11P');
+check('eol', 'Windows 11 24H2 Pro : édition « W » distinguée de l\'Entreprise (fin de vie)', in_array('11-24h2-w', array_column($w11p, 'release_name'), true), $w11p);
+check('eol', 'PHP 8.3 (fin de support dans plus de 6 mois) : rien', !in_array('8.3', array_column($w11p, 'release_name'), true));
+check('eol', 'tableau de bord : nombre d\'actifs en fin de vie', \GlpiPlugin\Vulnwatch\Eol::eolAssetCount() >= 3);
+$before = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_eolproducts', 'WHERE' => ['status' => 'ok']])->current()['c'];
+@unlink('/tmp/vulnwatch_eol_queries');
+(new \GlpiPlugin\Vulnwatch\Source\EolConnector())->run(100);
+check('eol', 'pas de nouveau téléchargement avant une semaine', !file_exists('/tmp/vulnwatch_eol_queries'));
 
 // ---------------------------------------------------------------------------
 section('Dictionnaire et partage des associations');
@@ -921,6 +998,174 @@ Config::set(['verify_enabled' => '0']);
 $solve();
 check('verif', 'option désactivée : pas de vérification', Verification::lastForTicket($tid)['status'] === 'cancelled');
 Config::set(['verify_enabled' => '1']);
+
+// ---------------------------------------------------------------------------
+section('Analyse : demande manuelle et écritures évitées');
+global $DB;
+$snap = static fn() => iterator_to_array($DB->request(['SELECT' => ['id', 'date_eval'], 'FROM' => 'glpi_plugin_vulnwatch_findings']), false);
+$snapI = static fn() => iterator_to_array($DB->request(['SELECT' => ['id', 'date_last_seen', 'state'], 'FROM' => 'glpi_plugin_vulnwatch_findings_items']), false);
+analyze();
+[$f1, $i1] = [$snap(), $snapI()];
+sleep(1);
+Config::set(['run_request_analyze' => '']);
+check('manual', 'demande manuelle : enregistrée, rien ne tourne dans la page', \GlpiPlugin\Vulnwatch\Cron::requestRun('analyze') !== null && Config::get('run_request_analyze') !== '');
+$before = Config::get('analyze_last_run');
+\GlpiPlugin\Vulnwatch\Cron::cronVulnwatchVerify(null);
+check('manual', 'demande manuelle : exécutée par vulnwatchVerify puis effacée', Config::get('run_request_analyze') === '' && Config::get('analyze_last_run') !== $before, [$before, Config::get('analyze_last_run')]);
+check('perf', 'analyse sans changement : aucun résultat réécrit', $snap() === $f1);
+check('perf', 'analyse sans changement : aucun rattachement réécrit', $snapI() === $i1);
+$freq = $DB->request(['SELECT' => ['frequency', 'hourmin', 'hourmax'], 'FROM' => 'glpi_crontasks', 'WHERE' => ['name' => 'vulnwatchAnalyze']])->current();
+check('perf', 'analyse planifiée une fois par jour, la nuit (22 h – 6 h)', (int) $freq['frequency'] === DAY_TIMESTAMP && (int) $freq['hourmin'] === 22 && (int) $freq['hourmax'] === 6, $freq);
+
+// ---------------------------------------------------------------------------
+section('CVE rejetées, CVE anciennes sans version, paquets rattachés par le nom');
+$cvePk = static fn(string $id) => (int) $DB->request(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_cves', 'WHERE' => ['cve_id' => $id]])->current()['id'];
+$fStatus = static fn(string $id) => array_column(iterator_to_array($DB->request(['SELECT' => 'status', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk($id)]]), false), 'status');
+$activeItems = static fn(string $id) => (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk($id), 'state' => 'active']])->current()['c'];
+check('rejected', 'avant : CVE-2024-11477 établie', in_array('established', $fStatus('CVE-2024-11477'), true) && $activeItems('CVE-2024-11477') > 0);
+$DB->update('glpi_plugin_vulnwatch_cves', ['vuln_status' => 'Rejected'], ['cve_id' => 'CVE-2024-11477']);
+analyze();
+check('rejected', 'CVE rejetée par la NVD : plus d\'alerte, rattachements clos', !in_array('established', $fStatus('CVE-2024-11477'), true) && $activeItems('CVE-2024-11477') === 0, [$fStatus('CVE-2024-11477'), $activeItems('CVE-2024-11477')]);
+$DB->update('glpi_plugin_vulnwatch_cves', ['vuln_status' => 'Analyzed'], ['cve_id' => 'CVE-2024-11477']);
+analyze();
+check('rejected', 'CVE de nouveau valide : alerte revenue', in_array('established', $fStatus('CVE-2024-11477'), true) && $activeItems('CVE-2024-11477') > 0);
+check('old', 'CVE ancienne avec une plage de versions (CVE-2018-10115) : toujours signalée', in_array('established', $fStatus('CVE-2018-10115'), true));
+// 7-Zip : une CVE « toutes versions » ancienne et une récente
+$mk = static function (string $id, string $published) use ($DB): int {
+    $DB->insert('glpi_plugin_vulnwatch_cves', ['cve_id' => $id, 'origin' => 'test', 'nvd_status' => 'ok', 'vuln_status' => 'Analyzed', 'date_published' => $published, 'is_kev' => 0]);
+    $pk = (int) $DB->insertId();
+    $DB->insert('glpi_plugin_vulnwatch_criteria', ['plugin_vulnwatch_cves_id' => $pk, 'source' => 'nvd', 'criteria' => 'cpe:2.3:a:7-zip:7-zip:*:*:*:*:*:*:*:*',
+        'part' => 'a', 'vendor' => '7-zip', 'product' => '7-zip', 'cpe_version' => '*', 'cpe_update' => '*', 'target_sw' => '*', 'target_hw' => '*', 'is_vulnerable' => 1]);
+    return $pk;
+};
+$mk('CVE-2009-90001', '2009-01-01 00:00:00');
+$mk('CVE-2026-90002', date('Y-m-d H:i:s', strtotime('-30 days')));
+analyze();
+check('old', 'CVE de plus de 2 ans sans aucune version : aucune alerte', $fStatus('CVE-2009-90001') === [] || !array_intersect(['established', 'to_check'], $fStatus('CVE-2009-90001')), $fStatus('CVE-2009-90001'));
+check('old', 'CVE récente sans version : « À vérifier », jamais établie', in_array('to_check', $fStatus('CVE-2026-90002'), true) && !in_array('established', $fStatus('CVE-2026-90002'), true), $fStatus('CVE-2026-90002'));
+foreach (['CVE-2009-90001', 'CVE-2026-90002'] as $id) {
+    $pk = $cvePk($id);
+    $DB->delete('glpi_plugin_vulnwatch_findings_items', ['plugin_vulnwatch_cves_id' => $pk]);
+    $DB->delete('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_cves_id' => $pk]);
+    $DB->delete('glpi_plugin_vulnwatch_criteria', ['plugin_vulnwatch_cves_id' => $pk]);
+    $DB->delete('glpi_plugin_vulnwatch_cves', ['id' => $pk]);
+}
+check('withdrawn', 'avis OSV retiré (withdrawn) : aucun paquet concerné', \GlpiPlugin\Vulnwatch\Source\DistroConnector::parseOsv(['id' => 'UBUNTU-CVE-2026-1', 'withdrawn' => '2026-01-01T00:00:00Z',
+    'affected' => [['package' => ['ecosystem' => 'Ubuntu:24.04:LTS', 'name' => 'openssl'], 'ranges' => [['type' => 'ECOSYSTEM', 'events' => [['introduced' => '0']]]]]]], 'ubuntu') === []);
+
+section('Associations périmées (plus proposées par l\'analyse)');
+$m7 = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_mappings', 'WHERE' => ['vendor' => '7-zip', 'product' => '7-zip']])->current();
+$DB->insert('glpi_plugin_vulnwatch_mappings', ['name_norm' => $m7['name_norm'], 'manufacturer_norm' => $m7['manufacturer_norm'], 'sample_name' => $m7['sample_name'],
+    'sample_manufacturer' => $m7['sample_manufacturer'], 'vendor' => 'mozilla', 'product' => 'firefox', 'status' => 'auto', 'confidence' => 85, 'reason' => 'ancienne règle',
+    'date_creation' => date('Y-m-d H:i:s'), 'date_mod' => date('Y-m-d H:i:s')]);
+$staleId = (int) $DB->insertId();
+analyze();
+$open = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_mappings_id' => $staleId, 'status' => ['established', 'to_check']]])->current()['c'];
+check('stale', 'association automatique plus proposée : aucun résultat ouvert', $open === 0, $open);
+check('stale', '7-Zip garde ses propres résultats', in_array('established', $fStatus('CVE-2018-10115'), true));
+$DB->update('glpi_plugin_vulnwatch_mappings', ['status' => 'validated'], ['id' => $staleId]);
+analyze();
+$open = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_mappings_id' => $staleId, 'NOT' => ['status' => ['not_affected', 'rejected']]]])->current()['c'];
+check('stale', 'la même association validée par une personne : prise en compte', $open > 0, $open);
+$DB->delete('glpi_plugin_vulnwatch_findings_items', ['plugin_vulnwatch_findings_id' => new \Glpi\DBAL\QuerySubQuery(['SELECT' => 'id', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_mappings_id' => $staleId]])]);
+$DB->delete('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_mappings_id' => $staleId]);
+$DB->delete('glpi_plugin_vulnwatch_mappings', ['id' => $staleId]);
+analyze();
+
+section('Purge des anciennes lignes « non affecté »');
+$sv7 = $DB->request(['SELECT' => 'softwareversions_id', 'FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['plugin_vulnwatch_cves_id' => $cvePk('CVE-2018-10115')]])->current()['softwareversions_id'];
+$DB->insert('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_cves_id' => $cvePk('CVE-2024-9680'), 'softwareversions_id' => $sv7, 'softwares_id' => 0, 'source' => 'nvd',
+    'status' => 'not_affected', 'confidence' => 90, 'version_found' => 'x', 'rule_text' => 'ancienne ligne', 'reasons' => '[]', 'eval_hash' => 'x', 'date_eval' => date('Y-m-d H:i:s')]);
+$oldId = (int) $DB->insertId();
+$withItems = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_findings_items AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]], 'WHERE' => ['f.status' => 'not_affected']])->current()['c'];
+$s = analyze();
+check('purge', 'ligne « non affecté » sans rattachement supprimée', $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $oldId]])->current() === null, $s['purged'] ?? null);
+check('purge', 'les « non affecté » qui ont un historique sur un actif sont gardés', (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_findings_items AS i' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]], 'WHERE' => ['f.status' => 'not_affected']])->current()['c'] === $withItems);
+
+$DB->insert('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_cves_id' => $cvePk('CVE-2024-9680'), 'softwareversions_id' => 99999999, 'softwares_id' => 0, 'source' => 'nvd',
+    'status' => 'established', 'confidence' => 90, 'version_found' => 'x', 'rule_text' => 'version supprimée', 'reasons' => '[]', 'eval_hash' => 'x', 'date_eval' => date('Y-m-d H:i:s')]);
+$goneId = (int) $DB->insertId();
+$freeCve = (int) $DB->request(['SELECT' => 'c.id', 'FROM' => 'glpi_plugin_vulnwatch_cves AS c', 'LEFT JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id',
+    ['AND' => ['f.softwareversions_id' => $sv7]]]]], 'WHERE' => ['f.id' => null, 'c.is_kev' => 0, 'c.cvss_score' => ['<', 9]], 'LIMIT' => 1])->current()['id'];
+$DB->insert('glpi_plugin_vulnwatch_findings', ['plugin_vulnwatch_cves_id' => $freeCve, 'softwareversions_id' => $sv7, 'softwares_id' => 0, 'source' => 'nvd',
+    'status' => 'not_evaluated', 'confidence' => 0, 'version_found' => 'x', 'rule_text' => 'ancien non évalué', 'reasons' => json_encode(['La source désigne les versions par année (2016) et l\'inventaire par numéro de build (16.0) : édition non déterminable'], JSON_UNESCAPED_UNICODE), 'eval_hash' => 'x', 'date_eval' => date('Y-m-d H:i:s')]);
+$neId = (int) $DB->insertId();
+$n = \GlpiPlugin\Vulnwatch\Matching\Analyzer::purge(0);
+check('purge', 'résultat d\'une version supprimée de GLPI, sans rattachement : supprimé', $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $goneId]])->current() === null, $n);
+check('purge', '« non évalué » d\'une CVE ni exploitée ni critique, sans rattachement : supprimé', $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings', 'WHERE' => ['id' => $neId]])->current() === null);
+$s = analyze();
+check('purge', 'analyse suivante : résultats et alertes inchangés', in_array('established', $fStatus('CVE-2018-10115'), true) && $activeItems('CVE-2024-11477') > 0, $s);
+
+section('Entretien de la base (vulnwatchMaintenance)');
+$anyItem = $DB->request(['FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['state' => 'active'], 'LIMIT' => 1])->current();
+$mk = static function (array $extra) use ($DB, $anyItem): int {
+    $row = array_intersect_key($anyItem, array_flip(['plugin_vulnwatch_findings_id', 'plugin_vulnwatch_cves_id', 'itemtype', 'entities_id']));
+    $DB->insert('glpi_plugin_vulnwatch_findings_items', $row + $extra + ['items_id' => 900000 + random_int(1, 99999), 'state' => 'fixed', 'fix_kind' => 'updated',
+        'date_fixed' => date('Y-m-d H:i:s', strtotime('-2 years')), 'date_first_seen' => date('Y-m-d H:i:s', strtotime('-3 years'))]);
+    return (int) $DB->insertId();
+};
+$oldFixed = $mk([]);
+$withException = $mk(['plugin_vulnwatch_exceptions_id' => 999999]);
+$recent = $mk(['date_fixed' => date('Y-m-d H:i:s', strtotime('-2 months'))]);
+$DB->insert('glpi_plugin_vulnwatch_alerts', ['entities_id' => 0, 'type' => 'new_p1', 'dedup_key' => 'test|old', 'plugin_vulnwatch_findings_items_id' => $oldFixed,
+    'date_creation' => date('Y-m-d H:i:s', strtotime('-1 year')), 'date_notified' => date('Y-m-d H:i:s', strtotime('-1 year'))]);
+$oldAlert = (int) $DB->insertId();
+$DB->insert('glpi_plugin_vulnwatch_alerts', ['entities_id' => 0, 'type' => 'new_p1', 'dedup_key' => 'test|active', 'plugin_vulnwatch_findings_items_id' => (int) $anyItem['id'],
+    'date_creation' => date('Y-m-d H:i:s', strtotime('-1 year')), 'date_notified' => date('Y-m-d H:i:s', strtotime('-1 year'))]);
+$activeAlert = (int) $DB->insertId();
+$exists = static fn(string $t, int $id) => $DB->request(['FROM' => $t, 'WHERE' => ['id' => $id]])->current() !== null;
+$st = \GlpiPlugin\Vulnwatch\Maintenance::run(600);
+check('maint', 'historique clos de plus de 13 mois effacé', !$exists('glpi_plugin_vulnwatch_findings_items', $oldFixed), $st);
+check('maint', 'historique récent gardé', $exists('glpi_plugin_vulnwatch_findings_items', $recent));
+check('maint', 'rattachement portant une acceptation de risque gardé', $exists('glpi_plugin_vulnwatch_findings_items', $withException));
+check('maint', 'alerte ancienne d\'une vulnérabilité close effacée', !$exists('glpi_plugin_vulnwatch_alerts', $oldAlert));
+check('maint', 'alerte d\'une vulnérabilité toujours active gardée (pas de nouvel envoi)', $exists('glpi_plugin_vulnwatch_alerts', $activeAlert));
+check('maint', 'tailles des tables lues', count(\GlpiPlugin\Vulnwatch\Maintenance::sizes()) >= 15);
+check('maint', 'action automatique hebdomadaire de nuit enregistrée', (int) ($DB->request(['FROM' => 'glpi_crontasks', 'WHERE' => ['name' => 'vulnwatchMaintenance']])->current()['frequency'] ?? 0) === WEEK_TIMESTAMP);
+$DB->delete('glpi_plugin_vulnwatch_findings_items', ['id' => [$withException, $recent]]);
+$DB->delete('glpi_plugin_vulnwatch_alerts', ['id' => $activeAlert]);
+check('maint', 'résultats et alertes de l\'analyse inchangés après l\'entretien', in_array('established', $fStatus('CVE-2018-10115'), true) && $activeItems('CVE-2024-11477') > 0);
+
+section('Associations proposées sans alerte, actifs exclus');
+$activeOnProposed = static fn() => (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
+    'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']],
+        'glpi_plugin_vulnwatch_mappings AS m' => ['ON' => ['f' => 'plugin_vulnwatch_mappings_id', 'm' => 'id']]],
+    'WHERE' => ['i.state' => 'active', 'm.status' => 'proposed', 'f.status' => ['established', 'to_check']]])->current()['c'];
+$before = $activeOnProposed();
+Config::set(['proposed_mappings_alert' => '0']);
+analyze();
+check('proposed', 'association seulement proposée : plus aucune alerte (réglage par défaut)', $activeOnProposed() === 0, [$before, $activeOnProposed()]);
+check('proposed', 'rattachements clos avec le motif « à valider »', $before === 0 || (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['fix_kind' => 'mapping_pending']])->current()['c'] > 0);
+check('proposed', 'les associations automatiques continuent d\'alerter', in_array('established', $fStatus('CVE-2018-10115'), true));
+Config::set(['proposed_mappings_alert' => '1']);
+analyze();
+check('proposed', 'option réactivée : les alertes « à vérifier » reviennent', $activeOnProposed() === $before, [$before, $activeOnProposed()]);
+
+$DB->insert('glpi_states', ['name' => 'Archivé VW', 'completename' => 'Archivé VW', 'entities_id' => 0, 'is_recursive' => 1]);
+$stArch = (int) $DB->insertId();
+$pc = $DB->request(['SELECT' => 'i.items_id', 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i', 'WHERE' => ['i.state' => 'active', 'i.itemtype' => 'Computer'], 'LIMIT' => 1])->current()['items_id'];
+$activeOn = static fn() => (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['itemtype' => 'Computer', 'items_id' => $pc, 'state' => 'active']])->current()['c'];
+$n0 = $activeOn();
+$DB->update('glpi_computers', ['states_id' => $stArch], ['id' => $pc]);
+Config::set(['exclude_states' => (string) $stArch]);
+\GlpiPlugin\Vulnwatch\Inventory::prefetch([['itemtype' => 'Computer', 'items_id' => $pc]]);
+check('exclude', 'actif au statut exclu reconnu', \GlpiPlugin\Vulnwatch\Inventory::isExcluded(\GlpiPlugin\Vulnwatch\Inventory::assetState('Computer', (int) $pc)));
+analyze();
+check('exclude', 'actif au statut exclu : plus aucune alerte active, rattachements « hors périmètre »', $n0 > 0 && $activeOn() === 0
+    && (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items', 'WHERE' => ['itemtype' => 'Computer', 'items_id' => $pc, 'state' => 'out_of_scope']])->current()['c'] > 0, [$n0, $activeOn()]);
+$DB->update('glpi_computers', ['states_id' => 0], ['id' => $pc]);
+Config::set(['exclude_states' => '']);
+analyze();
+check('exclude', 'statut retiré : les alertes reviennent', $activeOn() === $n0, [$n0, $activeOn()]);
+$DB->update('glpi_computers', ['last_inventory_update' => date('Y-m-d H:i:s', strtotime('-200 days'))], ['id' => $pc]);
+Config::set(['exclude_stale_days' => '90']);
+analyze();
+check('exclude', 'actif sans inventaire depuis plus de 90 j : exclu', $activeOn() === 0);
+Config::set(['exclude_stale_days' => '0']);
+$DB->update('glpi_computers', ['last_inventory_update' => date('Y-m-d H:i:s')], ['id' => $pc]);
+analyze();
+check('exclude', 'option désactivée : alertes revenues', $activeOn() === $n0, [$n0, $activeOn()]);
+$DB->delete('glpi_states', ['id' => $stArch]);
 
 // ---------------------------------------------------------------------------
 echo "\n$pass réussis, $fail échecs\n";

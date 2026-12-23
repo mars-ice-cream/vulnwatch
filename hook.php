@@ -88,6 +88,8 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_findings_items', 'attest_date', 'timestamp NULL DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_version', 'varchar(255) DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_inventory_date', 'timestamp NULL DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_cves', 'kev_vendor', 'varchar(128) DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_cves', 'kev_product', 'varchar(128) DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_msrcfixes', 'branch', "varchar(16) NOT NULL DEFAULT 'standard'"],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_validator_id', "int unsigned NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_findings_items', 'attest_validation_date', 'timestamp NULL DEFAULT NULL'],

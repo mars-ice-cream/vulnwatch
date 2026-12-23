@@ -1,0 +1,62 @@
+{
+ "schema_version": "1.2.0",
+ "generated_at": "2026-12-20T00:00:00+00:00",
+ "result": {
+  "name": "firefox",
+  "label": "Firefox",
+  "releases": [
+   {
+    "name": "146",
+    "label": "146",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": false,
+    "eolFrom": "2027-01-13",
+    "isMaintained": true,
+    "latest": {
+     "name": "146.0.1",
+     "date": null
+    }
+   },
+   {
+    "name": "140",
+    "label": "140 (ESR)",
+    "releaseDate": "2020-01-01",
+    "isLts": true,
+    "isEol": true,
+    "eolFrom": "2026-09-15",
+    "isMaintained": false,
+    "latest": {
+     "name": "140.6.0",
+     "date": null
+    }
+   },
+   {
+    "name": "128",
+    "label": "128 (ESR)",
+    "releaseDate": "2020-01-01",
+    "isLts": true,
+    "isEol": true,
+    "eolFrom": "2026-03-01",
+    "isMaintained": false,
+    "latest": {
+     "name": "128.14.0",
+     "date": null
+    }
+   },
+   {
+    "name": "133",
+    "label": "133",
+    "releaseDate": "2020-01-01",
+    "isLts": false,
+    "isEol": true,
+    "eolFrom": "2025-01-07",
+    "isMaintained": false,
+    "latest": {
+     "name": "133.0.3",
+     "date": null
+    }
+   }
+  ]
+ }
+}

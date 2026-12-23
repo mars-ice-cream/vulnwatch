@@ -19,7 +19,7 @@ final class FeedConnector implements SourceConnectorInterface
 
     public function getLabel(): string
     {
-        return 'Flux RSS / Atom personnalisés';
+        return __('Flux RSS / Atom personnalisés', 'vulnwatch');
     }
 
     public function isEnabled(): bool
@@ -29,7 +29,7 @@ final class FeedConnector implements SourceConnectorInterface
 
     public function describeOutboundData(): string
     {
-        return 'GET sur l\'URL de chaque flux actif (en-têtes If-None-Match / If-Modified-Since). Aucune donnée d\'inventaire.';
+        return __("GET sur l'URL de chaque flux actif (en-têtes If-None-Match / If-Modified-Since). Aucune donnée d'inventaire.", 'vulnwatch');
     }
 
     public function run(int $budget): array

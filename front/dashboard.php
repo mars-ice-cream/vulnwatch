@@ -49,13 +49,18 @@ $kpi = static function (string $label, int $n, string $sub, string $color, strin
         . "<div class='vw-n my-1'>" . $n . "</div><div class='small text-muted'>" . $sub . '</div></a></div>';
 };
 echo "<div class='row mt-2'>";
-echo $kpi('Priorité P1', $d['p1'], Ui::e(sprintf('%d actif(s) à corriger en premier', $d['p1_assets'])), '#d63939', 'ti ti-flame', Menu::url('cve.php', ['level' => 'P1']));
-echo $kpi('Exploitées', $d['kev_cves'], Ui::e('CVE du catalogue CISA KEV sur votre parc'), '#1d273b', 'ti ti-skull', Menu::url('cve.php', ['kev' => 1]));
-echo $kpi('À vérifier', $d['to_check'], Ui::e('détection incertaine, à confirmer'), '#f59f00', 'ti ti-help-circle', Menu::url('cve.php', ['st' => 'to_check']));
-echo $kpi('Régressions', $d['regressions'], Ui::e('vulnérabilité revenue après correction'), '#ae3ec9', 'ti ti-arrow-back-up', Menu::url('cve.php', ['reg' => 1]));
+echo $kpi(__('Priorité P1', 'vulnwatch'), $d['p1'], Ui::e(sprintf(__('%d actif(s) à corriger en premier', 'vulnwatch'), $d['p1_assets'])), '#d63939', 'ti ti-flame', Menu::url('cve.php', ['level' => 'P1']));
+echo $kpi(__('Exploitées', 'vulnwatch'), $d['kev_cves'], Ui::e(__('CVE du catalogue CISA KEV sur votre parc', 'vulnwatch')), '#1d273b', 'ti ti-skull', Menu::url('cve.php', ['kev' => 1]));
+echo $kpi(__('À vérifier', 'vulnwatch'), $d['to_check'], Ui::e(__('détection incertaine, à confirmer', 'vulnwatch')), '#f59f00', 'ti ti-help-circle', Menu::url('cve.php', ['st' => 'to_check']));
+echo $kpi(__('Régressions', 'vulnwatch'), $d['regressions'], Ui::e(__('vulnérabilité revenue après correction', 'vulnwatch')), '#ae3ec9', 'ti ti-arrow-back-up', Menu::url('cve.php', ['reg' => 1]));
 echo '</div>';
-echo "<div class='small text-muted mb-3'><i class='ti ti-circle-check text-success'></i> " . Ui::e(sprintf('%d correction(s) constatée(s) ces 30 derniers jours', $fixed30))
-    . ($accepted > 0 ? " · <a href='" . Ui::e(Menu::url('exception.php')) . "'>" . Ui::e(sprintf('%d risque(s) accepté(s)', $accepted)) . '</a>' : '')
+$eolAssets = \GlpiPlugin\Vulnwatch\Eol::eolAssetCount();
+if ($eolAssets > 0) {
+    echo "<div class='small mb-1'><i class='ti ti-hourglass-empty text-danger'></i> <a href='" . Ui::e(Menu::url('eol.php')) . "'>"
+        . Ui::e(sprintf(__('%d actif(s) avec un système ou un logiciel en fin de vie (plus de correctifs de sécurité)', 'vulnwatch'), $eolAssets)) . '</a></div>';
+}
+echo "<div class='small text-muted mb-3'><i class='ti ti-circle-check text-success'></i> " . Ui::e(sprintf(__('%d correction(s) constatée(s) ces 30 derniers jours', 'vulnwatch'), $fixed30))
+    . ($accepted > 0 ? " · <a href='" . Ui::e(Menu::url('exception.php')) . "'>" . Ui::e(sprintf(__('%d risque(s) accepté(s)', 'vulnwatch'), $accepted)) . '</a>' : '')
     . " · <a href='" . Ui::e(Menu::url('stats.php')) . "'>" . __('Indicateurs', 'vulnwatch') . '</a></div>';
 
 echo "<div class='row'>";
@@ -67,14 +72,14 @@ $groups = $d['groups'];
 foreach ($groups as $g) {
     $c = $g['cve'];
     $clients = array_keys($g['entities']);
-    $state = $g['count']['established'] > 0 ? '' : ' ' . Ui::badge('à vérifier', 'bg-warning text-dark');
+    $state = $g['count']['established'] > 0 ? '' : ' ' . Ui::badge(__('à vérifier', 'vulnwatch'), 'bg-warning text-dark');
     echo "<a class='vw-row' href='" . Ui::e(Menu::url('cve.php', ['id' => (int) $c['plugin_vulnwatch_cves_id']])) . "'>"
         . "<span class='flex-none'>" . Ui::priorityBadge($g['max']) . '</span>'
         . "<div class='flex-fill' style='min-width:0'><div class='text-truncate'><strong>" . Ui::e($c['cve_id']) . '</strong>'
-        . ($c['is_kev'] ? ' ' . Ui::badge('exploitée', 'bg-dark') : '') . ' ' . Ui::epssBadge($c['epss_score'] ?? null, $c['epss_percentile'] ?? null) . $state
+        . ($c['is_kev'] ? ' ' . Ui::badge(__('exploitée', 'vulnwatch'), 'bg-dark') : '') . ' ' . Ui::epssBadge($c['epss_score'] ?? null, $c['epss_percentile'] ?? null) . $state
         . "</div><div class='small text-muted text-truncate'>" . Ui::e(implode(', ', array_slice(array_keys($g['software']), 0, 3))) . '</div></div>'
         . "<div class='text-end small text-nowrap text-truncate flex-none' style='max-width:40%'><strong>" . (int) $g['assets'] . ' actif(s)</strong><div class=\'text-muted\'>'
-        . Ui::e(count($clients) === 1 ? $short((int) reset($clients)) : count($clients) . ' entités') . '</div></div>'
+        . Ui::e(count($clients) === 1 ? $short((int) reset($clients)) : sprintf(__('%d entités', 'vulnwatch'), count($clients))) . '</div></div>'
         . "<i class='ti ti-chevron-right text-muted'></i></a>";
 }
 if ($groups === []) {
@@ -95,7 +100,7 @@ echo "<div class='card mb-3'><div class='card-header'><h3 class='card-title'>" .
 foreach ($recent as $a) {
     [$ic, $col] = $icons[$a['type']] ?? ['ti ti-bell', '#666'];
     echo "<a class='vw-row' href='" . Ui::e(Menu::url('cve.php', ['id' => (int) $a['plugin_vulnwatch_cves_id']])) . "'><i class='" . $ic . "' style='color:" . $col . "'></i>"
-        . "<div class='flex-fill text-truncate small'><strong>" . Ui::e(Alert::EVENTS[$a['type']] ?? $a['type']) . '</strong><div class="text-muted text-truncate">'
+        . "<div class='flex-fill text-truncate small'><strong>" . Ui::e(Alert::events()[$a['type']] ?? $a['type']) . '</strong><div class="text-muted text-truncate">'
         . Ui::e(trim(($a['cve_id'] ?? '') . ' · ' . ($a['itemtype'] ? GlpiPlugin\Vulnwatch\Inventory::assetState($a['itemtype'], (int) $a['items_id'])['name'] : ''), ' ·')) . '</div></div>'
         . "<span class='small text-muted text-nowrap'>" . Ui::e(Html::convDate(substr((string) $a['date_creation'], 0, 10))) . '</span></a>';
 }
@@ -134,8 +139,8 @@ echo "<div class='card mb-3'><div class='card-header'><h3 class='card-title'>" .
 echo "<div class='card-body py-2'>";
 echo "<div class='d-flex justify-content-between small'><span>" . __('Couverture des logiciels', 'vulnwatch') . "</span><strong>" . $covPct . ' %</strong></div>'
     . "<div class='progress progress-sm my-1'><div class='progress-bar " . ($covPct >= 80 ? 'bg-success' : ($covPct >= 50 ? 'bg-warning' : 'bg-danger')) . "' style='width:" . $covPct . "%'></div></div>"
-    . "<div class='small text-muted mb-2'>" . Ui::e(sprintf('%d reconnus sur %d évaluables', $cov['mapped'], $evaluable))
- . ($cov['unmapped'] > 0 && Session::haveRight('plugin_vulnwatch_config', READ) ? " · <a href='" . Ui::e(Menu::url('mapping.php', ['status' => 'unmapped'])) . "'>" . Ui::e(sprintf('%d non reconnu(s)', $cov['unmapped'])) . '</a>' : '') . '</div>';
+    . "<div class='small text-muted mb-2'>" . Ui::e(sprintf(__('%d reconnus sur %d évaluables', 'vulnwatch'), $cov['mapped'], $evaluable))
+ . ($cov['unmapped'] > 0 && Session::haveRight('plugin_vulnwatch_config', READ) ? " · <a href='" . Ui::e(Menu::url('mapping.php', ['status' => 'unmapped'])) . "'>" . Ui::e(sprintf(__('%d non reconnu(s)', 'vulnwatch'), $cov['unmapped'])) . '</a>' : '') . '</div>';
 echo "<div class='small'>" . $dot($problems === 0) . ' ' . ($problems === 0 ? __('Sources à jour', 'vulnwatch') : Ui::e(sprintf(__('%d source(s) en erreur', 'vulnwatch'), $problems))) . '</div>';
 echo "<div class='small'>" . $dot($cov['stale_assets'] === 0, true) . ' ' . Ui::e(sprintf(__('%1$d actif(s) sur %2$d à l\'inventaire ancien (plus de %3$d j, %4$d %%) : autant d\'angles morts', 'vulnwatch'), $cov['stale_assets'], $cov['assets'], Config::getInt('stale_days'), $cov['assets'] > 0 ? (int) round(100 * $cov['stale_assets'] / $cov['assets']) : 0)) . '</div>';
 echo "<div class='small'>" . $dot($toReview === 0, true) . " <a href='" . Ui::e(Menu::url('review.php')) . "'>" . Ui::e(sprintf(__('%d bulletin(s) de veille à relire', 'vulnwatch'), $toReview)) . '</a></div>';
@@ -145,7 +150,7 @@ if ($problems > 0) {
         echo '<li>' . Ui::e($f['name']) . ' : ' . Ui::e(mb_strimwidth((string) $f['last_error'], 0, 90, '…')) . '</li>';
     }
     if ($nvdErr > 0) {
-        echo '<li>' . Ui::e(sprintf('NVD : %d CVE en erreur', $nvdErr)) . '</li>';
+        echo '<li>' . Ui::e(sprintf(__('NVD : %d CVE en erreur', 'vulnwatch'), $nvdErr)) . '</li>';
     }
     foreach ($srcErrors as $l => $err) {
         echo '<li>' . Ui::e($l . ' : ' . mb_strimwidth($err, 0, 90, '…')) . '</li>';

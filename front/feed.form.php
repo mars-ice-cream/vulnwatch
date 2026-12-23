@@ -29,13 +29,13 @@ if (isset($_POST['add'])) {
     if (isset($_POST['test'])) {
         $r = Feed::test((string) $feed->fields['url']);
         if ($r['ok']) {
-            Session::addMessageAfterRedirect(htmlescape(sprintf('Test réussi : format %s, « %s », %d article(s), %d mention(s) de CVE. Exemples : %s', $r['format'], $r['title'], $r['count'], $r['cves'], implode(' | ', $r['sample']))));
+            Session::addMessageAfterRedirect(htmlescape(sprintf(__('Test réussi : format %s, « %s », %d article(s), %d mention(s) de CVE. Exemples : %s', 'vulnwatch'), $r['format'], $r['title'], $r['count'], $r['cves'], implode(' | ', $r['sample']))));
         } else {
             Session::addMessageAfterRedirect(htmlescape('Échec du test : ' . $r['error']), false, ERROR);
         }
     } else {
         $r = Feed::sync($feed->fields);
-        Session::addMessageAfterRedirect(htmlescape($r['ok'] ? sprintf('Synchronisé : %d article(s), %d nouveau(x).', $r['items'], $r['new']) : 'Erreur : ' . $r['error']), false, $r['ok'] ? INFO : ERROR);
+        Session::addMessageAfterRedirect(htmlescape($r['ok'] ? sprintf(__('Synchronisé : %d article(s), %d nouveau(x).', 'vulnwatch'), $r['items'], $r['new']) : 'Erreur : ' . $r['error']), false, $r['ok'] ? INFO : ERROR);
     }
     Html::back();
 }
