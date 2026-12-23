@@ -135,6 +135,52 @@ final class Inventory
         return [array_values($links), $drop];
     }
 
+    /**
+     * Liens qui n'apportent rien de plus qu'un autre lien du même poste :
+     * - paquet de transition vers snap (Ubuntu, version « 1:1snap1-0ubuntu5 ») : le vrai logiciel est un snap ;
+     * - .NET Desktop Runtime de même version qu'un .NET Runtime présent : mêmes correctifs, une seule ligne suffit.
+     * @param list<array<string,mixed>> $links
+     * @param array<int, array{name:string, manufacturer:string, version:string}> $versions
+     * @return array{0: list<array<string,mixed>>, 1: array<string,string>} liens gardés ; écartés « itemtype|id|svid » → raison
+     */
+    public static function dropRedundant(array $links, array $versions): array
+    {
+        $drop = [];
+        $runtime = []; // « itemtype|id » → versions du .NET Runtime présentes
+        foreach ($links as $l) {
+            $v = $versions[(int) $l['softwareversions_id']] ?? null;
+            if ($v !== null && self::isDotnetRuntime($v['name']) && !self::isDesktopRuntime($v['name'])) {
+                $runtime[$l['itemtype'] . '|' . $l['items_id']][trim($v['version'])] = $v['name'];
+            }
+        }
+        foreach ($links as $n => $l) {
+            $v = $versions[(int) $l['softwareversions_id']] ?? null;
+            if ($v === null) {
+                continue;
+            }
+            $key = $l['itemtype'] . '|' . $l['items_id'] . '|' . (int) $l['softwareversions_id'];
+            if (preg_match('/\dsnap\d|snap\d+-/i', $v['version'])) {
+                $drop[$key] = sprintf('Paquet de transition vers snap (%s) : le logiciel réel est un snap, hors des paquets de la distribution', $v['version']);
+            } elseif (self::isDesktopRuntime($v['name']) && isset($runtime[$l['itemtype'] . '|' . $l['items_id']][trim($v['version'])])) {
+                $drop[$key] = sprintf('Même version que « %s » sur le poste : mêmes correctifs, suivi sur une seule ligne', $runtime[$l['itemtype'] . '|' . $l['items_id']][trim($v['version'])]);
+            } else {
+                continue;
+            }
+            unset($links[$n]);
+        }
+        return [array_values($links), $drop];
+    }
+
+    private static function isDotnetRuntime(string $name): bool
+    {
+        return (bool) preg_match('/\.net(\s+core)?\s+runtime|desktop runtime|windowsdesktop-runtime|dotnet-runtime/i', $name) && !preg_match('/asp\.?net/i', $name);
+    }
+
+    private static function isDesktopRuntime(string $name): bool
+    {
+        return (bool) preg_match('/desktop runtime|windowsdesktop-runtime/i', $name);
+    }
+
     public static function activeLinkCriteria(): array
     {
         return [

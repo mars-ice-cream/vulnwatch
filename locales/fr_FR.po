@@ -17,7 +17,7 @@ msgid ""
 "d'abord un inventaire, ou cochez « inclure les inventaires anciens »."
 msgstr ""
 
-#: front/dashboard.php:146
+#: front/dashboard.php:147
 msgid ""
 "%1$d actif(s) sur %2$d à l'inventaire ancien (plus de %3$d j, %4$d %%) : "
 "autant d'angles morts"
@@ -39,13 +39,13 @@ msgstr ""
 msgid "%d CVE citées par vos flux sans actif concerné dans votre périmètre"
 msgstr ""
 
-#: front/dashboard.php:61
+#: front/dashboard.php:62
 msgid ""
 "%d actif(s) avec un système ou un logiciel en fin de vie (plus de correctifs"
 " de sécurité)"
 msgstr ""
 
-#: front/dashboard.php:147
+#: front/dashboard.php:148
 msgid "%d bulletin(s) de veille à relire"
 msgstr ""
 
@@ -72,7 +72,7 @@ msgstr ""
 msgid "%d rattachement(s) en risque accepté masqué(s)."
 msgstr ""
 
-#: front/dashboard.php:145
+#: front/dashboard.php:146
 msgid "%d source(s) en erreur"
 msgstr ""
 
@@ -164,7 +164,7 @@ msgstr ""
 msgid "Aucune acceptation dans votre périmètre."
 msgstr ""
 
-#: front/dashboard.php:109
+#: front/dashboard.php:110
 msgid "Aucune alerte pour l'instant."
 msgstr ""
 
@@ -262,7 +262,7 @@ msgstr ""
 msgid "Couverture de l'analyse pour cet actif"
 msgstr ""
 
-#: front/dashboard.php:141
+#: front/dashboard.php:142
 msgid "Couverture des logiciels"
 msgstr ""
 
@@ -319,7 +319,7 @@ msgstr ""
 msgid "Dernière réussite"
 msgstr ""
 
-#: front/dashboard.php:100
+#: front/dashboard.php:101
 msgid "Dernières alertes"
 msgstr ""
 
@@ -482,7 +482,7 @@ msgstr ""
 msgid "Inconnue"
 msgstr ""
 
-#: front/dashboard.php:65 front/stats.php:8 src/Menu.php:65
+#: front/dashboard.php:66 front/stats.php:8 src/Menu.php:65
 msgid "Indicateurs"
 msgstr ""
 
@@ -623,7 +623,7 @@ msgid ""
 " jamais remplacée. Chaque import est inscrit au journal des décisions."
 msgstr ""
 
-#: front/dashboard.php:117 front/stats.php:28
+#: front/dashboard.php:118 front/stats.php:28
 msgid "Par entité"
 msgstr ""
 
@@ -689,7 +689,7 @@ msgstr ""
 msgid "Rien en fin de vie dans votre périmètre."
 msgstr ""
 
-#: front/dashboard.php:88
+#: front/dashboard.php:89
 msgid "Rien à traiter dans votre périmètre."
 msgstr ""
 
@@ -707,7 +707,7 @@ msgstr ""
 msgid "Révoquer"
 msgstr ""
 
-#: front/dashboard.php:139
+#: front/dashboard.php:140
 msgid "Santé de la veille"
 msgstr ""
 
@@ -729,7 +729,7 @@ msgstr ""
 msgid "Source désactivée dans la configuration."
 msgstr ""
 
-#: front/dashboard.php:145
+#: front/dashboard.php:146
 msgid "Sources à jour"
 msgstr ""
 
@@ -785,7 +785,7 @@ msgstr ""
 msgid "Tout cocher (lignes affichées)"
 msgstr ""
 
-#: front/dashboard.php:71
+#: front/dashboard.php:72
 msgid "Toutes les CVE"
 msgstr ""
 
@@ -825,7 +825,7 @@ msgid ""
 "puis « Accepter le risque… »."
 msgstr ""
 
-#: front/dashboard.php:159
+#: front/dashboard.php:160
 msgid "Une source en panne ne fait jamais passer une alerte à « Corrigé »."
 msgstr ""
 
@@ -875,7 +875,7 @@ msgstr ""
 msgid "Voir les %d CVE"
 msgstr ""
 
-#: front/dashboard.php:90
+#: front/dashboard.php:91
 msgid "Voir les %d autres CVE"
 msgstr ""
 
@@ -883,7 +883,7 @@ msgstr ""
 msgid "Voir les acceptations"
 msgstr ""
 
-#: front/dashboard.php:149
+#: front/dashboard.php:150
 msgid "Voir les erreurs"
 msgstr ""
 
@@ -921,7 +921,7 @@ msgstr ""
 msgid "Vérification des campagnes résolues (inventaire forcé)"
 msgstr ""
 
-#: front/dashboard.php:88
+#: front/dashboard.php:89
 msgid ""
 "Vérifiez la couverture de la veille ci-contre : une absence d'alerte ne "
 "prouve pas une absence de vulnérabilité."
@@ -963,7 +963,7 @@ msgstr ""
 msgid "À faire valider par une autre personne"
 msgstr ""
 
-#: front/dashboard.php:70
+#: front/dashboard.php:71
 msgid "À traiter en priorité"
 msgstr ""
 
@@ -995,7 +995,7 @@ msgstr ""
 msgid "%d actif(s) à corriger en premier"
 msgstr ""
 
-#: front/dashboard.php:63
+#: front/dashboard.php:64
 msgid "%d correction(s) constatée(s) ces 30 derniers jours"
 msgstr ""
 
@@ -1013,15 +1013,15 @@ msgstr ""
 msgid "%d logiciels concernés"
 msgstr ""
 
-#: front/dashboard.php:144
+#: front/dashboard.php:145
 msgid "%d non reconnu(s)"
 msgstr ""
 
-#: front/dashboard.php:143
+#: front/dashboard.php:144
 msgid "%d reconnus sur %d évaluables"
 msgstr ""
 
-#: front/dashboard.php:64
+#: front/dashboard.php:65
 msgid "%d risque(s) accepté(s)"
 msgstr ""
 
@@ -1234,7 +1234,7 @@ msgstr ""
 msgid "Motif"
 msgstr ""
 
-#: front/dashboard.php:154
+#: front/dashboard.php:155
 msgid "NVD : %d CVE en erreur"
 msgstr ""
 
@@ -1302,7 +1302,7 @@ msgstr ""
 msgid "Régression"
 msgstr ""
 
-#: front/dashboard.php:56
+#: front/dashboard.php:57
 msgid "Régressions"
 msgstr ""
 
@@ -1360,7 +1360,7 @@ msgstr ""
 msgid "détection incertaine, à confirmer"
 msgstr ""
 
-#: front/dashboard.php:80
+#: front/dashboard.php:81
 msgid "exploitée"
 msgstr ""
 
@@ -1390,7 +1390,7 @@ msgstr ""
 msgid "système non pris en charge (hors Windows, Debian, Ubuntu et Red Hat)"
 msgstr ""
 
-#: front/dashboard.php:56
+#: front/dashboard.php:57
 msgid "vulnérabilité revenue après correction"
 msgstr ""
 
@@ -1419,7 +1419,7 @@ msgstr ""
 msgid "Évalué"
 msgstr ""
 
-#: front/dashboard.php:76 src/CveView.php:138
+#: front/dashboard.php:77 src/CveView.php:138
 msgid "à vérifier"
 msgstr ""
 
@@ -1737,7 +1737,7 @@ msgstr ""
 msgid "bulletin Microsoft"
 msgstr ""
 
-#: src/Priority.php:94
+#: src/Priority.php:99
 msgid "exposé Internet"
 msgstr ""
 
@@ -1753,7 +1753,7 @@ msgstr ""
 msgid "non disponible"
 msgstr ""
 
-#: src/Priority.php:89
+#: src/Priority.php:94
 msgid "non renseignée"
 msgstr ""
 
@@ -1805,7 +1805,7 @@ msgstr ""
 msgid "%d actif(s)"
 msgstr ""
 
-#: front/dashboard.php:83
+#: front/dashboard.php:84
 msgid "%d entités"
 msgstr ""
 
@@ -2520,10 +2520,22 @@ msgid ""
 "côte à côte)"
 msgstr ""
 
-#: src/Priority.php:75
+#: src/Priority.php:80
 msgid "confiance faible"
 msgstr ""
 
-#: src/Priority.php:75
+#: src/Priority.php:80
 msgid "À vérifier, confiance faible (%d %%) : plafonné en P3"
+msgstr ""
+
+#: front/dashboard.php:56
+msgid "+ %d non évalué(s), hors alertes (version inconnue ou non comparable)"
+msgstr ""
+
+#: src/Priority.php:75
+msgid "Non évalué (version inconnue ou non comparable) : hors priorité"
+msgstr ""
+
+#: src/Priority.php:75
+msgid "non évalué"
 msgstr ""

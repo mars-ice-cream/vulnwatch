@@ -99,9 +99,14 @@ final class Analyzer
         foreach ($installed as $s) {
             $versionInfo[(int) $s['softwareversions_id']] = ['name' => (string) $s['name'], 'manufacturer' => (string) $s['manufacturer'], 'version' => (string) $s['version']];
         }
-        [$links, $this->superseded] = Inventory::dropSuperseded($links, $versionInfo);
-        unset($versionInfo);
-        $this->stats['superseded'] = count($this->superseded);
+        [$links, $sup] = Inventory::dropSuperseded($links, $versionInfo);
+        $this->stats['superseded'] = count($sup);
+        $this->superseded = array_map(static fn($newer) => sprintf('Version plus récente du même logiciel installée sur le poste (%s) : seule la plus récente est suivie', $newer), $sup);
+        // Paquets de transition vers snap (Ubuntu) et .NET Desktop Runtime doublé du .NET Runtime de même version
+        [$links, $other] = Inventory::dropRedundant($links, $versionInfo);
+        $this->superseded += $other;
+        $this->stats['redundant'] = count($other);
+        unset($versionInfo, $sup, $other);
         $osByVersion = [];
         $linksByVersion = [];
         $distroByVersion = [];
@@ -173,7 +178,7 @@ final class Analyzer
                             if (($flags & self::CVE_OLD_NOT_KEV) && self::unbounded($c)) {
                                 continue;
                             }
-                            $r = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch'], 'name' => (string) $sv['name']]);
+                            $r = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => $families, 'arch' => $sv['arch'], 'name' => (string) $sv['name'], 'kev' => (bool) ($flags & self::CVE_KEV)]);
                             $this->stats['evaluations']++;
                             $pending[(int) $c['plugin_vulnwatch_cves_id']][] = $r + ['criteria_id' => (int) $c['id'],
                                 'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd', 'mapping_id' => (int) $m['id']];
@@ -195,7 +200,7 @@ final class Analyzer
                         foreach ($families as $fam) {
                             $res = [];
                             foreach ($byCve[$cvePk] as [$c, $m]) {
-                                $res[] = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => [$fam], 'arch' => $sv['arch'], 'name' => (string) $sv['name']])
+                                $res[] = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => [$fam], 'arch' => $sv['arch'], 'name' => (string) $sv['name'], 'kev' => (bool) (($cveMeta[$cvePk] ?? 0) & self::CVE_KEV)])
                                     + ['criteria_id' => (int) $c['id'], 'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd', 'mapping_id' => (int) $m['id']];
                                 $this->stats['evaluations']++;
                             }
@@ -210,6 +215,16 @@ final class Analyzer
                         $combined[$cvePk] = $best;
                     }
                     unset($pending, $byCve, $partial);
+                    // Version « NN.0.0.0 » : numéro générique (souvent posé par l'installeur dans le registre), peu fiable
+                    if (Evaluator::genericVersion((string) $sv['version'])) {
+                        foreach ($combined as $cvePk => $r) {
+                            if ($r !== null && $r['status'] === Evaluator::ESTABLISHED) {
+                                $combined[$cvePk]['status'] = Evaluator::TO_CHECK;
+                                $combined[$cvePk]['confidence'] = min((int) $r['confidence'], 50);
+                                $combined[$cvePk]['reasons'][] = sprintf('Version %s : numéro générique, souvent posé par l\'installeur et non mis à jour, peu fiable', $sv['version']);
+                            }
+                        }
+                    }
                     if (count($evalByVersion) >= 32) {
                         $evalByVersion = []; // mémoire bornée
                     }
@@ -573,15 +588,76 @@ final class Analyzer
      * Les CVE restent connues une par une au niveau de la version (table des résultats), pas par actif.
      * @param array<int, list<array<string,mixed>>> $linksByVersion
      */
+    /**
+     * Paquets binaires d'un même paquet source, à la même version, sur un même poste (libssl3, openssl,
+     * libssl-dev…) : les avis de la distribution portent sur le paquet source, les CVE sont les mêmes.
+     * Un seul est suivi (celui qui porte le nom du paquet source, sinon le premier).
+     * @return array<string,string> « itemtype|id|svid » écartés → raison
+     */
+    private function sameSourcePackages(array $linksByVersion): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+        $src = [];
+        foreach ($DB->request(['SELECT' => ['f.softwareversions_id', 'f.rule_text', 'f.version_found'], 'DISTINCT' => true, 'FROM' => self::T_FINDINGS . ' AS f',
+            'WHERE' => ['f.source' => 'distro', 'f.status' => ['established', 'to_check']]]) as $r) {
+            if (preg_match('/: paquet (\S+?)(?: |$)/u', (string) $r['rule_text'], $m)) {
+                $src[(int) $r['softwareversions_id']] ??= $m[1] . '|' . $r['version_found'];
+            }
+        }
+        if (count($src) < 2) {
+            return [];
+        }
+        $groups = [];
+        foreach ($src as $svid => $key) {
+            foreach ($linksByVersion[$svid] ?? [] as $l) {
+                $groups[$l['itemtype'] . '|' . $l['items_id'] . '|' . $key][] = $svid;
+            }
+        }
+        $groups = array_filter($groups, static fn($g) => count($g) > 1);
+        if ($groups === []) {
+            return [];
+        }
+        $names = [];
+        $ids = array_values(array_unique(array_merge(...array_values($groups))));
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach ($DB->request(['SELECT' => ['v.id', 's.name'], 'FROM' => 'glpi_softwareversions AS v',
+                'INNER JOIN' => ['glpi_softwares AS s' => ['ON' => ['v' => 'softwares_id', 's' => 'id']]], 'WHERE' => ['v.id' => $chunk]]) as $r) {
+                $names[(int) $r['id']] = (string) $r['name'];
+            }
+        }
+        $drop = [];
+        foreach ($groups as $gk => $svids) {
+            [$itemtype, $itemsId, $source] = explode('|', $gk, 4);
+            sort($svids);
+            $primary = $svids[0];
+            foreach ($svids as $s) {
+                if (strtolower($names[$s] ?? '') === strtolower($source)) {
+                    $primary = $s;
+                    break;
+                }
+            }
+            foreach ($svids as $s) {
+                if ($s !== $primary) {
+                    $drop[$itemtype . '|' . $itemsId . '|' . $s] = sprintf('Paquet binaire du paquet source « %s », comme « %s » : mêmes avis, suivi sur une seule ligne', $source, $names[$primary] ?? '?');
+                }
+            }
+        }
+        $this->stats['same_source'] = count($drop);
+        return $drop;
+    }
+
     private function attachAndTrack(array $linksByVersion): void
     {
         /** @var \DBmysql $DB */
         global $DB;
         $seen = [];
         $n = 0;
+        $sameSource = $this->sameSourcePackages($linksByVersion);
+        $this->superseded += $sameSource;
         $this->begin();
-        $flush = function (int $svid, array $fs) use (&$seen, &$n, $linksByVersion, $DB): void {
-            $links = $linksByVersion[$svid] ?? [];
+        $flush = function (int $svid, array $fs) use (&$seen, &$n, $linksByVersion, $DB, $sameSource): void {
+            $links = array_values(array_filter($linksByVersion[$svid] ?? [], static fn($l) => !isset($sameSource[$l['itemtype'] . '|' . $l['items_id'] . '|' . $svid])));
             if ($links === [] || $fs === []) {
                 return;
             }
@@ -740,7 +816,7 @@ final class Analyzer
             // Ancienne installation restée dans l'inventaire : le suivi passe sur la version la plus récente
             $this->carryCampaign($i);
             $this->stats['closed']++;
-            return ['state' => 'closed', 'fix_kind' => 'superseded', 'fix_detail' => mb_substr(sprintf('Version plus récente du même logiciel installée sur le poste (%s) : seule la plus récente est suivie', $newer), 0, 255),
+            return ['state' => 'closed', 'fix_kind' => 'superseded', 'fix_detail' => mb_substr($newer, 0, 255),
                 'date_fixed' => $this->now];
         }
         $asset = Inventory::assetState($i['itemtype'], (int) $i['items_id']);
@@ -924,6 +1000,7 @@ final class Analyzer
     private const CVE_REJECTED = 1;
     private const CVE_OLD_NOT_KEV = 2;
     private const CVE_SEVERE = 4; // KEV ou CVSS >= 9
+    private const CVE_KEV = 8;
 
     /**
      * Drapeaux par CVE : rejetée ; publiée il y a plus de 2 ans et absente du catalogue KEV (une telle CVE
@@ -943,6 +1020,9 @@ final class Analyzer
             }
             if (!(int) $r['is_kev'] && $r['date_published'] !== null && $r['date_published'] < $old) {
                 $f |= self::CVE_OLD_NOT_KEV;
+            }
+            if ((int) $r['is_kev']) {
+                $f |= self::CVE_KEV;
             }
             if ((int) $r['is_kev'] || (float) $r['cvss_score'] >= 9) {
                 $f |= self::CVE_SEVERE;

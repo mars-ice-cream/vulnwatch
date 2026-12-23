@@ -118,8 +118,10 @@ $r = Evaluator::evaluate(['conditions' => 'avec l\'un de : microsoft:windows'] +
 check('condition AND non vérifiable → à vérifier', $r['status'] === 'to_check', json_encode($r));
 $r = Evaluator::evaluate(['version_start_including' => '8.5', 'version_end_excluding' => '9.8', 'vendor' => 'openbsd', 'product' => 'openssh'] + $crit, '1:9.6p1-3ubuntu13.5', $auto);
 check('paquet Ubuntu dans la plage amont → à vérifier (rétroportage)', $r['status'] === 'to_check', json_encode($r));
-$r = Evaluator::evaluate(['version_end_excluding' => null, 'cpe_version' => '*'] + $crit, '130.0', $auto);
+$r = Evaluator::evaluate(['version_end_excluding' => null, 'cpe_version' => '*', 'vendor' => 'acme', 'product' => 'tool'] + $crit, '130.0', $auto);
 check('critère sans borne → à vérifier', $r['status'] === 'to_check');
+$r = Evaluator::evaluate(['version_end_excluding' => null, 'cpe_version' => '*'] + $crit, '130.0', $auto);
+check('critère sans borne sur Firefox (mise à jour automatique) → non évalué', $r['status'] === 'not_evaluated', json_encode($r));
 $r = Evaluator::evaluate(['target_sw' => 'windows'] + $crit, '130.0', $auto, ['os_families' => ['linux']]);
 check('plateforme cible absente → non affectée', $r['status'] === 'not_affected');
 $r = Evaluator::evaluate(['target_sw' => 'windows'] + $crit, '130.0', $auto, ['os_families' => ['windows']]);

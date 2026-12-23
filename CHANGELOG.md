@@ -21,6 +21,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 - **Exchange : build → mise à jour cumulative (CU)**. Les critères NVD « Exchange 2019 CU13 » sont comparés au build (15.2.1258.x = CU13) : CU plus récente → non concerné ; même CU → à vérifier (mise à jour de sécurité SU installée ?) ; CU plus ancienne → à vérifier (CU plus maintenue).
 - **Composants de SQL Server** (Setup, Setup Support Files, Browser, RsFx Driver, Policies, T-SQL Language Service, VSS Writer, Management Objects, CLR Types, Native Client…) : plus rattachés au moteur SQL Server, leur numéro n'est pas celui du moteur. LocalDB reste rattaché : c'est le moteur.
 - **« À vérifier » à confiance faible** (moins de 60 %) : priorité plafonnée en P3, pour ne plus passer devant une faille établie.
+- **« Non évalué » hors des alertes actives** : version inconnue ou non comparable → priorité P4, plus comptés dans les alertes ouvertes ni les P1/P2 ; nombre affiché à part sur le tableau de bord.
+- **Critère « toutes versions » sur un produit qui se met à jour seul** (Chrome, Edge, Firefox, Teams, Zoom, OneDrive…) : « non évalué » au lieu d'« à vérifier », sauf faille exploitée (CISA KEV).
+- **Version « NN.0.0.0 »** (16.0.0.0) : numéro générique de l'installeur, jugé peu fiable ; jamais « établi », au plus « à vérifier » à 50 %.
+- **Paquets Linux d'un même paquet source** (openssh-server, openssh-client… à la même version) : une seule ligne par poste, les avis de la distribution portant sur le paquet source.
+- **Paquets de transition vers snap** (Ubuntu, version « 1snap1 ») : ignorés, le logiciel réel est un snap.
+- **.NET Desktop Runtime de même version qu'un .NET Runtime** sur le poste : une seule ligne (mêmes correctifs).
+- **Windows** : la version (24H2, 22H2…) est lue dans le build quand l'inventaire remonte l'ancien numéro « 2009 ».
 ### Mise à jour depuis 1.5
 - Les lignes existantes sont fusionnées automatiquement à l'installation (une par poste et par version) : la ligne gardée est l'active, sinon celle qui porte une acceptation de risque, une campagne ou une déclaration ; acceptations et alertes sont rattachées à la ligne gardée. Si les lignes fusionnées appartenaient à des campagnes différentes, la ligne gardée reste membre de chacune (aucun ticket ne se croit corrigé à tort). Les colonnes de la nouvelle ligne (liste des CVE, version cible) sont remplies à la prochaine analyse.
 

@@ -19,7 +19,7 @@ msgstr ""
 "%1$d asset(s) left out, inventory too old: %2$s. Request an inventory first,"
 " or tick \"include old inventories\"."
 
-#: front/dashboard.php:146
+#: front/dashboard.php:147
 msgid ""
 "%1$d actif(s) sur %2$d à l'inventaire ancien (plus de %3$d j, %4$d %%) : "
 "autant d'angles morts"
@@ -47,14 +47,14 @@ msgstr ""
 msgid "%d CVE citées par vos flux sans actif concerné dans votre périmètre"
 msgstr "%d CVEs cited by your feeds with no affected asset in your scope"
 
-#: front/dashboard.php:61
+#: front/dashboard.php:62
 msgid ""
 "%d actif(s) avec un système ou un logiciel en fin de vie (plus de correctifs"
 " de sécurité)"
 msgstr ""
 "%d asset(s) with an end-of-life system or software (no more security fixes)"
 
-#: front/dashboard.php:147
+#: front/dashboard.php:148
 msgid "%d bulletin(s) de veille à relire"
 msgstr "%d advisory item(s) to review"
 
@@ -84,7 +84,7 @@ msgstr "%d more row(s): see all assets of this CVE"
 msgid "%d rattachement(s) en risque accepté masqué(s)."
 msgstr "%d accepted-risk link(s) hidden."
 
-#: front/dashboard.php:145
+#: front/dashboard.php:146
 msgid "%d source(s) en erreur"
 msgstr "%d source(s) in error"
 
@@ -178,7 +178,7 @@ msgstr "None"
 msgid "Aucune acceptation dans votre périmètre."
 msgstr "No acceptance in your scope."
 
-#: front/dashboard.php:109
+#: front/dashboard.php:110
 msgid "Aucune alerte pour l'instant."
 msgstr "No alert yet."
 
@@ -283,7 +283,7 @@ msgstr "Fixed in"
 msgid "Couverture de l'analyse pour cet actif"
 msgstr "Analysis coverage for this asset"
 
-#: front/dashboard.php:141
+#: front/dashboard.php:142
 msgid "Couverture des logiciels"
 msgstr "Software coverage"
 
@@ -340,7 +340,7 @@ msgstr "Last error"
 msgid "Dernière réussite"
 msgstr "Last success"
 
-#: front/dashboard.php:100
+#: front/dashboard.php:101
 msgid "Dernières alertes"
 msgstr "Latest alerts"
 
@@ -516,7 +516,7 @@ msgstr "Import"
 msgid "Inconnue"
 msgstr "Unknown"
 
-#: front/dashboard.php:65 front/stats.php:8 src/Menu.php:65
+#: front/dashboard.php:66 front/stats.php:8 src/Menu.php:65
 msgid "Indicateurs"
 msgstr "Metrics"
 
@@ -675,7 +675,7 @@ msgstr ""
 "By default, a decision made on this instance (validated or rejected) is "
 "never replaced. Each import is written to the decision log."
 
-#: front/dashboard.php:117 front/stats.php:28
+#: front/dashboard.php:118 front/stats.php:28
 msgid "Par entité"
 msgstr "By entity"
 
@@ -746,7 +746,7 @@ msgstr "Clear the filters"
 msgid "Rien en fin de vie dans votre périmètre."
 msgstr "Nothing at end of life in your scope."
 
-#: front/dashboard.php:88
+#: front/dashboard.php:89
 msgid "Rien à traiter dans votre périmètre."
 msgstr "Nothing to do in your scope."
 
@@ -766,7 +766,7 @@ msgstr "Accepted risks"
 msgid "Révoquer"
 msgstr "Revoke"
 
-#: front/dashboard.php:139
+#: front/dashboard.php:140
 msgid "Santé de la veille"
 msgstr "Monitoring health"
 
@@ -790,7 +790,7 @@ msgstr ""
 msgid "Source désactivée dans la configuration."
 msgstr "Source switched off in the configuration."
 
-#: front/dashboard.php:145
+#: front/dashboard.php:146
 msgid "Sources à jour"
 msgstr "Sources up to date"
 
@@ -850,7 +850,7 @@ msgstr "All installed software is recognised or classified."
 msgid "Tout cocher (lignes affichées)"
 msgstr "Tick all (rows shown)"
 
-#: front/dashboard.php:71
+#: front/dashboard.php:72
 msgid "Toutes les CVE"
 msgstr "All CVEs"
 
@@ -900,7 +900,7 @@ msgstr ""
 " approver. To create one: tick the assets in the CVE view, then \"Accept the"
 " risk…\"."
 
-#: front/dashboard.php:159
+#: front/dashboard.php:160
 msgid "Une source en panne ne fait jamais passer une alerte à « Corrigé »."
 msgstr "A failing source never moves an alert to \"Fixed\"."
 
@@ -950,7 +950,7 @@ msgstr "Target versions"
 msgid "Voir les %d CVE"
 msgstr "See the %d CVEs"
 
-#: front/dashboard.php:90
+#: front/dashboard.php:91
 msgid "Voir les %d autres CVE"
 msgstr "See the other %d CVEs"
 
@@ -958,7 +958,7 @@ msgstr "See the other %d CVEs"
 msgid "Voir les acceptations"
 msgstr "See the acceptances"
 
-#: front/dashboard.php:149
+#: front/dashboard.php:150
 msgid "Voir les erreurs"
 msgstr "See the errors"
 
@@ -996,7 +996,7 @@ msgstr "Campaign check"
 msgid "Vérification des campagnes résolues (inventaire forcé)"
 msgstr "Check of solved campaigns (forced inventory)"
 
-#: front/dashboard.php:88
+#: front/dashboard.php:89
 msgid ""
 "Vérifiez la couverture de la veille ci-contre : une absence d'alerte ne "
 "prouve pas une absence de vulnérabilité."
@@ -1040,7 +1040,7 @@ msgstr "see"
 msgid "À faire valider par une autre personne"
 msgstr "To be validated by another person"
 
-#: front/dashboard.php:70
+#: front/dashboard.php:71
 msgid "À traiter en priorité"
 msgstr "To do first"
 
@@ -1072,7 +1072,7 @@ msgstr "%d CVEs — page %d/%d:"
 msgid "%d actif(s) à corriger en premier"
 msgstr "%d asset(s) to fix first"
 
-#: front/dashboard.php:63
+#: front/dashboard.php:64
 msgid "%d correction(s) constatée(s) ces 30 derniers jours"
 msgstr "%d fix(es) seen in the last 30 days"
 
@@ -1092,15 +1092,15 @@ msgstr "%d software"
 msgid "%d logiciels concernés"
 msgstr "%d affected software"
 
-#: front/dashboard.php:144
+#: front/dashboard.php:145
 msgid "%d non reconnu(s)"
 msgstr "%d not recognised"
 
-#: front/dashboard.php:143
+#: front/dashboard.php:144
 msgid "%d reconnus sur %d évaluables"
 msgstr "%d recognised out of %d that can be evaluated"
 
-#: front/dashboard.php:64
+#: front/dashboard.php:65
 msgid "%d risque(s) accepté(s)"
 msgstr "%d accepted risk(s)"
 
@@ -1317,7 +1317,7 @@ msgstr "Month"
 msgid "Motif"
 msgstr "Reason"
 
-#: front/dashboard.php:154
+#: front/dashboard.php:155
 msgid "NVD : %d CVE en erreur"
 msgstr "NVD: %d CVEs in error"
 
@@ -1385,7 +1385,7 @@ msgstr "Risk accepted until %s (%s) — %s"
 msgid "Régression"
 msgstr "Regression"
 
-#: front/dashboard.php:56
+#: front/dashboard.php:57
 msgid "Régressions"
 msgstr "Regressions"
 
@@ -1444,7 +1444,7 @@ msgstr "of which P1"
 msgid "détection incertaine, à confirmer"
 msgstr "uncertain detection, to confirm"
 
-#: front/dashboard.php:80
+#: front/dashboard.php:81
 msgid "exploitée"
 msgstr "exploited"
 
@@ -1476,7 +1476,7 @@ msgstr ""
 msgid "système non pris en charge (hors Windows, Debian, Ubuntu et Red Hat)"
 msgstr "system not supported (other than Windows, Debian, Ubuntu and Red Hat)"
 
-#: front/dashboard.php:56
+#: front/dashboard.php:57
 msgid "vulnérabilité revenue après correction"
 msgstr "vulnerability back after a fix"
 
@@ -1505,7 +1505,7 @@ msgstr "State"
 msgid "Évalué"
 msgstr "Evaluated"
 
-#: front/dashboard.php:76 src/CveView.php:138
+#: front/dashboard.php:77 src/CveView.php:138
 msgid "à vérifier"
 msgstr "to check"
 
@@ -1831,7 +1831,7 @@ msgstr "distribution advisory"
 msgid "bulletin Microsoft"
 msgstr "Microsoft advisory"
 
-#: src/Priority.php:94
+#: src/Priority.php:99
 msgid "exposé Internet"
 msgstr "Internet-exposed"
 
@@ -1847,7 +1847,7 @@ msgstr "NVD record"
 msgid "non disponible"
 msgstr "not available"
 
-#: src/Priority.php:89
+#: src/Priority.php:94
 msgid "non renseignée"
 msgstr "not set"
 
@@ -1899,7 +1899,7 @@ msgstr "— entity ##vulnwatch.entity##"
 msgid "%d actif(s)"
 msgstr "%d asset(s)"
 
-#: front/dashboard.php:83
+#: front/dashboard.php:84
 msgid "%d entités"
 msgstr "%d entities"
 
@@ -2696,10 +2696,23 @@ msgstr ""
 "Python, Visual C++… keep the most recent of each branch (installed side by "
 "side)"
 
-#: src/Priority.php:75
+#: src/Priority.php:80
 msgid "confiance faible"
 msgstr "low confidence"
 
-#: src/Priority.php:75
+#: src/Priority.php:80
 msgid "À vérifier, confiance faible (%d %%) : plafonné en P3"
 msgstr "To check, low confidence (%d %%): capped at P3"
+
+#: front/dashboard.php:56
+msgid "+ %d non évalué(s), hors alertes (version inconnue ou non comparable)"
+msgstr ""
+"+ %d not evaluated, outside alerts (unknown or non-comparable version)"
+
+#: src/Priority.php:75
+msgid "Non évalué (version inconnue ou non comparable) : hors priorité"
+msgstr "Not evaluated (unknown or non-comparable version): no priority"
+
+#: src/Priority.php:75
+msgid "non évalué"
+msgstr "not evaluated"

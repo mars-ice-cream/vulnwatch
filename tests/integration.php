@@ -1263,6 +1263,42 @@ $pl = \GlpiPlugin\Vulnwatch\Priority::compute(['cvss_score' => 9.8, 'cvss_versio
 $ph = \GlpiPlugin\Vulnwatch\Priority::compute(['cvss_score' => 9.8, 'cvss_version' => '3.1', 'severity' => 'CRITICAL', 'is_kev' => 1, 'epss_score' => 0.9, 'fstatus' => 'to_check', 'confidence' => 70], ['criticality' => 3, 'exposure' => 2]);
 check('confiance_faible', 'à vérifier à 40 % plafonné en P3 ; à 70 % non plafonné', $pl['level'] === 'P3' && $ph['level'] === 'P1', [$pl['level'], $ph['level']]);
 
+// Paquets binaires d'un même paquet source sur un poste : une seule ligne ; paquet de transition snap ignoré
+inventory($glpiUrl, pc('VW-SRV-B2', 'linux', [['openssh-server', '1:9.6p1-3ubuntu13', 'Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>'],
+    ['openssh-client', '1:9.6p1-3ubuntu13', 'Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>'], ['firefox', '1:1snap1-0ubuntu5', 'Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>']]));
+moveToEntity('VW-SRV-B2', $entB);
+$sB = analyze();
+$b2 = array_filter(itemsFor('VW-SRV-B2', 'CVE-2024-6387'), static fn($i) => $i['state'] === 'active');
+check('meme_source', 'openssh-server et openssh-client (paquet source openssh) : une seule ligne active', count($b2) === 1, [count($b2), $sB['same_source'] ?? null]);
+$snap = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i', 'INNER JOIN' => ['glpi_softwareversions AS v' => ['ON' => ['i' => 'softwareversions_id', 'v' => 'id']]],
+    'WHERE' => ['i.items_id' => computerId('VW-SRV-B2'), 'i.state' => 'active', 'v.name' => '1:1snap1-0ubuntu5']])->current()['c'];
+check('snap', 'paquet de transition snap : jamais suivi', $snap === 0 && ($sB['redundant'] ?? 0) >= 1, [$snap, $sB['redundant'] ?? null]);
+// .NET Desktop Runtime doublé du .NET Runtime de même version
+[$keptNet, $dropNet] = Inventory::dropRedundant([['softwareversions_id' => 1, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 2, 'itemtype' => 'Computer', 'items_id' => 1],
+    ['softwareversions_id' => 3, 'itemtype' => 'Computer', 'items_id' => 2]], [
+    1 => ['name' => 'Microsoft .NET Runtime - 8.0.11 (x64)', 'manufacturer' => 'Microsoft Corporation', 'version' => '8.0.11'],
+    2 => ['name' => 'Microsoft Windows Desktop Runtime - 8.0.11 (x64)', 'manufacturer' => 'Microsoft Corporation', 'version' => '8.0.11'],
+    3 => ['name' => 'Microsoft Windows Desktop Runtime - 8.0.11 (x64)', 'manufacturer' => 'Microsoft Corporation', 'version' => '8.0.11']]);
+check('dotnet', 'Desktop Runtime de même version que le Runtime : une seule ligne ; seul (autre poste) : gardé', array_column($keptNet, 'softwareversions_id') === [1, 3] && array_keys($dropNet) === ['Computer|1|2'], [$keptNet, $dropNet]);
+// Critère « toutes versions » sur un produit qui se met à jour seul
+$all = ['vendor' => 'google', 'product' => 'chrome', 'cpe_version' => '*'];
+$r1 = Evaluator::evaluate($all, '131.0.6778.86', ['confidence' => 95], ['name' => 'Google Chrome']);
+$r2 = Evaluator::evaluate($all, '131.0.6778.86', ['confidence' => 95], ['name' => 'Google Chrome', 'kev' => true]);
+$r3 = Evaluator::evaluate(['vendor' => 'acme', 'product' => 'tool', 'cpe_version' => '*'], '1.2', ['confidence' => 95], ['name' => 'Acme Tool']);
+check('toutes_versions', 'Chrome « toutes versions » → non évalué ; exploitée (KEV) → à vérifier ; autre produit → à vérifier',
+    $r1['status'] === 'not_evaluated' && $r2['status'] === 'to_check' && $r3['status'] === 'to_check', [$r1['status'], $r2['status'], $r3['status']]);
+check('version_generique', '16.0.0.0 repérée comme générique, 16.0.17928.20114 non', Evaluator::genericVersion('16.0.0.0') && !Evaluator::genericVersion('16.0.17928.20114') && !Evaluator::genericVersion('16.0.1.0'));
+// Non évalué : hors priorité et hors alertes actives
+$pn = \GlpiPlugin\Vulnwatch\Priority::compute(['cvss_score' => 9.8, 'cvss_version' => '3.1', 'severity' => 'CRITICAL', 'is_kev' => 1, 'epss_score' => 0.9, 'fstatus' => 'not_evaluated'], ['criticality' => 3, 'exposure' => 2]);
+$dash = Report::dashboard();
+$neRows = (int) $DB->request(['COUNT' => 'c', 'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i', 'INNER JOIN' => ['glpi_plugin_vulnwatch_findings AS f' => ['ON' => ['i' => 'plugin_vulnwatch_findings_id', 'f' => 'id']]],
+    'WHERE' => ['i.state' => ['active', 'unverified'], 'i.plugin_vulnwatch_exceptions_id' => 0, 'f.status' => 'not_evaluated']])->current()['c'];
+$openSum = array_sum(array_column($dash['by_entity'], 'open'));
+check('non_evalue', 'non évalué : P4, compté à part et hors des alertes ouvertes du tableau de bord', $pn['level'] === 'P4' && $dash['not_evaluated'] === $neRows, [$pn['level'], $dash['not_evaluated'], $neRows, $openSum]);
+// Windows : version lue dans le build quand l'inventaire donne l'ancien « 2009 »
+$wb = \GlpiPlugin\Vulnwatch\Matching\WindowsBuild::fromInventory('Microsoft Windows 11 Professionnel', '10.0.26100', '26100.2605', '64-bit', '2009');
+check('windows_version', '« 2009 » affiché 24H2 d\'après le build 26100', str_ends_with((string) ($wb['label'] ?? ''), '24H2'), $wb);
+
 // Une ligne par actif et par version de logiciel (1.6)
 $dup = (int) $DB->doQuery('SELECT COUNT(*) FROM (SELECT 1 FROM glpi_plugin_vulnwatch_findings_items GROUP BY itemtype, items_id, track_key HAVING COUNT(*) > 1) d')->fetch_row()[0];
 check('par_logiciel', 'jamais deux lignes pour la même version de logiciel sur un actif', $dup === 0, $dup);

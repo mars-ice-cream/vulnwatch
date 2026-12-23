@@ -16,7 +16,7 @@ final class WindowsBuild
     /** Libellés usuels des builds de base, pour l'affichage. */
     public const RELEASES = [
         '10240' => 'Windows 10 1507', '14393' => 'Windows 10 1607 / Server 2016', '17763' => 'Windows 10 1809 / Server 2019',
-        '19044' => 'Windows 10 21H2', '19045' => 'Windows 10 22H2', '20348' => 'Windows Server 2022',
+        '19042' => 'Windows 10 20H2', '19043' => 'Windows 10 21H1', '19044' => 'Windows 10 21H2', '19045' => 'Windows 10 22H2', '20348' => 'Windows Server 2022',
         '22000' => 'Windows 11 21H2', '22621' => 'Windows 11 22H2', '22631' => 'Windows 11 23H2', '25398' => 'Windows Server 23H2',
         '26100' => 'Windows 11 24H2 / Server 2025', '26200' => 'Windows 11 25H2', '9600' => 'Windows 8.1 / Server 2012 R2', '9200' => 'Server 2012',
     ];
@@ -52,7 +52,12 @@ final class WindowsBuild
         }
         $a = strtolower((string) $arch);
         $archKey = str_contains($a, 'arm') ? 'arm64' : (str_contains($a, '32') || str_contains($a, '86') && !str_contains($a, '64') ? 'x86' : 'x64');
-        $label = trim(preg_replace('/^microsoft\s+/i', '', $name) . ' ' . (string) $osVersion);
+        // Ancien numéro « 2009 » (ReleaseId figé depuis 20H2) ou version vide : la vraie version se lit dans le build
+        $ver = trim((string) $osVersion);
+        if (($ver === '' || $ver === '2009') && isset(self::RELEASES[$base]) && preg_match('/\b(\d\dH\d)\b/', self::RELEASES[$base], $rm)) {
+            $ver = $rm[1];
+        }
+        $label = trim(preg_replace('/^microsoft\s+/i', '', $name) . ' ' . $ver);
         return ['family' => $family, 'base' => $base, 'arch' => $archKey, 'build' => $build, 'label' => $label];
     }
 

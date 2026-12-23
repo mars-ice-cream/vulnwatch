@@ -173,11 +173,16 @@ final class Report
         ];
         $cols = ['i.plugin_vulnwatch_cves_id', 'f.status', 'f.confidence', 'i.is_regression', 'i.entities_id', 'ctx.criticality', 'ctx.exposure',
             'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile', 'i.is_hint'];
-        $out = ['p1' => 0, 'p1_assets' => 0, 'kev_cves' => 0, 'to_check' => 0, 'hints' => 0, 'regressions' => 0, 'by_entity' => [], 'groups' => [], 'total_groups' => 0];
+        $out = ['p1' => 0, 'p1_assets' => 0, 'kev_cves' => 0, 'to_check' => 0, 'hints' => 0, 'not_evaluated' => 0, 'regressions' => 0, 'by_entity' => [], 'groups' => [], 'total_groups' => 0];
         $cves = [];
         $p1Cves = [];
         foreach ($DB->request($base + ['SELECT' => array_merge($cols, ['COUNT' => 'i.id AS n']), 'GROUPBY' => $cols]) as $r) {
             $n = (int) $r['n'];
+            if ($r['status'] === 'not_evaluated') {
+                // Non évalué (version inconnue ou critère non comparable) : hors alertes actives, compté à part
+                $out['not_evaluated'] += $n;
+                continue;
+            }
             $prio = Priority::compute($r, ['criticality' => (int) ($r['criticality'] ?? 0), 'exposure' => (int) ($r['exposure'] ?? 0)]);
             $isP1 = $r['status'] === 'established' && $prio['level'] === 'P1';
             $e = (int) $r['entities_id'];

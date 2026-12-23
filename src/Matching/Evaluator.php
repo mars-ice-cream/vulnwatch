@@ -64,6 +64,18 @@ final class Evaluator
         return [$cu, (int) $m[1]];
     }
 
+    /** Produits qui se mettent à jour d'eux-mêmes (navigateurs, messageries, visio, synchronisation). */
+    private const SELF_UPDATING = ['google:chrome', 'microsoft:edge', 'microsoft:edge_chromium', 'mozilla:firefox', 'microsoft:teams', 'zoom:zoom', 'zoom:meetings',
+        'zoom:workplace', 'cisco:webex_meetings', 'slack:slack', 'microsoft:onedrive', 'dropbox:dropbox', 'spotify:spotify', 'discord:discord', 'microsoft:visual_studio_code',
+        'brave:brave', 'opera:opera_browser', 'vivaldi:vivaldi', 'adobe:acrobat_reader_dc', 'adobe:acrobat_dc', 'adobe:creative_cloud', 'whatsapp:whatsapp', 'signal:signal-desktop',
+        'telegram:telegram_desktop', 'microsoft:edge_webview2', 'google:drive', 'anydesk:anydesk', 'teamviewer:teamviewer', 'notion:notion', 'github:desktop'];
+
+    /** Version de la forme « NN.0.0.0 » (16.0.0.0) : numéro générique de l'installeur, peu fiable. */
+    public static function genericVersion(string $version): bool
+    {
+        return (bool) preg_match('/^\d+\.0\.0\.0$/', trim($version));
+    }
+
     private const OS_CPE_FAMILY = [
         'microsoft:windows' => 'windows', 'apple:macos' => 'macos', 'apple:mac_os_x' => 'macos', 'apple:mac_os' => 'macos',
         'apple:iphone_os' => 'ios', 'apple:ipados' => 'ios', 'google:android' => 'android',
@@ -196,6 +208,13 @@ final class Evaluator
                 $unverifiable = true;
             }
         } else {
+            $vp = (string) ($criterion['vendor'] ?? '') . ':' . (string) ($criterion['product'] ?? '');
+            if (in_array($vp, self::SELF_UPDATING, true) && empty($context['kev'])) {
+                // Produit qui se met à jour seul : une entrée « toutes versions » vise surtout les anciennes versions,
+                // la signaler sur chaque poste noierait le reste. Gardée si la faille est exploitée (KEV).
+                return self::out(self::NOT_EVALUATED, max(0, $confidence - 50), $rule,
+                    ['La source ne borne pas les versions affectées (« toutes versions »)', 'Produit qui se met à jour seul : non évalué tant que la faille n\'est pas exploitée (CISA KEV)'], null);
+            }
             $reasons[] = 'La source ne borne pas les versions affectées (« toutes versions ») : vérification manuelle nécessaire';
             $confidence -= 40;
             $unverifiable = true;

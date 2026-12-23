@@ -18,7 +18,7 @@ final class Priority
         // Le résultat ne dépend que de quelques champs : mémorisé (des dizaines de milliers de lignes sur un gros parc)
         static $memo = [];
         $key = implode('|', [$cve['cvss_score'] ?? '', $cve['cvss_version'] ?? '', $cve['severity'] ?? '', empty($cve['is_kev']) ? 0 : 1, $cve['kev_due_date'] ?? '',
-            $cve['epss_score'] ?? '', $cve['epss_percentile'] ?? '', (int) ($asset['criticality'] ?? 0), (int) ($asset['exposure'] ?? 0), empty($cve['is_hint']) ? 0 : 1, self::lowConfidence($cve) ? 1 : 0]);
+            $cve['epss_score'] ?? '', $cve['epss_percentile'] ?? '', (int) ($asset['criticality'] ?? 0), (int) ($asset['exposure'] ?? 0), empty($cve['is_hint']) ? 0 : 1, self::lowConfidence($cve) ? 1 : 0, (($cve['fstatus'] ?? $cve['status'] ?? null) === 'not_evaluated') ? 1 : 0]);
         if (isset($memo[$key])) {
             return $memo[$key];
         }
@@ -69,6 +69,11 @@ final class Priority
             // pour ne pas noyer les failles rapprochées par les versions.
             $f[] = [__('Indice seulement : produit reconnu par son nom dans CISA KEV, aucune version publiée', 'vulnwatch'), 0, __('indice', 'vulnwatch')];
             $score = min($score, 39);
+        }
+        if (($cve['fstatus'] ?? $cve['status'] ?? null) === 'not_evaluated') {
+            // Non évalué : rien ne dit que le poste est concerné, hors du calcul de priorité
+            $f[] = [__('Non évalué (version inconnue ou non comparable) : hors priorité', 'vulnwatch'), 0, __('non évalué', 'vulnwatch')];
+            $score = min($score, 19);
         }
         if (self::lowConfidence($cve)) {
             // « À vérifier » peu sûr : jamais au-dessus de P3, pour ne pas passer devant une faille établie

@@ -159,6 +159,7 @@ final class Eol
         }
         if ($versions !== []) {
             [$links] = Inventory::dropSuperseded(Inventory::linksForVersions(array_keys($known)), $known);
+            [$links] = Inventory::dropRedundant($links, $known);
             foreach ($links as $l) {
                 if (!isset($versions[$l['softwareversions_id']])) {
                     continue; // version encore maintenue
