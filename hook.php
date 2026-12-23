@@ -115,6 +115,7 @@ function plugin_vulnwatch_added_fields(): array
         ['glpi_plugin_vulnwatch_findings_items', 'target_version', 'varchar(255) DEFAULT NULL'],
         ['glpi_plugin_vulnwatch_findings_items', 'is_hint', "tinyint NOT NULL DEFAULT '0'"],
         ['glpi_plugin_vulnwatch_findings_items', 'other_campaigns', 'varchar(255) DEFAULT NULL'],
+        ['glpi_plugin_vulnwatch_findings', 'os_status', 'varchar(255) DEFAULT NULL'],
     ];
 }
 

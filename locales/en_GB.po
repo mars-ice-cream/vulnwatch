@@ -1116,7 +1116,7 @@ msgstr ", %d declared fixed by a technician"
 msgid ", %d en risque accepté"
 msgstr ", %d with accepted risk"
 
-#: src/Priority.php:44
+#: src/Priority.php:51
 msgid ", centile %d"
 msgstr ", percentile %d"
 
@@ -1164,7 +1164,7 @@ msgstr "Advisory"
 msgid "CVE du catalogue CISA KEV sur votre parc"
 msgstr "CVEs of the CISA KEV catalogue in your inventory"
 
-#: src/Priority.php:35
+#: src/Priority.php:42
 msgid "CVSS %s %.1f (%s)"
 msgstr "CVSS %s %.1f (%s)"
 
@@ -1220,11 +1220,11 @@ msgstr "Detail"
 msgid "Détails"
 msgstr "Details"
 
-#: src/Priority.php:47
+#: src/Priority.php:54
 msgid "EPSS %s %%"
 msgstr "EPSS %s %%"
 
-#: src/Priority.php:45
+#: src/Priority.php:52
 msgid "EPSS %s %% de probabilité d'exploitation à 30 jours%s"
 msgstr "EPSS %s %% probability of exploitation within 30 days%s"
 
@@ -1831,7 +1831,7 @@ msgstr "distribution advisory"
 msgid "bulletin Microsoft"
 msgstr "Microsoft advisory"
 
-#: src/Priority.php:82
+#: src/Priority.php:94
 msgid "exposé Internet"
 msgstr "Internet-exposed"
 
@@ -1847,7 +1847,7 @@ msgstr "NVD record"
 msgid "non disponible"
 msgstr "not available"
 
-#: src/Priority.php:77
+#: src/Priority.php:89
 msgid "non renseignée"
 msgstr "not set"
 
@@ -2648,7 +2648,7 @@ msgstr "Shown separately, as priority P4"
 msgid "Indice"
 msgstr "Hint"
 
-#: src/Priority.php:63
+#: src/Priority.php:70
 msgid ""
 "Indice seulement : produit reconnu par son nom dans CISA KEV, aucune version"
 " publiée"
@@ -2663,7 +2663,7 @@ msgstr "Name-based hints (CISA KEV exploited flaw without published versions)"
 msgid "Masqués (non produits)"
 msgstr "Hidden (not produced)"
 
-#: src/Priority.php:63
+#: src/Priority.php:70
 msgid "indice"
 msgstr "hint"
 
@@ -2695,3 +2695,11 @@ msgstr ""
 "newer one produces neither vulnerability nor end of life; Java, .NET, "
 "Python, Visual C++… keep the most recent of each branch (installed side by "
 "side)"
+
+#: src/Priority.php:75
+msgid "confiance faible"
+msgstr "low confidence"
+
+#: src/Priority.php:75
+msgid "À vérifier, confiance faible (%d %%) : plafonné en P3"
+msgstr "To check, low confidence (%d %%): capped at P3"

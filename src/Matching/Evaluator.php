@@ -25,6 +25,45 @@ final class Evaluator
     ];
 
     /** Systèmes cités dans les conditions de la NVD (« avec l'un de : … ») → famille d'OS. */
+    /**
+     * Builds de début de chaque mise à jour cumulative (CU) d'Exchange : 3e nombre du build, par édition.
+     * Source : Microsoft, « Exchange Server build numbers and release dates ».
+     */
+    private const EXCHANGE_CU = [
+        '15.2' => [1 => 330, 2 => 397, 3 => 464, 4 => 529, 5 => 595, 6 => 659, 7 => 721, 8 => 792, 9 => 858, 10 => 922, 11 => 986, 12 => 1118, 13 => 1258, 14 => 1544, 15 => 1748],
+        '15.1' => [1 => 396, 2 => 466, 3 => 544, 4 => 669, 5 => 845, 6 => 1034, 7 => 1261, 8 => 1415, 9 => 1466, 10 => 1531, 11 => 1591, 12 => 1713, 13 => 1779, 14 => 1847,
+            15 => 1913, 16 => 1979, 17 => 2044, 18 => 2106, 19 => 2176, 20 => 2242, 21 => 2308, 22 => 2375, 23 => 2507],
+        '15.0' => [1 => 620, 2 => 712, 3 => 775, 4 => 847, 5 => 913, 6 => 995, 7 => 1044, 8 => 1076, 9 => 1104, 10 => 1130, 11 => 1156, 12 => 1178, 13 => 1210,
+            14 => 1236, 15 => 1263, 16 => 1293, 17 => 1320, 18 => 1347, 19 => 1365, 20 => 1367, 21 => 1395, 22 => 1473, 23 => 1497],
+    ];
+
+    /**
+     * CU installée et CU exigée par un critère « cumulative_update_N » d'Exchange, ou null si ce n'est pas le cas
+     * (autre produit, build hors table, Exchange SE qui n'a pas de CU numérotée comme 2019).
+     * @return array{0:int,1:int}|null
+     */
+    public static function exchangeCu(string $vendorProduct, string $build, string $update): ?array
+    {
+        if ($vendorProduct !== 'microsoft:exchange_server' || !preg_match('/^cumulative_update_?(\d+)$/i', $update, $m)) {
+            return null;
+        }
+        $seg = explode('.', trim($build));
+        $line = ($seg[0] ?? '') . '.' . (int) ($seg[1] ?? -1);
+        if (!isset(self::EXCHANGE_CU[$line]) || !isset($seg[2]) || !ctype_digit($seg[2])) {
+            return null;
+        }
+        if ($line === '15.2' && (int) $seg[2] >= 2562) {
+            return null; // Exchange SE
+        }
+        $cu = 0; // 0 = RTM
+        foreach (self::EXCHANGE_CU[$line] as $n => $start) {
+            if ((int) $seg[2] >= $start) {
+                $cu = $n;
+            }
+        }
+        return [$cu, (int) $m[1]];
+    }
+
     private const OS_CPE_FAMILY = [
         'microsoft:windows' => 'windows', 'apple:macos' => 'macos', 'apple:mac_os_x' => 'macos', 'apple:mac_os' => 'macos',
         'apple:iphone_os' => 'ios', 'apple:ipados' => 'ios', 'google:android' => 'android',
@@ -133,6 +172,24 @@ final class Evaluator
             }
             $reasons[] = sprintf('Version %s égale à la version affectée', $version);
             $update = (string) ($criterion['cpe_update'] ?? '*');
+            $cu = self::exchangeCu((string) ($criterion['vendor'] ?? '') . ':' . (string) ($criterion['product'] ?? ''), $raw, $update);
+            if ($cu !== null) {
+                [$installedCu, $requiredCu] = $cu;
+                if ($installedCu > $requiredCu) {
+                    return self::out(self::NOT_AFFECTED, $confidence, $rule, [sprintf('Build %s = CU%d, plus récente que la CU%d affectée', $raw, $installedCu, $requiredCu)], null);
+                }
+                if ($installedCu === $requiredCu) {
+                    // Même CU : la correction arrive par une mise à jour de sécurité (SU) sur cette CU
+                    $reasons[] = sprintf('Build %s = CU%d, la CU affectée : vérifier que la dernière mise à jour de sécurité (SU) de cette CU est installée', $raw, $installedCu);
+                    $confidence -= 20;
+                } else {
+                    // CU plus ancienne : plus maintenue, elle ne reçoit plus de correctif
+                    $reasons[] = sprintf('Build %s = CU%d, plus ancienne que la CU%d affectée et plus maintenue : passer à une CU récente', $raw, $installedCu, $requiredCu);
+                    $confidence -= 20;
+                }
+                $unverifiable = true;
+                $update = '*';
+            }
             if ($update !== '*' && $update !== '-' && $update !== '') {
                 $reasons[] = 'Condition non vérifiable : mise à jour/édition « ' . $update . ' » requise par la source';
                 $confidence -= 30;

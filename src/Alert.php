@@ -105,7 +105,7 @@ final class Alert extends Compat\PluginRightDbtm
 
         $base = [
             'SELECT' => ['i.id', 'i.entities_id', 'i.itemtype', 'i.items_id', 'i.is_regression', 'i.date_regression', 'i.inventory_date', 'i.date_first_seen', 'i.plugin_vulnwatch_cves_id',
-                'f.status AS fstatus', 'f.version_found', 's.name AS software', 'f.product_label',
+                'f.status AS fstatus', 'f.confidence', 'f.version_found', 's.name AS software', 'f.product_label',
                 'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.kev_alerted', 'c.epss_score', 'c.epss_percentile',
                 'ctx.criticality', 'ctx.exposure', 'i.is_hint'],
             'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',

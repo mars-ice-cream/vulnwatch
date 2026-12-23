@@ -21,7 +21,7 @@ final class Stats
         $out = [];
         foreach ($DB->request([
             'SELECT' => ['i.id', 'i.entities_id', 'i.state', 'i.date_first_seen', 'i.date_fixed', 'i.fix_kind', 'i.plugin_vulnwatch_exceptions_id',
-                'f.status AS fstatus', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile',
+                'f.status AS fstatus', 'f.confidence', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile',
                 'ctx.criticality', 'ctx.exposure', 'i.is_hint'],
             'FROM' => 'glpi_plugin_vulnwatch_findings_items AS i',
             'INNER JOIN' => [

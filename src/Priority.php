@@ -18,7 +18,7 @@ final class Priority
         // Le résultat ne dépend que de quelques champs : mémorisé (des dizaines de milliers de lignes sur un gros parc)
         static $memo = [];
         $key = implode('|', [$cve['cvss_score'] ?? '', $cve['cvss_version'] ?? '', $cve['severity'] ?? '', empty($cve['is_kev']) ? 0 : 1, $cve['kev_due_date'] ?? '',
-            $cve['epss_score'] ?? '', $cve['epss_percentile'] ?? '', (int) ($asset['criticality'] ?? 0), (int) ($asset['exposure'] ?? 0), empty($cve['is_hint']) ? 0 : 1]);
+            $cve['epss_score'] ?? '', $cve['epss_percentile'] ?? '', (int) ($asset['criticality'] ?? 0), (int) ($asset['exposure'] ?? 0), empty($cve['is_hint']) ? 0 : 1, self::lowConfidence($cve) ? 1 : 0]);
         if (isset($memo[$key])) {
             return $memo[$key];
         }
@@ -26,6 +26,13 @@ final class Priority
             $memo = [];
         }
         return $memo[$key] = self::computeUncached($cve, $asset);
+    }
+
+    /** Résultat « à vérifier » dont la confiance est faible (moins de 60 %). */
+    private static function lowConfidence(array $cve): bool
+    {
+        $status = $cve['fstatus'] ?? $cve['status'] ?? null;
+        return $status === 'to_check' && isset($cve['confidence']) && $cve['confidence'] !== null && (int) $cve['confidence'] < 60;
     }
 
     private static function computeUncached(array $cve, array $asset): array
@@ -62,6 +69,11 @@ final class Priority
             // pour ne pas noyer les failles rapprochées par les versions.
             $f[] = [__('Indice seulement : produit reconnu par son nom dans CISA KEV, aucune version publiée', 'vulnwatch'), 0, __('indice', 'vulnwatch')];
             $score = min($score, 39);
+        }
+        if (self::lowConfidence($cve)) {
+            // « À vérifier » peu sûr : jamais au-dessus de P3, pour ne pas passer devant une faille établie
+            $f[] = [sprintf(__('À vérifier, confiance faible (%d %%) : plafonné en P3', 'vulnwatch'), (int) $cve['confidence']), 0, __('confiance faible', 'vulnwatch')];
+            $score = min($score, 59);
         }
         $level = match (true) {
             $score >= 80 => 'P1',

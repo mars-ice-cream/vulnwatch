@@ -26,6 +26,7 @@ use GlpiPlugin\Vulnwatch\RiskAcceptance;
 use GlpiPlugin\Vulnwatch\Stats;
 use GlpiPlugin\Vulnwatch\Target;
 use GlpiPlugin\Vulnwatch\Verification;
+use GlpiPlugin\Vulnwatch\Matching\Evaluator;
 
 /** @var DBmysql $DB */
 global $DB;
@@ -1221,6 +1222,46 @@ check('derniere_version', 'logiciels côte à côte : Java 8 et Java 17 gardés,
 [$keptPy] = \GlpiPlugin\Vulnwatch\Inventory::dropSuperseded([['softwareversions_id' => 5, 'itemtype' => 'Computer', 'items_id' => 1], ['softwareversions_id' => 6, 'itemtype' => 'Computer', 'items_id' => 1]],
     [5 => ['name' => 'Python 3.10.11 (64-bit)', 'manufacturer' => 'Python Software Foundation', 'version' => '3.10.11150.0'], 6 => ['name' => 'Python 3.12.4 (64-bit)', 'manufacturer' => 'Python Software Foundation', 'version' => '3.12.4150.0']]);
 check('derniere_version', 'Python 3.10 et 3.12 côte à côte : les deux gardés', count($keptPy) === 2, $keptPy);
+
+// Condition de système évaluée poste par poste : un serveur Linux avec la même version de PHP ne fait plus
+// passer les postes Windows en « à vérifier », et n'est pas lui-même signalé pour une faille propre à Windows
+inventory($glpiUrl, pc('VW-SRV-PHP', 'linux', [['nano', '7.2', 'GNU']]));
+// même version de PHP (même entrée GLPI) que le poste Windows VW-PC-A1
+$phpSv = (int) $DB->request(['SELECT' => 'isv.softwareversions_id', 'FROM' => 'glpi_items_softwareversions AS isv',
+    'INNER JOIN' => ['glpi_softwareversions AS v' => ['ON' => ['isv' => 'softwareversions_id', 'v' => 'id']], 'glpi_softwares AS s' => ['ON' => ['v' => 'softwares_id', 's' => 'id']]],
+    'WHERE' => ['isv.itemtype' => 'Computer', 'isv.items_id' => computerId('VW-PC-A1'), 's.name' => 'PHP', 'v.name' => '8.3.7']])->current()['softwareversions_id'];
+$phpEnt = (int) $DB->request(['SELECT' => 'entities_id', 'FROM' => 'glpi_computers', 'WHERE' => ['id' => computerId('VW-PC-A1')]])->current()['entities_id'];
+$DB->update('glpi_computers', ['entities_id' => $phpEnt], ['id' => computerId('VW-SRV-PHP')]);
+$DB->insert('glpi_items_softwareversions', ['itemtype' => 'Computer', 'items_id' => computerId('VW-SRV-PHP'), 'softwareversions_id' => $phpSv, 'entities_id' => $phpEnt, 'is_dynamic' => 0]);
+analyze();
+$w = activeItem('VW-PC-A1', 'CVE-2024-4577');
+check('conditions_par_poste', 'PHP 8.3.7 sur Windows et sur Linux : le poste Windows reste établi', ($w['fstatus'] ?? '') === 'established', $w);
+check('conditions_par_poste', 'le serveur Linux n\'est pas signalé pour la faille propre à Windows', activeItem('VW-SRV-PHP', 'CVE-2024-4577') === null, itemsFor('VW-SRV-PHP', 'CVE-2024-4577'));
+check('conditions_par_poste', 'explication : statut par système', str_contains((string) ($w['reasons'] ?? ''), 'système de chaque poste'), $w['reasons'] ?? null);
+// Exchange : build → mise à jour cumulative (CU) face aux critères « cumulative_update_N » de la NVD
+check('exchange_cu', 'build 15.2.1258.12 = CU13 ; 15.1.2507.6 = CU23 ; 15.02.1748.037 = CU15 ; Exchange SE ignoré',
+    Evaluator::exchangeCu('microsoft:exchange_server', '15.2.1258.12', 'cumulative_update_13') === [13, 13] && Evaluator::exchangeCu('microsoft:exchange_server', '15.1.2507.6', 'cumulative_update_22') === [23, 22]
+    && Evaluator::exchangeCu('microsoft:exchange_server', '15.02.1748.037', 'cumulative_update_14') === [15, 14] && Evaluator::exchangeCu('microsoft:exchange_server', '15.2.2562.17', 'cumulative_update_14') === null);
+$exc = ['vendor' => 'microsoft', 'product' => 'exchange_server', 'cpe_version' => '2019', 'cpe_update' => 'cumulative_update_13'];
+$m = ['confidence' => 95];
+$e1 = Evaluator::evaluate($exc, '15.2.1544.4', $m, ['name' => 'Microsoft Exchange Server 2019']);
+$e2 = Evaluator::evaluate($exc, '15.2.1258.12', $m, ['name' => 'Microsoft Exchange Server 2019']);
+$e3 = Evaluator::evaluate($exc, '15.2.1118.7', $m, ['name' => 'Microsoft Exchange Server 2019']);
+check('exchange_cu', 'CU14 face à « CU13 affectée » → non affecté ; CU13 → à vérifier (SU) ; CU12 → à vérifier (CU plus maintenue)',
+    $e1['status'] === 'not_affected' && $e2['status'] === 'to_check' && str_contains(implode(' ', $e2['reasons']), '(SU)') && $e3['status'] === 'to_check' && str_contains(implode(' ', $e3['reasons']), 'plus maintenue'), [$e1, $e2, $e3]);
+// Composants de SQL Server : pas rattachés au produit SQL Server
+$kp = ['microsoft:sql_server' => ['sql', 'server']];
+$pt = ['sql_server' => ['microsoft:sql_server']];
+$cand = static fn(string $raw) => array_column(\GlpiPlugin\Vulnwatch\Matching\Mapper::candidates(\GlpiPlugin\Vulnwatch\Matching\Normalizer::softwareName($raw), 'microsoft', $pt, $kp, $raw), 'product');
+check('sql_composants', 'SQL Server Setup, Browser, RsFx, Policies, T-SQL Language Service : pas rattachés au moteur',
+    !in_array('sql_server', $cand('Microsoft SQL Server 2019 Setup (English)'), true) && !in_array('sql_server', $cand('SQL Server Browser for SQL Server 2019'), true)
+    && !in_array('sql_server', $cand('Microsoft SQL Server 2019 RsFx Driver'), true) && !in_array('sql_server', $cand('Microsoft SQL Server 2019 Policies'), true)
+    && !in_array('sql_server', $cand('Microsoft SQL Server 2019 T-SQL Language Service'), true), [$cand('Microsoft SQL Server 2019 Setup (English)'), $cand('SQL Server Browser for SQL Server 2019')]);
+check('sql_composants', 'le moteur reste rattaché', in_array('sql_server', $cand('Microsoft SQL Server 2019 (64-bit)'), true), $cand('Microsoft SQL Server 2019 (64-bit)'));
+// « À vérifier » à confiance faible : jamais au-dessus de P3
+$pl = \GlpiPlugin\Vulnwatch\Priority::compute(['cvss_score' => 9.8, 'cvss_version' => '3.1', 'severity' => 'CRITICAL', 'is_kev' => 1, 'epss_score' => 0.9, 'fstatus' => 'to_check', 'confidence' => 40], ['criticality' => 3, 'exposure' => 2]);
+$ph = \GlpiPlugin\Vulnwatch\Priority::compute(['cvss_score' => 9.8, 'cvss_version' => '3.1', 'severity' => 'CRITICAL', 'is_kev' => 1, 'epss_score' => 0.9, 'fstatus' => 'to_check', 'confidence' => 70], ['criticality' => 3, 'exposure' => 2]);
+check('confiance_faible', 'à vérifier à 40 % plafonné en P3 ; à 70 % non plafonné', $pl['level'] === 'P3' && $ph['level'] === 'P1', [$pl['level'], $ph['level']]);
 
 // Une ligne par actif et par version de logiciel (1.6)
 $dup = (int) $DB->doQuery('SELECT COUNT(*) FROM (SELECT 1 FROM glpi_plugin_vulnwatch_findings_items GROUP BY itemtype, items_id, track_key HAVING COUNT(*) > 1) d')->fetch_row()[0];

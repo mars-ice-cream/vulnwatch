@@ -171,7 +171,7 @@ final class Report
             ],
             'WHERE' => ['i.state' => 'active', 'f.status' => ['established', 'to_check'], 'i.plugin_vulnwatch_exceptions_id' => 0, Ui::entityCriteria('i')],
         ];
-        $cols = ['i.plugin_vulnwatch_cves_id', 'f.status', 'i.is_regression', 'i.entities_id', 'ctx.criticality', 'ctx.exposure',
+        $cols = ['i.plugin_vulnwatch_cves_id', 'f.status', 'f.confidence', 'i.is_regression', 'i.entities_id', 'ctx.criticality', 'ctx.exposure',
             'c.cve_id', 'c.cvss_score', 'c.cvss_version', 'c.severity', 'c.is_kev', 'c.kev_due_date', 'c.epss_score', 'c.epss_percentile', 'i.is_hint'];
         $out = ['p1' => 0, 'p1_assets' => 0, 'kev_cves' => 0, 'to_check' => 0, 'hints' => 0, 'regressions' => 0, 'by_entity' => [], 'groups' => [], 'total_groups' => 0];
         $cves = [];

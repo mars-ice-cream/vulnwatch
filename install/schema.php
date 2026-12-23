@@ -182,6 +182,7 @@ return [
         `version_found` varchar(255) NOT NULL DEFAULT '',
         `fixed_version` varchar(128) DEFAULT NULL,
         `rule_text` text,
+        `os_status` varchar(255) DEFAULT NULL COMMENT 'statut par famille d\'OS quand une condition de système partage les postes (windows:established,linux:not_affected)',
         `reasons` text,
         `eval_hash` char(64) NOT NULL DEFAULT '',
         `os_key` varchar(128) NOT NULL DEFAULT '' COMMENT 'analyse Windows : famille|build|arch|build complet ou actif',

@@ -134,8 +134,25 @@ final class Mapper
     /** @param list<string> $tokens */
     private static function looksLikeComponent(array $tokens): bool
     {
-        return array_intersect($tokens, self::COMPONENT_WORDS) !== [];
+        if (array_intersect($tokens, self::COMPONENT_WORDS) !== []) {
+            return true;
+        }
+        // Composants installés avec SQL Server : leur numéro n'est pas celui du moteur. « setup » est retiré
+        // par la normalisation, d'où la lecture sur le nom brut (les jetons bruts sont passés ici aussi).
+        $joined = ' ' . implode(' ', $tokens) . ' ';
+        if (str_contains($joined, ' sql ') && str_contains($joined, ' server ')) {
+            foreach (self::SQL_SERVER_COMPONENTS as $c) {
+                if (str_contains($joined, ' ' . $c . ' ')) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
+
+    /** Composants de SQL Server qui ne sont pas le moteur (pas LocalDB : c'est le moteur, il reçoit les mêmes correctifs). */
+    private const SQL_SERVER_COMPONENTS = ['setup', 'setup support files', 'browser', 'rsfx', 'policies', 't-sql language service', 'language service',
+        'vss writer', 'management objects', 'clr types', 'native client', 'shared management objects', 'data-tier', 'dac', 'dacfx', 'telemetry', 'ceip', 'batch parser', 'xel'];
 
     /** Position de $needle (suite de jetons consécutifs) dans $hay, ou null. @param list<string> $hay @param list<string> $needle */
     private static function findSequence(array $hay, array $needle): ?int

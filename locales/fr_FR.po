@@ -1037,7 +1037,7 @@ msgstr ""
 msgid ", %d en risque accepté"
 msgstr ""
 
-#: src/Priority.php:44
+#: src/Priority.php:51
 msgid ", centile %d"
 msgstr ""
 
@@ -1083,7 +1083,7 @@ msgstr ""
 msgid "CVE du catalogue CISA KEV sur votre parc"
 msgstr ""
 
-#: src/Priority.php:35
+#: src/Priority.php:42
 msgid "CVSS %s %.1f (%s)"
 msgstr ""
 
@@ -1139,11 +1139,11 @@ msgstr ""
 msgid "Détails"
 msgstr ""
 
-#: src/Priority.php:47
+#: src/Priority.php:54
 msgid "EPSS %s %%"
 msgstr ""
 
-#: src/Priority.php:45
+#: src/Priority.php:52
 msgid "EPSS %s %% de probabilité d'exploitation à 30 jours%s"
 msgstr ""
 
@@ -1737,7 +1737,7 @@ msgstr ""
 msgid "bulletin Microsoft"
 msgstr ""
 
-#: src/Priority.php:82
+#: src/Priority.php:94
 msgid "exposé Internet"
 msgstr ""
 
@@ -1753,7 +1753,7 @@ msgstr ""
 msgid "non disponible"
 msgstr ""
 
-#: src/Priority.php:77
+#: src/Priority.php:89
 msgid "non renseignée"
 msgstr ""
 
@@ -2481,7 +2481,7 @@ msgstr ""
 msgid "Indice"
 msgstr ""
 
-#: src/Priority.php:63
+#: src/Priority.php:70
 msgid ""
 "Indice seulement : produit reconnu par son nom dans CISA KEV, aucune version"
 " publiée"
@@ -2495,7 +2495,7 @@ msgstr ""
 msgid "Masqués (non produits)"
 msgstr ""
 
-#: src/Priority.php:63
+#: src/Priority.php:70
 msgid "indice"
 msgstr ""
 
@@ -2518,4 +2518,12 @@ msgid ""
 "côté d'une plus récente ne donne ni faille ni fin de vie ; Java, .NET, "
 "Python, Visual C++… gardent la plus récente de chaque branche (installées "
 "côte à côte)"
+msgstr ""
+
+#: src/Priority.php:75
+msgid "confiance faible"
+msgstr ""
+
+#: src/Priority.php:75
+msgid "À vérifier, confiance faible (%d %%) : plafonné en P3"
 msgstr ""

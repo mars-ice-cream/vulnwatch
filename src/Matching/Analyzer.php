@@ -159,6 +159,8 @@ final class Analyzer
                 $vk = $sv['version'] . '|' . implode(',', $families) . '|' . $sv['arch'];
                 if (!isset($evalByVersion[$vk])) {
                     $pending = [];
+                    $byCve = [];
+                    $partial = [];
                     foreach ($active as [$m, $vp]) {
                         foreach ($criteriaCache[$vp] as $c) {
                             $cvePk = (int) $c['plugin_vulnwatch_cves_id'];
@@ -175,13 +177,39 @@ final class Analyzer
                             $this->stats['evaluations']++;
                             $pending[(int) $c['plugin_vulnwatch_cves_id']][] = $r + ['criteria_id' => (int) $c['id'],
                                 'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd', 'mapping_id' => (int) $m['id']];
+                            $byCve[$cvePk][] = [$c, $m];
+                            if (count($families) > 1 && preg_grep('/partie des actifs seulement/u', $r['reasons'] ?? []) !== []) {
+                                $partial[$cvePk] = true; // condition de système : à évaluer poste par poste (par famille d'OS)
+                            }
                         }
                     }
                     $combined = [];
                     foreach ($pending as $cvePk => $results) {
                         $combined[$cvePk] = Evaluator::combine($results);
                     }
-                    unset($pending);
+                    // Condition de système (Windows seulement, Linux seulement…) sur une version présente sous plusieurs
+                    // systèmes : le résultat est calculé pour chaque famille d'OS, puis appliqué à chaque poste selon
+                    // son système. Un serveur Linux ne fait plus passer tous les postes Windows en « à vérifier ».
+                    foreach (array_keys($partial) as $cvePk) {
+                        $perFam = [];
+                        foreach ($families as $fam) {
+                            $res = [];
+                            foreach ($byCve[$cvePk] as [$c, $m]) {
+                                $res[] = Evaluator::evaluate($c, $sv['version'], $m, ['os_families' => [$fam], 'arch' => $sv['arch'], 'name' => (string) $sv['name']])
+                                    + ['criteria_id' => (int) $c['id'], 'source' => str_starts_with((string) $c['source'], 'cve5') ? 'cve5' : 'nvd', 'mapping_id' => (int) $m['id']];
+                                $this->stats['evaluations']++;
+                            }
+                            $perFam[$fam] = Evaluator::combine($res);
+                        }
+                        $best = Evaluator::combine(array_values(array_filter($perFam)));
+                        if ($best === null) {
+                            continue;
+                        }
+                        $best['os_status'] = implode(',', array_map(static fn($f, $r) => $f . ':' . ($r['status'] ?? Evaluator::NOT_AFFECTED), array_keys($perFam), $perFam));
+                        $best['reasons'][] = 'Évalué selon le système de chaque poste : ' . implode(' ; ', array_map(static fn($f, $r) => $f . ' → ' . ($r['status'] ?? Evaluator::NOT_AFFECTED), array_keys($perFam), $perFam));
+                        $combined[$cvePk] = $best;
+                    }
+                    unset($pending, $byCve, $partial);
                     if (count($evalByVersion) >= 32) {
                         $evalByVersion = []; // mémoire bornée
                     }
@@ -428,9 +456,10 @@ final class Analyzer
             'fixed_version' => $r['fixed_version'] !== null ? mb_substr($r['fixed_version'], 0, 128) : null,
             'rule_text' => $r['rule_text'],
             'reasons' => json_encode($r['reasons'], JSON_UNESCAPED_UNICODE),
+            'os_status' => $r['os_status'] ?? null,
             'date_eval' => $this->now,
         ];
-        $fields['eval_hash'] = hash('sha256', $fields['status'] . $fields['confidence'] . $fields['rule_text'] . $fields['reasons'] . $mappingId . $fields['source']);
+        $fields['eval_hash'] = hash('sha256', $fields['status'] . $fields['confidence'] . $fields['rule_text'] . $fields['reasons'] . $mappingId . $fields['source'] . $fields['os_status']);
         // Résultats existants de la version lus en une requête (avant : une requête par CVE × version, soit des
         // millions sur un gros parc)
         $svid = (int) $sv['softwareversions_id'];
@@ -556,7 +585,32 @@ final class Analyzer
             if ($links === [] || $fs === []) {
                 return;
             }
-            $agg = self::aggregate($fs);
+            // Résultats qui dépendent du système du poste : agrégés par famille d'OS
+            $byFam = array_filter($fs, static fn($f) => !empty($f['os_status'])) !== [];
+            $aggFor = static function (?string $fam) use ($fs, $byFam): ?array {
+                if (!$byFam) {
+                    return self::aggregate($fs);
+                }
+                $sub = [];
+                foreach ($fs as $f) {
+                    if (!empty($f['os_status'])) {
+                        $map = [];
+                        foreach (explode(',', (string) $f['os_status']) as $pair) {
+                            [$k, $v] = array_pad(explode(':', $pair, 2), 2, '');
+                            $map[$k] = $v;
+                        }
+                        $st = $map[(string) $fam] ?? $f['status'];
+                        if (!in_array($st, ['established', 'to_check', 'not_evaluated'], true)) {
+                            continue; // pas concerné sur ce système
+                        }
+                        $f['status'] = $st;
+                    }
+                    $sub[] = $f;
+                }
+                return $sub === [] ? null : self::aggregate($sub);
+            };
+            $aggCache = [];
+            $agg = $aggFor(null);
             $existing = [];
             foreach ($DB->request(['FROM' => self::T_ITEMS, 'WHERE' => ['track_key' => 'sv:' . $svid]]) as $r) {
                 $existing[$r['itemtype'] . '|' . $r['items_id']] = $r;
@@ -565,6 +619,13 @@ final class Analyzer
                 if (++$n % 1000 === 0) {
                     $this->commit();
                     $this->begin();
+                }
+                if ($byFam) {
+                    $fam = Evaluator::osFamily((string) ($l['os'] ?? ''));
+                    $agg = $aggCache[$fam] ??= ($aggFor($fam) ?? false);
+                    if ($agg === false) {
+                        continue; // aucune faille pour le système de ce poste
+                    }
                 }
                 $row = $existing[$l['itemtype'] . '|' . $l['items_id']] ?? null;
                 $data = ['entities_id' => $l['entities_id'], 'inventory_date' => $l['last_inventory_update'], 'softwareversions_id' => $svid,
@@ -608,7 +669,7 @@ final class Analyzer
         $cur = null;
         $fs = [];
         do {
-            $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found', 'f.source',
+            $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found', 'f.source', 'f.os_status',
                 'c.is_kev', 'c.cvss_score', 'c.epss_score', 'c.cve_id'],
                 'FROM' => self::T_FINDINGS . ' AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
                 'WHERE' => ['f.softwareversions_id' => ['>', $last], 'f.status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['f.source' => 'msrc']],
@@ -620,7 +681,7 @@ final class Analyzer
                 $page = array_values(array_filter($page, static fn($f) => (int) $f['softwareversions_id'] !== $lastSv));
                 if ($page === []) {
                     // une seule version remplit la page : tout lire pour elle
-                    $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found', 'f.source',
+                    $page = iterator_to_array($DB->request(['SELECT' => ['f.id', 'f.plugin_vulnwatch_cves_id', 'f.softwareversions_id', 'f.softwares_id', 'f.status', 'f.fixed_version', 'f.version_found', 'f.source', 'f.os_status',
                         'c.is_kev', 'c.cvss_score', 'c.epss_score', 'c.cve_id'],
                         'FROM' => self::T_FINDINGS . ' AS f', 'INNER JOIN' => ['glpi_plugin_vulnwatch_cves AS c' => ['ON' => ['f' => 'plugin_vulnwatch_cves_id', 'c' => 'id']]],
                         'WHERE' => ['f.softwareversions_id' => $lastSv, 'f.status' => ['established', 'to_check', 'not_evaluated'], 'NOT' => ['f.source' => 'msrc']]]), false);
