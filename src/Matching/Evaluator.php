@@ -70,6 +70,15 @@ final class Evaluator
         'brave:brave', 'opera:opera_browser', 'vivaldi:vivaldi', 'adobe:acrobat_reader_dc', 'adobe:acrobat_dc', 'adobe:creative_cloud', 'whatsapp:whatsapp', 'signal:signal-desktop',
         'telegram:telegram_desktop', 'microsoft:edge_webview2', 'google:drive', 'anydesk:anydesk', 'teamviewer:teamviewer', 'notion:notion', 'github:desktop'];
 
+    /**
+     * Version factice d'Acrobat / Reader (26.0.0.1, 23.0.0.0, 24.0.0.1) : aucune version publiée n'a cette forme
+     * (les vraies sont du type 25.001.20531). Comparée à la NVD, elle masquerait ou inventerait des failles.
+     */
+    public static function placeholderVersion(string $name, string $version): bool
+    {
+        return (bool) preg_match('/acrobat|adobe reader/i', $name) && (bool) preg_match('/^\d{2}\.0\.0\.\d+$/', trim($version));
+    }
+
     /** Version de la forme « NN.0.0.0 » (16.0.0.0) : numéro générique de l'installeur, peu fiable. */
     public static function genericVersion(string $version): bool
     {

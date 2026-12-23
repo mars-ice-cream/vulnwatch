@@ -215,6 +215,15 @@ final class Analyzer
                         $combined[$cvePk] = $best;
                     }
                     unset($pending, $byCve, $partial);
+                    if (Evaluator::placeholderVersion((string) $sv['name'], (string) $sv['version'])) {
+                        foreach ($combined as $cvePk => $r) {
+                            if ($r !== null) {
+                                $combined[$cvePk]['status'] = Evaluator::NOT_EVALUATED;
+                                $combined[$cvePk]['confidence'] = 0;
+                                $combined[$cvePk]['reasons'][] = sprintf('Version %s : numéro factice d\'Acrobat (aucune version publiée n\'a cette forme), non comparable', $sv['version']);
+                            }
+                        }
+                    }
                     // Version « NN.0.0.0 » : numéro générique (souvent posé par l'installeur dans le registre), peu fiable
                     if (Evaluator::genericVersion((string) $sv['version'])) {
                         foreach ($combined as $cvePk => $r) {

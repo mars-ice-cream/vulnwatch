@@ -1,6 +1,6 @@
 {
   "format": "vulnwatch-dictionary",
-  "version": "2026.12.3",
+  "version": "2026.12.4",
   "description": "Correspondances vérifiées entre les noms remontés par GLPI Agent et les produits CPE de la NVD. Chaque produit CPE a été contrôlé dans les données NVD (décembre 2026). Noms comparés après normalisation (minuscules, sans version, architecture ni langue).",
   "products": [
     {
@@ -656,7 +656,7 @@
     {
       "cpe": "microsoft:asp.net_core",
       "patterns": [
-        "^microsoft asp[ .]net core( |$)"
+        "^microsoft asp[ .]net core(?!.*targeting pack)( |$)"
       ],
       "publishers": [
         "microsoft"
@@ -766,15 +766,13 @@
     {
       "cpe": "microsoft:teams",
       "patterns": [
-        "^microsoft teams( classic)?$",
-        "^teams machine-wide$"
+        "^microsoft teams( classic)?$"
       ],
       "publishers": [
         "microsoft"
       ],
       "examples": [
-        "Microsoft Teams",
-        "Teams Machine-Wide Installer"
+        "Microsoft Teams"
       ]
     },
     {
@@ -1228,6 +1226,14 @@
     {
       "pattern": "^fusioninventory agent$",
       "reason": "Agent FusionInventory : aucune CVE publiée pour l'agent (le produit CPE fusioninventory:fusioninventory désigne le plugin pour GLPI) ; projet arrêté, à remplacer par GLPI Agent"
+    },
+    {
+      "pattern": "^teams machine[ -]wide( |$)",
+      "reason": "Installeur qui dépose Teams dans chaque profil utilisateur : son numéro n'est pas celui de Teams, qui est suivi à part"
+    },
+    {
+      "pattern": "targeting pack( |$)",
+      "reason": "Pack de ciblage .NET : fichiers de référence pour compiler, rien ne s'exécute, pas concerné par les failles du runtime"
     }
   ]
 }

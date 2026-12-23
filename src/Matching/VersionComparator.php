@@ -19,7 +19,9 @@ final class VersionComparator
 
     public static function isComparable(?string $v): bool
     {
-        return $v !== null && preg_match('/\d/', $v) === 1 && strlen($v) <= 128;
+        // Une version précédée de lettres (« ad 7.0.15 » d'AnyDesk) n'est pas comparable telle quelle : les lettres
+        // fausseraient la comparaison. Seul un « v » collé au numéro (v1.2.3) est admis.
+        return $v !== null && preg_match('/\d/', $v) === 1 && strlen($v) <= 128 && preg_match('/^\s*(?!v\d)[a-z]/i', $v) !== 1;
     }
 
     public static function compare(?string $a, ?string $b, string $scheme = 'generic'): ?int

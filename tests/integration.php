@@ -1304,6 +1304,21 @@ check('non_evalue', 'non évalué : P4, compté à part et hors des alertes ouve
 $wb = \GlpiPlugin\Vulnwatch\Matching\WindowsBuild::fromInventory('Microsoft Windows 11 Professionnel', '10.0.26100', '26100.2605', '64-bit', '2009');
 check('windows_version', '« 2009 » affiché 24H2 d\'après le build 26100', str_ends_with((string) ($wb['label'] ?? ''), '24H2'), $wb);
 
+// Versions précédées de lettres, versions factices d'Acrobat, entrées retirées du dictionnaire
+$VC = \GlpiPlugin\Vulnwatch\Matching\VersionComparator::class;
+check('versions_lettres', '« ad 7.0.15 » (AnyDesk) non comparable ; v1.2.3, 1:9.6p1 et 7.0.15 comparables',
+    !$VC::isComparable('ad 7.0.15') && $VC::isComparable('v1.2.3') && $VC::isComparable('1:9.6p1-3ubuntu13') && $VC::isComparable('7.0.15'));
+$ad = Evaluator::evaluate(['vendor' => 'anydesk', 'product' => 'anydesk', 'version_end_including' => '3.6.0'], 'ad 7.0.15', ['confidence' => 95], ['name' => 'AnyDesk']);
+check('versions_lettres', 'AnyDesk « ad 7.0.15 » face à « ≤ 3.6.0 » : non évalué', $ad['status'] === 'not_evaluated', $ad);
+check('acrobat_factice', 'Acrobat 26.0.0.1, 23.0.0.0, 24.0.0.1 factices ; 25.001.20531 réelle ; autre logiciel en 24.0.0.1 non concerné',
+    Evaluator::placeholderVersion('Adobe Acrobat (64-bit)', '26.0.0.1') && Evaluator::placeholderVersion('Adobe Acrobat Reader DC - Français', '23.0.0.0')
+    && Evaluator::placeholderVersion('Adobe Acrobat', '24.0.0.1') && !Evaluator::placeholderVersion('Adobe Acrobat (64-bit)', '25.001.20531') && !Evaluator::placeholderVersion('7-Zip', '24.0.0.1'));
+$Dic = \GlpiPlugin\Vulnwatch\Matching\Dictionary::class;
+check('dictionnaire', 'Teams Machine-Wide Installer et ASP.NET Core Targeting Pack : plus rattachés, connus sans données ; Shared Framework toujours rattaché',
+    $Dic::match('teams machine-wide', 'microsoft') === null && $Dic::knownWithoutData('teams machine-wide') !== null
+    && $Dic::match('microsoft asp.net core targeting pack', 'microsoft') === null && $Dic::knownWithoutData('microsoft asp.net core targeting pack') !== null
+    && ($Dic::match('microsoft asp.net core shared framework', 'microsoft')['product'] ?? '') === 'asp.net_core');
+
 // Une ligne par actif et par version de logiciel (1.6)
 $dup = (int) $DB->doQuery('SELECT COUNT(*) FROM (SELECT 1 FROM glpi_plugin_vulnwatch_findings_items GROUP BY itemtype, items_id, track_key HAVING COUNT(*) > 1) d')->fetch_row()[0];
 check('par_logiciel', 'jamais deux lignes pour la même version de logiciel sur un actif', $dup === 0, $dup);
