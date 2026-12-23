@@ -34,6 +34,7 @@ final class Config
         'run_request_collect'  => '',   // demande manuelle (bouton), prise par vulnwatchVerify
         'run_request_analyze'  => '',
         'run_request_maintenance' => '',
+        'schema_fields'        => '',      // empreinte des colonnes ajoutées (complétées d'elles-mêmes au chargement)
         'latest_version_only'  => '1',     // même logiciel en plusieurs versions sur un poste : ne suivre que la plus récente
         'kev_name_hints'       => 'show',  // indices par le nom (CISA KEV sans versions) : show = affichés à part, en P4 ; hide = non produits
         'proposed_mappings_alert' => '0',   // une association seulement « proposée » produit-elle des alertes « à vérifier » ?

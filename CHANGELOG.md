@@ -31,6 +31,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Ver
 - **Version précédée de lettres** (« ad 7.0.15 » d'AnyDesk) : non comparable, donc « non évalué » (elle était comparée à tort à « ≤ 3.6.0 »). Un « v » collé au numéro (v1.2.3) reste admis.
 - **Versions factices d'Acrobat** (26.0.0.1, 23.0.0.0, 24.0.0.1) : « non évalué ». Aucune version publiée n'a cette forme (les vraies sont du type 25.001.20531).
 - Dictionnaire 2026.12.4 : Teams Machine-Wide Installer et les ASP.NET Core Targeting Pack ne sont plus rattachés (installeur et fichiers de référence, pas le produit lui-même).
+- Colonnes manquantes ajoutées d'elles-mêmes au chargement du plugin quand un paquet est réinstallé par-dessus un autre au même numéro de version (évite « Une erreur est survenue » sur la vue par CVE ou le tableau de bord).
 ### Mise à jour depuis 1.5
 - Les lignes existantes sont fusionnées automatiquement à l'installation (une par poste et par version) : la ligne gardée est l'active, sinon celle qui porte une acceptation de risque, une campagne ou une déclaration ; acceptations et alertes sont rattachées à la ligne gardée. Si les lignes fusionnées appartenaient à des campagnes différentes, la ligne gardée reste membre de chacune (aucun ticket ne se croit corrigé à tort). Les colonnes de la nouvelle ligne (liste des CVE, version cible) sont remplies à la prochaine analyse.
 

@@ -17,25 +17,8 @@ function plugin_vulnwatch_install(): bool
         }
     }
 
-    // Montée de version 1.0.0 → 1.1.0 : colonnes ajoutées aux tables existantes
-    foreach (plugin_vulnwatch_added_fields() as [$table, $field, $definition]) {
-        if ($DB->tableExists($table) && !$DB->fieldExists($table, $field)) {
-            $DB->doQuery('ALTER TABLE ' . $DB->quoteName($table) . ' ADD ' . $DB->quoteName($field) . ' ' . $definition);
-            if ($field === 'kev_alerted') {
-                $DB->update($table, ['kev_alerted' => 1], ['is_kev' => 1]);
-            }
-            if ($field === 'branch') {
-                // 1.3.0 : relire les bulletins Microsoft pour récupérer les builds hotpatch
-                $DB->update('glpi_plugin_vulnwatch_cves', ['msrc_status' => 'pending'], ['msrc_status' => 'ok']);
-            }
-        }
-    }
-    // 1.1.0 : l'analyse Windows ajoute os_key à la clé d'unicité des résultats
-    $f = 'glpi_plugin_vulnwatch_findings';
-    $idx = $DB->doQuery("SHOW INDEX FROM `$f` WHERE Key_name = 'unicity' AND Column_name = 'os_key'");
-    if ($DB->fieldExists($f, 'os_key') && $idx instanceof \mysqli_result && $idx->num_rows === 0) {
-        $DB->doQuery("ALTER TABLE `$f` DROP INDEX `unicity`, ADD UNIQUE KEY `unicity` (`plugin_vulnwatch_cves_id`, `softwareversions_id`, `os_key`)");
-    }
+    // Montée de version : colonnes ajoutées aux tables existantes
+    plugin_vulnwatch_add_missing_fields();
     plugin_vulnwatch_migrate_tracks();
     $migration->executeMigration();
 
@@ -64,6 +47,41 @@ function plugin_vulnwatch_install(): bool
 }
 
 /** @return list<array{0:string,1:string,2:string}> colonnes ajoutées depuis la 1.0.0 */
+/**
+ * Ajoute les colonnes manquantes (sans rien supprimer ni modifier). Appelée à l'installation et à la mise à jour,
+ * et au chargement du plugin quand la liste des colonnes a changé sans changement de numéro de version
+ * (paquet de pré-version réinstallé par-dessus le précédent).
+ */
+function plugin_vulnwatch_add_missing_fields(): void
+{
+    /** @var \DBmysql $DB */
+    global $DB;
+    foreach (plugin_vulnwatch_added_fields() as [$table, $field, $definition]) {
+        if ($DB->tableExists($table) && !$DB->fieldExists($table, $field)) {
+            $DB->doQuery('ALTER TABLE ' . $DB->quoteName($table) . ' ADD ' . $DB->quoteName($field) . ' ' . $definition);
+            if ($field === 'kev_alerted') {
+                $DB->update($table, ['kev_alerted' => 1], ['is_kev' => 1]);
+            }
+            if ($field === 'branch') {
+                // 1.3.0 : relire les bulletins Microsoft pour récupérer les builds hotpatch
+                $DB->update('glpi_plugin_vulnwatch_cves', ['msrc_status' => 'pending'], ['msrc_status' => 'ok']);
+            }
+        }
+    }
+    // 1.1.0 : l'analyse Windows ajoute os_key à la clé d'unicité des résultats
+    $f = 'glpi_plugin_vulnwatch_findings';
+    $idx = $DB->doQuery("SHOW INDEX FROM `$f` WHERE Key_name = 'unicity' AND Column_name = 'os_key'");
+    if ($DB->fieldExists($f, 'os_key') && $idx instanceof \mysqli_result && $idx->num_rows === 0) {
+        $DB->doQuery("ALTER TABLE `$f` DROP INDEX `unicity`, ADD UNIQUE KEY `unicity` (`plugin_vulnwatch_cves_id`, `softwareversions_id`, `os_key`)");
+    }
+}
+
+/** Empreinte de la liste des colonnes ajoutées : change dès qu'une colonne est ajoutée au plugin. */
+function plugin_vulnwatch_fields_fingerprint(): string
+{
+    return substr(md5(json_encode(plugin_vulnwatch_added_fields())), 0, 12);
+}
+
 function plugin_vulnwatch_added_fields(): array
 {
     $c = 'glpi_plugin_vulnwatch_cves';

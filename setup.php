@@ -98,6 +98,17 @@ function plugin_init_vulnwatch(): void
     if (!$plugin->isActivated('vulnwatch')) {
         return;
     }
+    // Colonnes ajoutées sans changement de numéro de version (pré-versions) : complétées d'elles-mêmes
+    include_once __DIR__ . '/hook.php';
+    $fp = plugin_vulnwatch_fields_fingerprint();
+    if (\GlpiPlugin\Vulnwatch\Config::get('schema_fields') !== $fp) {
+        try {
+            plugin_vulnwatch_add_missing_fields();
+            \GlpiPlugin\Vulnwatch\Config::set(['schema_fields' => $fp]);
+        } catch (\Throwable $e) {
+            // la mise à jour normale du plugin s'en chargera
+        }
+    }
 
     Plugin::registerClass(VulnwatchProfile::class, ['addtabon' => ['Profile']]);
     Plugin::registerClass(AssetTab::class, ['addtabon' => AssetTab::SUPPORTED_ITEMTYPES]);
